@@ -1,5 +1,6 @@
 mod design;
 mod local_text;
+mod store;
 mod window_title;
 
 use gtk::prelude::*;
