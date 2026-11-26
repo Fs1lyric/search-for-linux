@@ -10,6 +10,7 @@ mod dialogs;
 mod email_typo;
 mod engine;
 mod fetching;
+mod float;
 mod forms;
 mod fuzzy;
 mod history;

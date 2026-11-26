@@ -93,6 +93,23 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
         }
         "shot" => crate::app::shot(&w.window, &arg),
+        // A screenshot of another of the app's windows, by its title.
+        "shotwin" => {
+            let (title, path) = arg.rsplit_once(' ').unwrap_or((&arg, "/tmp/shot.png"));
+            if let Some(app) = w.window.application() {
+                for win in gtk::Window::list_toplevels() {
+                    if let Ok(win) = win.downcast::<gtk::Window>() {
+                        if std::env::var_os("SEARCH_TRACE").is_some() {
+                            eprintln!("window: {:?}", win.title());
+                        }
+                        if win.title().as_deref() == Some(title) {
+                            crate::app::shot_any(&win, path);
+                        }
+                    }
+                }
+                let _ = app;
+            }
+        }
         "quit" => {
             w.browser.save_now();
             crate::store::Disk::drain();
@@ -106,8 +123,12 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
     gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(delay), move || run_steps(w, steps, i + 1));
 }
 
-/// Draws the window into a PNG (for headless checks).
 pub fn shot(window: &gtk::ApplicationWindow, path: &str) {
+    shot_any(window.upcast_ref(), path);
+}
+
+/// Draws a window into a PNG (for headless checks).
+pub fn shot_any(window: &gtk::Window, path: &str) {
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let (w, h) = (window.width(), window.height());
     let snapshot = gtk::Snapshot::new();

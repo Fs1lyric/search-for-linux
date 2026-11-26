@@ -68,6 +68,8 @@ pub struct Tab {
     pub field: RefCell<Option<(f64, f64, f64, f64)>>,
     pub reader: Cell<bool>,
     pub picking: Cell<bool>,
+    /// Its page is out in the floating window.
+    pub floating: Cell<bool>,
 }
 
 impl Tab {
@@ -110,6 +112,7 @@ impl Tab {
             field: RefCell::new(None),
             reader: Cell::new(false),
             picking: Cell::new(false),
+            floating: Cell::new(false),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
         tab.arm(None);
@@ -370,6 +373,7 @@ impl Tab {
             )
         };
         c.add_script(&search(&crate::curtain::picker(), true));
+        c.add_script(&search(crate::float::WATCH, false));
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
