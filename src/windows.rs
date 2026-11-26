@@ -14,6 +14,7 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
+    static FOLD: std::cell::RefCell<Option<Rc<crate::fold::Fold>>> = const { std::cell::RefCell::new(None) };
     /// Every window open, the newest last (Browsers.all).
     static ALL: std::cell::RefCell<Vec<Rc<Window>>> = const { std::cell::RefCell::new(Vec::new()) };
     static PEEK: std::cell::RefCell<Option<Rc<crate::peek::Peek>>> = const { std::cell::RefCell::new(None) };
@@ -128,7 +129,12 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         }
     });
     std::mem::forget(bar);
-    window.set_child(Some(&column));
+    // Over everything: the folded column comes out here (Fold.swift).
+    let over = gtk::Overlay::new();
+    over.set_child(Some(&column));
+    window.set_child(Some(&over));
+    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), &over);
+    FOLD.with(|f| *f.borrow_mut() = Some(fold));
 
     let w = Rc::new(Window {
         window: window.clone(),
@@ -486,8 +492,12 @@ fn actions(w: &Rc<Window>) {
     });
     let side = w.side.root.clone();
     add(win, "toggle-sidebar", move || {
-        let on = !side.is_visible();
-        side.set_visible(on);
+        let _ = &side;
+        FOLD.with(|f| {
+            if let Some(f) = f.borrow().as_ref() {
+                f.toggle();
+            }
+        });
     });
     let b1 = b.clone();
     add(win, "next-tab", move || b1.step(1));

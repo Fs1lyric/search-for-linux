@@ -24,6 +24,8 @@ window.search.edge { background: @search_ground; }
 .tab-card.picked { background: @greys_frame_hover; box-shadow: inset 0 0 0 2px alpha(@search_ink, 0.35); }
 .tab-card-picture { border-radius: 7px; background: @greys_frame_hover; }
 .tab-card-title { font-size: 12px; color: @search_ink; }
+.fold-column { background: @search_frame; padding-right: 0; box-shadow: 4px 0 18px alpha(black, 0.12); }
+.fold-edge { background: transparent; }
 .door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }
