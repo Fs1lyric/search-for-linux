@@ -258,3 +258,8 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   prefs.column_width). Owed: IconPair (a split as one tile of two marks; halves are separate tiles now),
   the recording dot and PeekBadge corner. Headless-checked. 210/210.
   HAND-OFF: SidePanel, then B04 → B13 per FILES.md.
+- 2026-11-26 (12): side_panel ← SidePanel (site + Downloads panels, Beside with its drag edge; the extension
+  page case answers NoPanel until B13 ports extensions; the Downloads panel shows search://downloads until
+  DownloadsPanel is native). B03 is DONE (FILES.md: 85 ported). 214/214.
+  HAND-OFF, B04 next in this order: SpaceRoutes (277), Accounts (323), SpacesExport (383), Profiles (446),
+  SpaceGradient (923), SpaceSwipe (1,060; trackpad swipes → GTK GestureSwipe/scroll), then B05.
