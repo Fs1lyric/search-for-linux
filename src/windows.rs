@@ -799,8 +799,14 @@ fn actions(w: &Rc<Window>) {
     let wref = win.clone();
     add_id(win, "tab-rename", move |id| {
         let Some(tab) = b1.tab(id) else { return };
-        crate::dialogs::ask_text(&wref, "Rename Tab", &tab.label(), move |name| {
-            tab.set_name(Some(name.to_string()))
+        // In the tab, where it's drawn with its title; else a small sheet.
+        if b1.begin_tab_rename(&tab) {
+            return;
+        }
+        let shown = tab.label();
+        let b2 = b1.clone();
+        crate::dialogs::ask_text(&wref, "Rename Tab", &shown.clone(), move |name| {
+            b2.rename_from_sheet(&tab, &shown, name.trim())
         });
     });
 
