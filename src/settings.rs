@@ -74,23 +74,65 @@ fn page_title(p: &str) -> &str {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// A choice row: the setting's key and its options as (raw, title).
 fn choice(id: &str) -> Option<(String, Vec<(String, String)>)> {
     use prefs::*;
-    let pick = |all: Vec<(&str, &str)>| all.into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    let pick = |all: Vec<(&str, &str)>| {
+        all.into_iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect::<Vec<_>>()
+    };
     Some(match id {
-        "look" | "theme.look" => ("look".into(), pick(crate::design::Look::ALL.iter().map(|l| (l.raw(), l.title())).collect())),
+        "look" | "theme.look" => (
+            "look".into(),
+            pick(
+                crate::design::Look::ALL
+                    .iter()
+                    .map(|l| (l.raw(), l.title()))
+                    .collect(),
+            ),
+        ),
         "search.engine" => (
             "search.engine".into(),
-            pick(crate::engine::Engine::ALL.iter().filter(|e| **e != crate::engine::Engine::Custom).map(|e| (e.raw(), e.title())).collect()),
+            pick(
+                crate::engine::Engine::ALL
+                    .iter()
+                    .filter(|e| **e != crate::engine::Engine::Custom)
+                    .map(|e| (e.raw(), e.title()))
+                    .collect(),
+            ),
         ),
-        "glyph" => ("glyph".into(), pick(Glyph::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
-        "tabs.newPlace" => ("tabs.newPlace".into(), pick(vec![("next", "Next to the tab in front"), ("top", "At the top"), ("end", "At the end")])),
-        "sidebar.position" => ("sidebar.position".into(), pick(SidebarPosition::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
-        "mail.webmail" => ("mail.webmail".into(), pick(Webmail::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
+        "glyph" => (
+            "glyph".into(),
+            pick(Glyph::ALL.iter().map(|g| (g.raw(), g.title())).collect()),
+        ),
+        "tabs.newPlace" => (
+            "tabs.newPlace".into(),
+            pick(vec![
+                ("next", "Next to the tab in front"),
+                ("top", "At the top"),
+                ("end", "At the end"),
+            ]),
+        ),
+        "sidebar.position" => (
+            "sidebar.position".into(),
+            pick(
+                SidebarPosition::ALL
+                    .iter()
+                    .map(|g| (g.raw(), g.title()))
+                    .collect(),
+            ),
+        ),
+        "mail.webmail" => (
+            "mail.webmail".into(),
+            pick(Webmail::ALL.iter().map(|g| (g.raw(), g.title())).collect()),
+        ),
         _ => return None,
     })
 }
@@ -107,7 +149,11 @@ pub fn page() -> String {
         nav += &format!(r##"<a href="#{p}">{}</a>"##, page_title(p));
         body += &format!(r#"<section id="{p}"><h2>{}</h2>"#, page_title(p));
         for g in groups {
-            let rows: Vec<&Item> = index.items.iter().filter(|i| i.group == g.id && !i.find_only && !i.note).collect();
+            let rows: Vec<&Item> = index
+                .items
+                .iter()
+                .filter(|i| i.group == g.id && !i.find_only && !i.note)
+                .collect();
             if rows.is_empty() {
                 continue;
             }
@@ -127,7 +173,14 @@ pub fn page() -> String {
                     let now = crate::store::settings().string(&key).unwrap_or_default();
                     let opts: String = options
                         .iter()
-                        .map(|(raw, t)| format!(r#"<option value="{r}" {s}>{t}</option>"#, r = esc(raw), t = esc(t), s = if *raw == now { "selected" } else { "" }))
+                        .map(|(raw, t)| {
+                            format!(
+                                r#"<option value="{r}" {s}>{t}</option>"#,
+                                r = esc(raw),
+                                t = esc(t),
+                                s = if *raw == now { "selected" } else { "" }
+                            )
+                        })
                         .collect();
                     format!(r#"<select data-key="{k}">{opts}</select>"#, k = esc(&key))
                 } else if let Some((label, action)) = button(&it.id) {
@@ -146,8 +199,15 @@ pub fn page() -> String {
         body += "</section>";
     }
     let dark = crate::style::dark();
-    let (ground, ink, muted, hair, frame, wash) =
-        if dark { ("#1c1c1c", "#ededed", "#949494", "#333", "#131313", "#2d2d2d") } else { ("#fff", "#171717", "#8c8c8c", "#e8e8e8", "#f4f4f4", "#efefef") };
+    let (ground, ink, muted, hair, frame, wash) = if dark {
+        (
+            "#1c1c1c", "#ededed", "#949494", "#333", "#131313", "#2d2d2d",
+        )
+    } else {
+        (
+            "#fff", "#171717", "#8c8c8c", "#e8e8e8", "#f4f4f4", "#efefef",
+        )
+    };
     format!(
         r#"<!doctype html><html><head><meta charset=utf-8><title>Settings</title><style>
 *{{box-sizing:border-box}}
@@ -191,8 +251,12 @@ document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r
 
 /// What the Settings page said: a switch or a choice changed.
 pub fn told(message: &str) {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else { return };
-    let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else { return };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else {
+        return;
+    };
+    let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else {
+        return;
+    };
     if key == "unhide" {
         if let Some((host, selector)) = value.as_str().and_then(|v| v.split_once('|')) {
             crate::curtain::with(|c| c.restore(selector, host));
@@ -201,7 +265,11 @@ pub fn told(message: &str) {
     }
     if key == "action" {
         if let Some(a) = value.as_str() {
-            ACTIONS.with(|f| if let Some(f) = f.borrow().as_ref() { f(a) });
+            ACTIONS.with(|f| {
+                if let Some(f) = f.borrow().as_ref() {
+                    f(a)
+                }
+            });
         }
         return;
     }
@@ -225,7 +293,14 @@ mod tests {
     #[test]
     fn every_page_and_group_is_drawn() {
         let html = super::page();
-        for t in ["General", "Appearance", "Tabs", "Privacy", "Your browser", "Downloads"] {
+        for t in [
+            "General",
+            "Appearance",
+            "Tabs",
+            "Privacy",
+            "Your browser",
+            "Downloads",
+        ] {
             assert!(html.contains(t), "{t}");
         }
         assert!(html.contains(r#"data-key="layout.cards""#) || html.contains("data-key"));

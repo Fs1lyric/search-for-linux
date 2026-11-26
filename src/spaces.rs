@@ -32,7 +32,17 @@ pub struct Space {
 
 impl Space {
     pub fn first() -> Space {
-        Space { id: FIRST_SPACE.into(), name: "Personal".into(), colour: 0, icon: None, shares_sign_ins: None, downloads: None, profile: None, gradient: None, strength: None }
+        Space {
+            id: FIRST_SPACE.into(),
+            name: "Personal".into(),
+            colour: 0,
+            icon: None,
+            shares_sign_ins: None,
+            downloads: None,
+            profile: None,
+            gradient: None,
+            strength: None,
+        }
     }
     pub fn is_first(&self) -> bool {
         self.id == FIRST_SPACE
@@ -53,25 +63,57 @@ impl Space {
     }
 }
 
-pub const COLOURS: [(f64, f64, f64); 6] =
-    [(0.45, 0.47, 0.52), (0.26, 0.52, 0.96), (0.20, 0.66, 0.45), (0.96, 0.62, 0.20), (0.90, 0.33, 0.40), (0.62, 0.40, 0.90)];
+pub const COLOURS: [(f64, f64, f64); 6] = [
+    (0.45, 0.47, 0.52),
+    (0.26, 0.52, 0.96),
+    (0.20, 0.66, 0.45),
+    (0.96, 0.62, 0.20),
+    (0.90, 0.33, 0.40),
+    (0.62, 0.40, 0.90),
+];
 pub const COLOUR_NAMES: [&str; 6] = ["None", "Blue", "Green", "Orange", "Red", "Violet"];
 pub const WASH_LIGHT: f64 = 0.07;
 pub const WASH_DARK: f64 = 0.11;
 
 /// How much of a space's colour the chrome behind the tabs wears.
 pub fn wash(colour: i64, dark: bool) -> Option<f64> {
-    (colour > 0 && (colour as usize) < COLOURS.len()).then_some(if dark { WASH_DARK } else { WASH_LIGHT })
+    (colour > 0 && (colour as usize) < COLOURS.len()).then_some(if dark {
+        WASH_DARK
+    } else {
+        WASH_LIGHT
+    })
 }
 
 pub const ICONS: [&str; 24] = [
-    "briefcase", "building.2", "desktopcomputer", "laptopcomputer", "chevron.left.forwardslash.chevron.right", "terminal",
-    "sparkles", "brain.head.profile", "lightbulb", "gamecontroller", "beach.umbrella", "cup.and.saucer", "music.note", "film",
-    "paintpalette", "camera", "house", "book", "graduationcap", "cart", "airplane", "dumbbell", "leaf", "heart",
+    "briefcase",
+    "building.2",
+    "desktopcomputer",
+    "laptopcomputer",
+    "chevron.left.forwardslash.chevron.right",
+    "terminal",
+    "sparkles",
+    "brain.head.profile",
+    "lightbulb",
+    "gamecontroller",
+    "beach.umbrella",
+    "cup.and.saucer",
+    "music.note",
+    "film",
+    "paintpalette",
+    "camera",
+    "house",
+    "book",
+    "graduationcap",
+    "cart",
+    "airplane",
+    "dumbbell",
+    "leaf",
+    "heart",
 ];
 pub const ICON_NAMES: [&str; 24] = [
-    "Work", "Office", "Desktop", "Laptop", "Code", "Terminal", "AI", "Thinking", "Ideas", "Games", "Leisure", "Café", "Music",
-    "Film", "Art", "Photos", "Home", "Reading", "Studies", "Shopping", "Travel", "Sport", "Nature", "Personal",
+    "Work", "Office", "Desktop", "Laptop", "Code", "Terminal", "AI", "Thinking", "Ideas", "Games",
+    "Leisure", "Café", "Music", "Film", "Art", "Photos", "Home", "Reading", "Studies", "Shopping",
+    "Travel", "Sport", "Nature", "Personal",
 ];
 
 /// The desktop's nearest icon for an SF Symbol upstream names.
@@ -137,7 +179,10 @@ impl Browser {
 
     pub fn space(&self) -> Space {
         let id = self.space.borrow().clone();
-        self.spaces().into_iter().find(|s| s.id == id).unwrap_or_else(Space::first)
+        self.spaces()
+            .into_iter()
+            .find(|s| s.id == id)
+            .unwrap_or_else(Space::first)
     }
 
     /// Into another space: this one's tabs put aside as they are, that one's
@@ -182,7 +227,10 @@ impl Browser {
 
     pub fn step_space(&self, by: isize) {
         let spaces = self.spaces();
-        let here = spaces.iter().position(|s| s.id == *self.space.borrow()).unwrap_or(0) as isize;
+        let here = spaces
+            .iter()
+            .position(|s| s.id == *self.space.borrow())
+            .unwrap_or(0) as isize;
         let n = spaces.len() as isize;
         if n < 2 {
             return;
@@ -193,8 +241,16 @@ impl Browser {
 
     /// The first icon no space wears yet.
     pub fn free_icon(&self) -> String {
-        let used: Vec<String> = self.spaces().iter().map(|s| s.symbol().to_string()).collect();
-        ICONS.iter().find(|i| !used.contains(&i.to_string())).unwrap_or(&"briefcase").to_string()
+        let used: Vec<String> = self
+            .spaces()
+            .iter()
+            .map(|s| s.symbol().to_string())
+            .collect();
+        ICONS
+            .iter()
+            .find(|i| !used.contains(&i.to_string()))
+            .unwrap_or(&"briefcase")
+            .to_string()
     }
 
     pub fn add_space(&self, name: &str, shares_sign_ins: bool) -> Space {
@@ -258,7 +314,10 @@ mod tests {
 
     #[test]
     fn records_and_icons() {
-        let s: Space = serde_json::from_str(r#"{"id":"A","name":"Work","colour":1,"icon":"terminal","sharesSignIns":false}"#).unwrap();
+        let s: Space = serde_json::from_str(
+            r#"{"id":"A","name":"Work","colour":1,"icon":"terminal","sharesSignIns":false}"#,
+        )
+        .unwrap();
         assert_eq!(s.symbol(), "terminal");
         assert!(s.owns_store());
         assert_eq!(Space::first().symbol(), "house");

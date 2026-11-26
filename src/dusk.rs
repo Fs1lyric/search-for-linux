@@ -18,7 +18,9 @@ thread_local! {
 }
 
 pub fn sites() -> HashMap<String, bool> {
-    crate::store::settings().get("dusk.sites").unwrap_or_default()
+    crate::store::settings()
+        .get("dusk.sites")
+        .unwrap_or_default()
 }
 
 pub fn active() -> bool {
@@ -66,7 +68,9 @@ pub fn filters(host: &str) -> bool {
 }
 
 fn config(host: &str) -> String {
-    let mode = crate::store::settings().string("dusk.mode").unwrap_or_else(|| "colours".into());
+    let mode = crate::store::settings()
+        .string("dusk.mode")
+        .unwrap_or_else(|| "colours".into());
     serde_json::json!({
         "on": true, "host": host, "mode": mode, "filter": filters(host),
         "choice": sites().get(host).copied(), "known": seen(host),

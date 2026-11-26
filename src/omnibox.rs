@@ -101,7 +101,9 @@ impl Omnibox {
             }
             let text = e.text().to_string();
             let typed = match o.ending.borrow().as_ref() {
-                Some(end) if text.ends_with(end.as_str()) && e.selection_bounds().is_some() => text[..text.len() - end.len()].to_string(),
+                Some(end) if text.ends_with(end.as_str()) && e.selection_bounds().is_some() => {
+                    text[..text.len() - end.len()].to_string()
+                }
                 _ => text,
             };
             *o.ending.borrow_mut() = None;
@@ -120,8 +122,11 @@ impl Omnibox {
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, _| {
-            let Some(o) = weak.upgrade() else { return glib::Propagation::Proceed };
-            o.deleting.set(matches!(key, gdk::Key::BackSpace | gdk::Key::Delete));
+            let Some(o) = weak.upgrade() else {
+                return glib::Propagation::Proceed;
+            };
+            o.deleting
+                .set(matches!(key, gdk::Key::BackSpace | gdk::Key::Delete));
             match key {
                 gdk::Key::Escape => {
                     o.browser.end_editing();
@@ -158,7 +163,8 @@ impl Omnibox {
             return;
         }
         self.syncing.set(true);
-        self.entry.set_placeholder_text(Some(placeholder(&self.browser)));
+        self.entry
+            .set_placeholder_text(Some(placeholder(&self.browser)));
         let typed = self.browser.typed.borrow().clone();
         if self.entry.text() != typed {
             self.entry.set_text(&typed);
@@ -186,7 +192,13 @@ impl Omnibox {
                 }
                 let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
                 if needle.split_whitespace().all(|w| findable.contains(w)) {
-                    offers.push(Suggestion { key: address::editable(&a), title: t.label(), url: a, kind: Kind::Open, tab: Some(t.id.clone()) });
+                    offers.push(Suggestion {
+                        key: address::editable(&a),
+                        title: t.label(),
+                        url: a,
+                        kind: Kind::Open,
+                        tab: Some(t.id.clone()),
+                    });
                 }
             }
             offers.truncate(8);
@@ -212,16 +224,34 @@ impl Omnibox {
                 }
                 let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
                 if needle.split_whitespace().all(|w| findable.contains(w)) {
-                    offers.push(Suggestion { key: address::editable(&a), title: t.label(), url: a, kind: Kind::Open, tab: Some(t.id.clone()) });
+                    offers.push(Suggestion {
+                        key: address::editable(&a),
+                        title: t.label(),
+                        url: a,
+                        kind: Kind::Open,
+                        tab: Some(t.id.clone()),
+                    });
                 }
                 if offers.len() >= 3 {
                     break;
                 }
             }
-            for (b, _) in crate::bookmarks::with(|m| m.matches(typed)).into_iter().take(2) {
+            for (b, _) in crate::bookmarks::with(|m| m.matches(typed))
+                .into_iter()
+                .take(2)
+            {
                 if let Some(u) = b.url.clone() {
-                    if !offers.iter().any(|o| history::identity(&o.url) == history::identity(&u)) {
-                        offers.push(Suggestion { key: address::editable(&u), title: b.label(), url: u, kind: Kind::Bookmark, tab: None });
+                    if !offers
+                        .iter()
+                        .any(|o| history::identity(&o.url) == history::identity(&u))
+                    {
+                        offers.push(Suggestion {
+                            key: address::editable(&u),
+                            title: b.label(),
+                            url: u,
+                            kind: Kind::Bookmark,
+                            tab: None,
+                        });
                     }
                 }
             }
@@ -232,11 +262,19 @@ impl Omnibox {
                     .filter(|s| !seen.contains(&history::identity(&s.url)))
                     .take(6 - offers.len().min(6)),
             );
-        } else if self.browser.for_new_tab.get() || self.browser.active().is_none_or(|t| t.is_blank()) {
+        } else if self.browser.for_new_tab.get()
+            || self.browser.active().is_none_or(|t| t.is_blank())
+        {
             offers = history::with(|h| h.recent())
                 .into_iter()
                 .take(5)
-                .map(|t| Suggestion { key: t.address, title: t.title, url: t.url, kind: Kind::Visited, tab: None })
+                .map(|t| Suggestion {
+                    key: t.address,
+                    title: t.title,
+                    url: t.url,
+                    kind: Kind::Visited,
+                    tab: None,
+                })
                 .collect();
         }
         // The rest of the first address, after the caret, while typing forward.
@@ -314,7 +352,11 @@ fn row(s: &Suggestion) -> gtk::ListBoxRow {
     letter.add_css_class("offer-mark");
     letter.set_size_request(14, 14);
     b.append(&letter);
-    let title = if s.title.is_empty() { s.key.clone() } else { s.title.clone() };
+    let title = if s.title.is_empty() {
+        s.key.clone()
+    } else {
+        s.title.clone()
+    };
     let t = gtk::Label::new(Some(&title));
     t.add_css_class("offer-title");
     t.set_ellipsize(gtk::pango::EllipsizeMode::End);

@@ -23,7 +23,10 @@ impl StatusLine {
         root.set_max_width_chars(80);
         root.set_can_target(false);
         root.set_visible(false);
-        std::rc::Rc::new(StatusLine { root, pending: RefCell::new(None) })
+        std::rc::Rc::new(StatusLine {
+            root,
+            pending: RefCell::new(None),
+        })
     }
 
     /// A page's pointer moved: over a link, its address after a moment;
@@ -35,19 +38,26 @@ impl StatusLine {
             if let Some(id) = s.pending.borrow_mut().take() {
                 id.remove();
             }
-            let link: Option<String> = if hit.context_is_link() { hit.link_uri().map(|u| u.to_string()) } else { None };
+            let link: Option<String> = if hit.context_is_link() {
+                hit.link_uri().map(|u| u.to_string())
+            } else {
+                None
+            };
             match link {
                 Some(uri) if crate::prefs::with(|p| p.shows_links()) => {
                     let label = s.root.clone();
                     let shown = crate::address::editable(&uri);
                     let me2 = std::rc::Rc::downgrade(&s);
-                    let id = gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(120), move || {
-                        label.set_text(&shown);
-                        label.set_visible(true);
-                        if let Some(s) = me2.upgrade() {
-                            s.pending.borrow_mut().take();
-                        }
-                    });
+                    let id = gtk::glib::timeout_add_local_once(
+                        std::time::Duration::from_millis(120),
+                        move || {
+                            label.set_text(&shown);
+                            label.set_visible(true);
+                            if let Some(s) = me2.upgrade() {
+                                s.pending.borrow_mut().take();
+                            }
+                        },
+                    );
                     *s.pending.borrow_mut() = Some(id);
                 }
                 _ => s.root.set_visible(false),

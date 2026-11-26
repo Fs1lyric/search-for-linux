@@ -131,9 +131,13 @@ thread_local! {
 pub fn system_dark() -> bool {
     std::env::var("SEARCH_SYSTEM_DARK").is_ok()
         || std::env::var("GTK_THEME").is_ok_and(|t| t.to_lowercase().contains("dark"))
-        || gtk::is_initialized_main_thread() && gtk::gio::SettingsSchemaSource::default()
-            .and_then(|src| src.lookup("org.gnome.desktop.interface", true))
-            .is_some_and(|_| gtk::gio::Settings::new("org.gnome.desktop.interface").string("color-scheme") == "prefer-dark")
+        || gtk::is_initialized_main_thread()
+            && gtk::gio::SettingsSchemaSource::default()
+                .and_then(|src| src.lookup("org.gnome.desktop.interface", true))
+                .is_some_and(|_| {
+                    gtk::gio::Settings::new("org.gnome.desktop.interface").string("color-scheme")
+                        == "prefer-dark"
+                })
 }
 
 pub fn dark() -> bool {
@@ -143,13 +147,19 @@ pub fn dark() -> bool {
 /// Loads the stylesheet for the look now in force, above the user's own
 /// gtk.css so the app keeps its own face.
 pub fn apply() {
-    let Some(display) = gtk::gdk::Display::default() else { return };
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
     let css = format!("{}{}", design::css(dark()), SHEET);
     PROVIDER.with(|p| {
         let mut p = p.borrow_mut();
         let provider = p.get_or_insert_with(|| {
             let provider = gtk::CssProvider::new();
-            gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_USER + 1,
+            );
             provider
         });
         provider.load_from_string(&css);

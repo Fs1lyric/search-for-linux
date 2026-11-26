@@ -25,11 +25,15 @@ pub fn other_app(typed: &str, opener: impl Fn(&str) -> Option<String>) -> Option
     }
     let split = text.find("://")?;
     let scheme = text[..split].to_lowercase();
-    if OURS.contains(&scheme.as_str()) || ["javascript", "blob", "search"].contains(&scheme.as_str()) {
+    if OURS.contains(&scheme.as_str())
+        || ["javascript", "blob", "search"].contains(&scheme.as_str())
+    {
         return None;
     }
     if !scheme.chars().next().is_some_and(|c| c.is_alphabetic())
-        || !scheme.chars().all(|c| c.is_alphanumeric() || "+-.".contains(c))
+        || !scheme
+            .chars()
+            .all(|c| c.is_alphanumeric() || "+-.".contains(c))
         || !parses(text)
     {
         return None;
@@ -45,7 +49,9 @@ pub fn other_app(typed: &str, opener: impl Fn(&str) -> Option<String>) -> Option
 pub fn system_opener(url: &str) -> Option<String> {
     use gtk::gio::prelude::*;
     let scheme = url.split("://").next()?;
-    gtk::gio::AppInfo::default_for_uri_scheme(scheme).and_then(|a| a.id()).map(|s| s.to_string())
+    gtk::gio::AppInfo::default_for_uri_scheme(scheme)
+        .and_then(|a| a.id())
+        .map(|s| s.to_string())
 }
 
 /// Only committed navigation checks the disk; suggestions and dropped text never do.
@@ -114,7 +120,9 @@ fn private_range(host: &str) -> bool {
     if parts.len() != 4 || octets.len() != 4 {
         return false;
     }
-    octets[0] == 10 || (octets[0] == 192 && octets[1] == 168) || (octets[0] == 172 && (16..=31).contains(&octets[1]))
+    octets[0] == 10
+        || (octets[0] == 192 && octets[1] == 168)
+        || (octets[0] == 172 && (16..=31).contains(&octets[1]))
 }
 
 /// Dev servers print 0.0.0.0 as the address to open; WebKit refuses it, so it
@@ -140,7 +148,10 @@ fn looks_like_host(host: &str) -> bool {
         return false;
     }
     let ok = labels.iter().all(|l| {
-        !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.chars().all(|c| c.is_alphanumeric() || c == '-')
+        !l.is_empty()
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars().all(|c| c.is_alphanumeric() || c == '-')
     });
     if !ok {
         return false;
@@ -153,7 +164,9 @@ fn looks_like_host(host: &str) -> bool {
 /// as it is, goes back to the same page.
 pub fn editable(page: &str) -> String {
     let full = page;
-    let Ok(u) = url::Url::parse(page) else { return full.to_string() };
+    let Ok(u) = url::Url::parse(page) else {
+        return full.to_string();
+    };
     let scheme = u.scheme();
     if !full.to_lowercase().starts_with(&format!("{scheme}://")) {
         return full.to_string();
@@ -174,16 +187,28 @@ pub fn editable(page: &str) -> String {
 
 /// An address as a row shows it: without a leading www.
 pub fn without_www(address: &str) -> String {
-    if address.to_lowercase().starts_with("www.") { address[4..].to_string() } else { address.to_string() }
+    if address.to_lowercase().starts_with("www.") {
+        address[4..].to_string()
+    } else {
+        address.to_string()
+    }
 }
 
 /// What the tab says before the page has told us its title.
 pub fn pretty(url: &str) -> String {
-    let Ok(u) = url::Url::parse(url) else { return url.to_string() };
-    let Some(host) = u.host_str() else { return url.to_string() };
+    let Ok(u) = url::Url::parse(url) else {
+        return url.to_string();
+    };
+    let Some(host) = u.host_str() else {
+        return url.to_string();
+    };
     let bare = host.strip_prefix("www.").unwrap_or(host);
     let path = u.path();
-    if path.is_empty() || path == "/" { bare.to_string() } else { format!("{bare}{path}") }
+    if path.is_empty() || path == "/" {
+        bare.to_string()
+    } else {
+        format!("{bare}{path}")
+    }
 }
 
 #[cfg(test)]
@@ -199,7 +224,10 @@ mod tests {
             std::fs::write(&f, "local file").unwrap();
             let p = f.to_string_lossy().to_string();
             let u = file(&format!(" {p}\n")).expect(name);
-            assert!(url(&p).is_none(), "suggestions and text drops must not resolve paths");
+            assert!(
+                url(&p).is_none(),
+                "suggestions and text drops must not resolve paths"
+            );
             let parsed = url::Url::parse(&u).unwrap();
             assert_eq!(parsed.scheme(), "file");
             assert_eq!(parsed.to_file_path().unwrap(), f);
@@ -219,7 +247,12 @@ mod tests {
         std::fs::write(&f, "text").unwrap();
         let link = folder.join("link");
         std::os::unix::fs::symlink(&f, &link).unwrap();
-        for p in [folder.clone(), link.clone(), "/dev/zero".into(), folder.join("missing")] {
+        for p in [
+            folder.clone(),
+            link.clone(),
+            "/dev/zero".into(),
+            folder.join("missing"),
+        ] {
             assert!(file(&p.to_string_lossy()).is_none(), "{p:?}");
         }
         assert!(file(&format!("/{}", f.display())).is_none());
@@ -229,9 +262,21 @@ mod tests {
     #[test]
     fn addresses_and_search_phrases_keep_their_meaning() {
         assert_eq!(url("example.com").as_deref(), Some("https://example.com"));
-        assert_eq!(url("localhost:3000/test").as_deref(), Some("http://localhost:3000/test"));
-        assert_eq!(url("https://example.com/a?q=b#c").as_deref(), Some("https://example.com/a?q=b#c"));
-        for t in ["", "two words", "./report.pdf", "person@example.com", "javascript:alert(1)"] {
+        assert_eq!(
+            url("localhost:3000/test").as_deref(),
+            Some("http://localhost:3000/test")
+        );
+        assert_eq!(
+            url("https://example.com/a?q=b#c").as_deref(),
+            Some("https://example.com/a?q=b#c")
+        );
+        for t in [
+            "",
+            "two words",
+            "./report.pdf",
+            "person@example.com",
+            "javascript:alert(1)",
+        ] {
             assert!(url(t).is_none(), "{t}");
             assert!(file(t).is_none(), "{t}");
         }
@@ -239,20 +284,43 @@ mod tests {
 
     #[test]
     fn local_hostnames_ignore_case() {
-        for a in ["LOCALHOST:3000/Status?item=ABC#Top", "Dev.LocalHost:3000/Dashboard", "Printer.LOCAL:8080/Status"] {
+        for a in [
+            "LOCALHOST:3000/Status?item=ABC#Top",
+            "Dev.LocalHost:3000/Dashboard",
+            "Printer.LOCAL:8080/Status",
+        ] {
             assert_eq!(url(a), Some(format!("http://{a}")));
         }
-        assert_eq!(url("https://LOCALHOST:3000").as_deref(), Some("https://LOCALHOST:3000"));
-        assert_eq!(url("Example.COM/Status").as_deref(), Some("https://Example.COM/Status"));
+        assert_eq!(
+            url("https://LOCALHOST:3000").as_deref(),
+            Some("https://LOCALHOST:3000")
+        );
+        assert_eq!(
+            url("Example.COM/Status").as_deref(),
+            Some("https://Example.COM/Status")
+        );
     }
 
     #[test]
     fn another_apps_scheme_typed_goes_to_that_app() {
         let an_app = |_: &str| Some("org.remmina.Remmina.desktop".to_string());
-        assert_eq!(other_app("vnc://192.168.1.20", an_app).as_deref(), Some("vnc://192.168.1.20"));
-        assert_eq!(other_app(" ssh://me@box.local ", an_app).as_deref(), Some("ssh://me@box.local"));
+        assert_eq!(
+            other_app("vnc://192.168.1.20", an_app).as_deref(),
+            Some("vnc://192.168.1.20")
+        );
+        assert_eq!(
+            other_app(" ssh://me@box.local ", an_app).as_deref(),
+            Some("ssh://me@box.local")
+        );
         assert!(other_app("vnc://host", |_| None).is_none());
-        for mine in ["https://example.com", "http://a.b", "file:///tmp", "search://settings", "javascript://x%0Aalert(1)", "about://blank"] {
+        for mine in [
+            "https://example.com",
+            "http://a.b",
+            "file:///tmp",
+            "search://settings",
+            "javascript://x%0Aalert(1)",
+            "about://blank",
+        ] {
             assert!(other_app(mine, an_app).is_none(), "{mine}");
         }
         assert!(other_app("vnc host", an_app).is_none());
@@ -267,7 +335,10 @@ mod tests {
         assert_eq!(url("10.io").as_deref(), Some("https://10.io"));
         assert!(url("1.2.3").is_none());
         assert!(url("todo").is_none());
-        assert_eq!(reachable("http://0.0.0.0:5173/").as_deref(), Some("http://localhost:5173/"));
+        assert_eq!(
+            reachable("http://0.0.0.0:5173/").as_deref(),
+            Some("http://localhost:5173/")
+        );
     }
 
     #[test]

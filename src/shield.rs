@@ -6,46 +6,121 @@
 //! kept under a name that is the hash of its rules, so a new list replaces the
 //! old one and an unchanged one is only looked up.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use webkit6::prelude::*;
 
 const UNWANTED: [&str; 51] = [
-    "doubleclick.net", "googlesyndication.com", "googleadservices.com", "googletagservices.com", "google-analytics.com",
-    "googletagmanager.com", "adservice.google.com", "amazon-adsystem.com", "adnxs.com", "adsrvr.org", "criteo.com",
-    "criteo.net", "taboola.com", "outbrain.com", "rubiconproject.com", "pubmatic.com", "openx.net", "casalemedia.com",
-    "smartadserver.com", "sharethrough.com", "indexww.com", "bidswitch.net", "33across.com", "teads.tv", "moatads.com",
-    "adroll.com", "scorecardresearch.com", "quantserve.com", "chartbeat.com", "hotjar.com", "mouseflow.com",
-    "fullstory.com", "clarity.ms", "mixpanel.com", "amplitude.com", "segment.com", "segment.io", "branch.io",
-    "appsflyer.com", "adjust.com", "analytics.tiktok.com", "connect.facebook.net", "ads-twitter.com",
-    "analytics.twitter.com", "intergient.com", "btloader.com", "ad-delivery.net", "mentorsticks.com", "dns-finder.com",
-    "confiant-integrations.net", "cloudflareinsights.com",
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "googletagservices.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "adservice.google.com",
+    "amazon-adsystem.com",
+    "adnxs.com",
+    "adsrvr.org",
+    "criteo.com",
+    "criteo.net",
+    "taboola.com",
+    "outbrain.com",
+    "rubiconproject.com",
+    "pubmatic.com",
+    "openx.net",
+    "casalemedia.com",
+    "smartadserver.com",
+    "sharethrough.com",
+    "indexww.com",
+    "bidswitch.net",
+    "33across.com",
+    "teads.tv",
+    "moatads.com",
+    "adroll.com",
+    "scorecardresearch.com",
+    "quantserve.com",
+    "chartbeat.com",
+    "hotjar.com",
+    "mouseflow.com",
+    "fullstory.com",
+    "clarity.ms",
+    "mixpanel.com",
+    "amplitude.com",
+    "segment.com",
+    "segment.io",
+    "branch.io",
+    "appsflyer.com",
+    "adjust.com",
+    "analytics.tiktok.com",
+    "connect.facebook.net",
+    "ads-twitter.com",
+    "analytics.twitter.com",
+    "intergient.com",
+    "btloader.com",
+    "ad-delivery.net",
+    "mentorsticks.com",
+    "dns-finder.com",
+    "confiant-integrations.net",
+    "cloudflareinsights.com",
 ];
 
 const SLOTS: [&str; 24] = [
-    ".adsbygoogle", "ins.adsbygoogle", "[id^=\"google_ads_\"]", "[id^=\"div-gpt-ad\"]", "[id^=\"taboola-\"]",
-    "#taboola-below-article", "iframe[src*=\"doubleclick.net\"]", "iframe[src*=\"googlesyndication\"]",
-    "iframe[src*=\"amazon-adsystem\"]", ".ad-slot", ".ad-slot-container", ".top-banner-ad-container", ".ad-leaderboard",
-    ".ad-billboard", ".ad-giga", ".ad-mpu", ".ad-mrec", ".ad-unit", ".adunit", ".adslot", ".dfp-ad", ".gpt-ad", ".w_ad",
+    ".adsbygoogle",
+    "ins.adsbygoogle",
+    "[id^=\"google_ads_\"]",
+    "[id^=\"div-gpt-ad\"]",
+    "[id^=\"taboola-\"]",
+    "#taboola-below-article",
+    "iframe[src*=\"doubleclick.net\"]",
+    "iframe[src*=\"googlesyndication\"]",
+    "iframe[src*=\"amazon-adsystem\"]",
+    ".ad-slot",
+    ".ad-slot-container",
+    ".top-banner-ad-container",
+    ".ad-leaderboard",
+    ".ad-billboard",
+    ".ad-giga",
+    ".ad-mpu",
+    ".ad-mrec",
+    ".ad-unit",
+    ".adunit",
+    ".adslot",
+    ".dfp-ad",
+    ".gpt-ad",
+    ".w_ad",
     "",
 ];
 
 const SLOTS_BY_SITE: [(&[&str], &str); 5] = [
     (&["*as.com", "*elpais.com"], ".ad"),
     (&["*theguardian.com"], ".top-fronts-banner-ad-container"),
-    (&["*independent.co.uk", "*the-independent.com"], "#billboard-wrapper"),
+    (
+        &["*independent.co.uk", "*the-independent.com"],
+        "#billboard-wrapper",
+    ),
     (&["*cnn.com"], ".ad-slot-header__wrapper"),
     (&["*albumoftheyear.org"], ".headerAd, .homePageAdSquare"),
 ];
 
-const REDDIT: [&str; 6] =
-    ["shreddit-ad-post", "shreddit-comments-page-ad", "shreddit-sidebar-ad", "shreddit-dynamic-ad-link", "comment-tree-ad", ".promotedlink"];
+const REDDIT: [&str; 6] = [
+    "shreddit-ad-post",
+    "shreddit-comments-page-ad",
+    "shreddit-sidebar-ad",
+    "shreddit-dynamic-ad-link",
+    "comment-tree-ad",
+    ".promotedlink",
+];
 
 pub fn reddit_sites() -> Vec<String> {
     let mut s = vec!["*reddit.com".to_string()];
     if crate::store::testing() {
-        s.extend(crate::store::settings().strings("test.redditHosts").into_iter().map(|h| format!("*{h}")));
+        s.extend(
+            crate::store::settings()
+                .strings("test.redditHosts")
+                .into_iter()
+                .map(|h| format!("*{h}")),
+        );
     }
     s
 }
@@ -116,7 +191,10 @@ pub fn enabled() -> bool {
 }
 
 pub fn paused() -> BTreeSet<String> {
-    crate::store::settings().strings("shield.paused").into_iter().collect()
+    crate::store::settings()
+        .strings("shield.paused")
+        .into_iter()
+        .collect()
 }
 
 pub fn is_paused(host: Option<&str>) -> bool {
@@ -170,7 +248,11 @@ fn release() {
 }
 
 fn store() -> webkit6::UserContentFilterStore {
-    webkit6::UserContentFilterStore::new(&crate::store::cache_folder().join("ContentFilters").to_string_lossy())
+    webkit6::UserContentFilterStore::new(
+        &crate::store::cache_folder()
+            .join("ContentFilters")
+            .to_string_lossy(),
+    )
 }
 
 /// Compiles the list (or finds it compiled) and puts it on every page.
@@ -188,18 +270,23 @@ pub fn compile() {
         Err(_) => {
             let bytes = gtk::glib::Bytes::from_owned(json.into_bytes());
             let id3 = id2.clone();
-            store().save(&id2, &bytes, gtk::gio::Cancellable::NONE, move |r| match r {
-                Ok(f) => ready(f, &id3),
-                Err(e) => {
-                    STATE.with(|s| {
-                        let mut s = s.borrow_mut();
-                        s.preparing = false;
-                        s.trouble = Some(e.message().to_string());
-                        eprintln!("shield: {}", e.message());
-                    });
-                    release();
-                }
-            });
+            store().save(
+                &id2,
+                &bytes,
+                gtk::gio::Cancellable::NONE,
+                move |r| match r {
+                    Ok(f) => ready(f, &id3),
+                    Err(e) => {
+                        STATE.with(|s| {
+                            let mut s = s.borrow_mut();
+                            s.preparing = false;
+                            s.trouble = Some(e.message().to_string());
+                            eprintln!("shield: {}", e.message());
+                        });
+                        release();
+                    }
+                },
+            );
         }
     });
 }
@@ -246,7 +333,9 @@ pub fn protect(manager: &webkit6::UserContentManager) {
 
 /// On or off for a page, by its site (paused there, or the shield off).
 pub fn tune(manager: &webkit6::UserContentManager, host: Option<&str>) {
-    let Some(f) = STATE.with(|s| s.borrow().filter.clone()) else { return };
+    let Some(f) = STATE.with(|s| s.borrow().filter.clone()) else {
+        return;
+    };
     manager.remove_filter(&f);
     if enabled() && !is_paused(host) {
         manager.add_filter(&f);
@@ -261,10 +350,17 @@ mod tests {
     fn rules_in_upstreams_order_and_shape() {
         let r = rules();
         assert_eq!(r.len(), 51 + 1 + 10 + 5 + 1);
-        assert_eq!(r[0]["trigger"]["url-filter"], r"^https?://([^/]+\.)?doubleclick\.net[:/]");
+        assert_eq!(
+            r[0]["trigger"]["url-filter"],
+            r"^https?://([^/]+\.)?doubleclick\.net[:/]"
+        );
         assert_eq!(r[0]["trigger"]["load-type"][0], "third-party");
         assert_eq!(r[51]["action"]["type"], "css-display-none");
-        assert!(encoded().starts_with(r#"[{"action":{"type":"block"},"trigger":{"load-type":["third-party"]"#));
+        assert!(
+            encoded().starts_with(
+                r#"[{"action":{"type":"block"},"trigger":{"load-type":["third-party"]"#
+            )
+        );
         assert_eq!(identifier(&encoded()), identifier(&encoded()));
         assert!(identifier("a") != identifier("b"));
     }

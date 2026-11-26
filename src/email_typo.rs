@@ -1,14 +1,40 @@
 //! Port of EmailTypo.swift: "Did you mean …?" for an email address.
 
 pub const PROVIDERS: [&str; 18] = [
-    "gmail.com", "icloud.com", "me.com", "mac.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com",
-    "proton.me", "protonmail.com", "pm.me", "fastmail.com", "hey.com", "aol.com", "gmx.com", "web.de", "qq.com",
+    "gmail.com",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "yahoo.com",
+    "proton.me",
+    "protonmail.com",
+    "pm.me",
+    "fastmail.com",
+    "hey.com",
+    "aol.com",
+    "gmx.com",
+    "web.de",
+    "qq.com",
     "163.com",
 ];
 /// Real providers a letter or two away from one above: never "corrected".
-pub const ALSO_REAL: [&str; 9] =
-    ["mail.com", "email.com", "ymail.com", "foxmail.com", "googlemail.com", "126.com", "msn.com", "gmx.de", "gmx.net"];
-pub const TLDS: [&str; 11] = ["com", "co", "net", "org", "io", "me", "app", "dev", "fr", "de", "uk"];
+pub const ALSO_REAL: [&str; 9] = [
+    "mail.com",
+    "email.com",
+    "ymail.com",
+    "foxmail.com",
+    "googlemail.com",
+    "126.com",
+    "msn.com",
+    "gmx.de",
+    "gmx.net",
+];
+pub const TLDS: [&str; 11] = [
+    "com", "co", "net", "org", "io", "me", "app", "dev", "fr", "de", "uk",
+];
 const SLIPS: [(&str, &str); 11] = [
     ("gmail.con", "gmail.com"),
     ("gmail.cin", "gmail.com"),
@@ -41,7 +67,9 @@ pub fn distance(a: &str, b: &str) -> usize {
     for i in 1..=a.len() {
         for j in 1..=b.len() {
             let cost = usize::from(a[i - 1] != b[j - 1]);
-            d[i][j] = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            d[i][j] = (d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1)
+                .min(d[i - 1][j - 1] + cost);
             if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
                 d[i][j] = d[i][j].min(d[i - 2][j - 2] + 1);
             }
@@ -52,7 +80,13 @@ pub fn distance(a: &str, b: &str) -> usize {
 
 fn reach(provider: &str) -> usize {
     let n = provider.chars().count();
-    if n >= 9 { 2 } else if n >= 7 { 1 } else { 0 }
+    if n >= 9 {
+        2
+    } else if n >= 7 {
+        1
+    } else {
+        0
+    }
 }
 
 fn fix(domain: &str) -> Option<String> {
@@ -85,7 +119,9 @@ fn fix(domain: &str) -> Option<String> {
     if tld.chars().count() < 3 {
         return None;
     }
-    let near = TLDS.iter().find(|t| t.len() >= 3 && distance(tld, t) == 1)?;
+    let near = TLDS
+        .iter()
+        .find(|t| t.len() >= 3 && distance(tld, t) == 1)?;
     Some(format!("{name}.{near}"))
 }
 
@@ -152,13 +188,48 @@ mod tests {
     #[test]
     fn real_addresses_give_nothing() {
         for typed in [
-            "name@gmail.com", "name@icloud.com", "name@me.com", "name@mac.com", "name@proton.me", "name@pm.me",
-            "name@hey.com", "name@web.de", "name@qq.com", "name@163.com", "jlyons@jlyons.co", "hello@officecommun.com",
-            "hi@office-commun.studio", "team@studio.design", "name@studio.fr", "name@company.co.uk",
-            "name@company.com.au", "name@startup.ai", "name@agency.io", "name@site.be", "name@site.ch", "name@site.nl",
-            "name@lab.tech", "name@mail.com", "name@ymail.com", "name@foxmail.com", "name@gmx.de", "name@gmx.net",
-            "name@126.com", "name@msn.com", "name@yahoo.fr", "name@hotmail.fr", "name@orange.fr", "name@university.edu",
-            "name@city.gov", "name@example.org", "name@me.dev", "name@x.app", "", "name", "name@", "@gmail.con",
+            "name@gmail.com",
+            "name@icloud.com",
+            "name@me.com",
+            "name@mac.com",
+            "name@proton.me",
+            "name@pm.me",
+            "name@hey.com",
+            "name@web.de",
+            "name@qq.com",
+            "name@163.com",
+            "jlyons@jlyons.co",
+            "hello@officecommun.com",
+            "hi@office-commun.studio",
+            "team@studio.design",
+            "name@studio.fr",
+            "name@company.co.uk",
+            "name@company.com.au",
+            "name@startup.ai",
+            "name@agency.io",
+            "name@site.be",
+            "name@site.ch",
+            "name@site.nl",
+            "name@lab.tech",
+            "name@mail.com",
+            "name@ymail.com",
+            "name@foxmail.com",
+            "name@gmx.de",
+            "name@gmx.net",
+            "name@126.com",
+            "name@msn.com",
+            "name@yahoo.fr",
+            "name@hotmail.fr",
+            "name@orange.fr",
+            "name@university.edu",
+            "name@city.gov",
+            "name@example.org",
+            "name@me.dev",
+            "name@x.app",
+            "",
+            "name",
+            "name@",
+            "@gmail.con",
             "name@localhost",
         ] {
             assert_eq!(suggestion(typed), None, "{typed}");

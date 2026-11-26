@@ -1,6 +1,6 @@
 //! Port of Engine.swift: where a search goes.
 
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Engine {
@@ -16,7 +16,11 @@ pub enum Engine {
 }
 
 /// Everything but A–Z a–z 0–9 - . _ ~ is escaped.
-const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC.remove(b'-').remove(b'.').remove(b'_').remove(b'~');
+const UNRESERVED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 const MARK: &str = "SEARCHWORDSGOHERE";
 
 impl Default for Engine {
@@ -82,7 +86,11 @@ impl Engine {
             Engine::Qwant => "https://www.qwant.com/?q=%s".into(),
             Engine::Custom => {
                 let w = written(custom);
-                if accepts(&w) { w } else { Engine::STANDARD.template("") }
+                if accepts(&w) {
+                    w
+                } else {
+                    Engine::STANDARD.template("")
+                }
             }
         }
     }
@@ -159,9 +167,15 @@ mod tests {
 
     #[test]
     fn custom_engines_as_people_bring_them() {
-        assert_eq!(written("search.example.com/?q={searchTerms}"), "https://search.example.com/?q=%s");
+        assert_eq!(
+            written("search.example.com/?q={searchTerms}"),
+            "https://search.example.com/?q=%s"
+        );
         assert_eq!(Engine::Custom.name("www.example.com/?q=%s"), "example.com");
-        assert_eq!(Engine::Custom.template("nonsense"), Engine::Google.template(""));
+        assert_eq!(
+            Engine::Custom.template("nonsense"),
+            Engine::Google.template("")
+        );
         assert!(!accepts("https://%s.example.com/"));
         assert!(!accepts("ftp://example.com/?q=%s"));
     }

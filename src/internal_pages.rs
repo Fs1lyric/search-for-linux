@@ -8,10 +8,15 @@ use webkit6::prelude::*;
 pub const SCHEME: &str = "search";
 
 pub fn register() {
-    let Some(ctx) = webkit6::WebContext::default() else { return };
+    let Some(ctx) = webkit6::WebContext::default() else {
+        return;
+    };
     ctx.register_uri_scheme(SCHEME, |req| {
         let path = req.uri().map(|u| u.to_string()).unwrap_or_default();
-        let page = path.trim_start_matches("search://").trim_end_matches('/').to_string();
+        let page = path
+            .trim_start_matches("search://")
+            .trim_end_matches('/')
+            .to_string();
         let html = crate::internal_pages::page(&page);
         let bytes = gtk::glib::Bytes::from_owned(html.into_bytes());
         let stream = gtk::gio::MemoryInputStream::from_bytes(&bytes);
@@ -24,7 +29,10 @@ pub fn register() {
 }
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn shell(title: &str, body: &str) -> String {
@@ -71,7 +79,10 @@ pub fn page(name: &str) -> String {
         "downloads" => {
             let rows = crate::fetching::RECENT.with(|r| r.borrow().clone());
             let body = if rows.is_empty() {
-                format!("<p class=empty>Nothing downloaded yet. Downloads go to {}.</p>", esc(&crate::prefs::with(|p| p.downloads()).to_string_lossy()))
+                format!(
+                    "<p class=empty>Nothing downloaded yet. Downloads go to {}.</p>",
+                    esc(&crate::prefs::with(|p| p.downloads()).to_string_lossy())
+                )
             } else {
                 rows.iter()
                     .map(|(dest, url)| format!(r#"<a class=row href="{d}"><span>{n}</span><span class=addr>{u}</span></a>"#, d = esc(dest), n = esc(dest.rsplit('/').next().unwrap_or(dest)), u = esc(url)))
@@ -94,7 +105,8 @@ pub fn page(name: &str) -> String {
             let mut body = String::new();
             crate::bookmarks::with(|b| rows(&b.roots, 0, &mut body));
             if body.is_empty() {
-                body = "<p class=empty>No bookmarks yet. Ctrl+D bookmarks the page in front.</p>".into();
+                body = "<p class=empty>No bookmarks yet. Ctrl+D bookmarks the page in front.</p>"
+                    .into();
             }
             shell("Bookmarks", &body)
         }
@@ -104,7 +116,17 @@ pub fn page(name: &str) -> String {
                 "<p class=empty>No saved passwords. Search offers to save one once a sign-in has worked, or Settings › General › Bring things over brings them in.</p>".to_string()
             } else {
                 kept.iter()
-                    .map(|k| format!(r#"<div class=row><span>{h}</span><span class=addr>{u}</span></div>"#, h = esc(&k.host), u = esc(if k.user.is_empty() { "(no user name)" } else { &k.user })))
+                    .map(|k| {
+                        format!(
+                            r#"<div class=row><span>{h}</span><span class=addr>{u}</span></div>"#,
+                            h = esc(&k.host),
+                            u = esc(if k.user.is_empty() {
+                                "(no user name)"
+                            } else {
+                                &k.user
+                            })
+                        )
+                    })
                     .collect()
             };
             shell("Passwords", &body)
@@ -114,7 +136,10 @@ pub fn page(name: &str) -> String {
             let host = n.strip_prefix("hidden/").unwrap_or("").to_string();
             let veils = crate::curtain::with(|c| c.veils(Some(&host)));
             let body = if veils.is_empty() {
-                format!("<p class=empty>Nothing is hidden on {}. Ctrl+Shift+H, then click what should go.</p>", esc(&host))
+                format!(
+                    "<p class=empty>Nothing is hidden on {}. Ctrl+Shift+H, then click what should go.</p>",
+                    esc(&host)
+                )
             } else {
                 veils.iter()
                     .map(|v| format!(r#"<div class=row><span>{l}</span><span class=addr>{s}</span><button onclick="window.webkit.messageHandlers.searchSettings.postMessage(JSON.stringify({{key:'unhide',value:'{h}|' + {sel}}}));this.closest('.row').remove()">Show again</button></div>"#,

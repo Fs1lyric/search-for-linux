@@ -30,7 +30,9 @@ pub struct Window {
 }
 
 pub fn open(app: &gtk::Application) -> Rc<Window> {
-    let current = crate::store::settings().string("space.current").filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
+    let current = crate::store::settings()
+        .string("space.current")
+        .filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
     let browser = Browser::new(current.as_deref().unwrap_or(crate::session::FIRST_SPACE));
     let window = gtk::ApplicationWindow::builder()
         .application(app)
@@ -75,7 +77,10 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     paned.set_end_child(Some(&stage.root));
     paned.set_position(prefs::with(|p| p.side_width()) as i32);
     paned.connect_position_notify(|p| {
-        let w = (p.position() as f64).clamp(crate::design::metrics::SIDE_MIN, crate::design::metrics::SIDE_MAX);
+        let w = (p.position() as f64).clamp(
+            crate::design::metrics::SIDE_MIN,
+            crate::design::metrics::SIDE_MAX,
+        );
         if (w - prefs::with(|x| x.side_width())).abs() >= 1.0 {
             prefs::with(|x| x.set_side_width(w));
         }
@@ -92,7 +97,11 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
             let sidebar = prefs::with(|p| p.sidebar());
             side.set_visible(sidebar);
             bar_root.set_visible(!sidebar);
-            if sidebar { window.remove_css_class("edge") } else { window.add_css_class("edge") }
+            if sidebar {
+                window.remove_css_class("edge")
+            } else {
+                window.add_css_class("edge")
+            }
         }
     };
     place();
@@ -104,7 +113,14 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     std::mem::forget(bar);
     window.set_child(Some(&column));
 
-    let w = Rc::new(Window { window: window.clone(), browser: browser.clone(), side, stage, omnibox, find });
+    let w = Rc::new(Window {
+        window: window.clone(),
+        browser: browser.clone(),
+        side,
+        stage,
+        omnibox,
+        find,
+    });
     actions(&w);
     hook_pages(&w);
 
@@ -140,7 +156,10 @@ fn hook_pages(w: &Rc<Window>) {
         let b = browser.clone();
         view.connect_create(move |_, action| {
             let b = b.upgrade()?;
-            let uri = action.request().and_then(|r| r.uri()).map(|u| u.to_string())?;
+            let uri = action
+                .request()
+                .and_then(|r| r.uri())
+                .map(|u| u.to_string())?;
             let behind = prefs::with(|p| !p.front_links_beside());
             let tab = b.open(Some(&uri), behind && false);
             Some(tab.web().upcast())
@@ -165,15 +184,25 @@ fn hook_pages(w: &Rc<Window>) {
         });
         view.connect_decide_policy(|_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
-            if kind == webkit6::PolicyDecisionType::NavigationAction || kind == webkit6::PolicyDecisionType::NewWindowAction {
+            if kind == webkit6::PolicyDecisionType::NavigationAction
+                || kind == webkit6::PolicyDecisionType::NewWindowAction
+            {
                 if let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() {
                     if let Some(mut a) = d.navigation_action() {
                         let state = gdk::ModifierType::from_bits_truncate(a.modifiers());
-                        let link = a.navigation_type() == webkit6::NavigationType::LinkClicked && a.mouse_button() == 1;
-                        if link && crate::prefs::with(|p| p.peeks_links()) && crate::peek::is_peek_click(state) {
+                        let link = a.navigation_type() == webkit6::NavigationType::LinkClicked
+                            && a.mouse_button() == 1;
+                        if link
+                            && crate::prefs::with(|p| p.peeks_links())
+                            && crate::peek::is_peek_click(state)
+                        {
                             if let Some(uri) = a.request().and_then(|r| r.uri()) {
                                 decision.ignore();
-                                PEEK.with(|p| if let Some(p) = p.borrow().as_ref() { p.open(&uri) });
+                                PEEK.with(|p| {
+                                    if let Some(p) = p.borrow().as_ref() {
+                                        p.open(&uri)
+                                    }
+                                });
                                 return true;
                             }
                         }
@@ -190,11 +219,20 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
-        STATUS.with(|x| if let Some(s) = x.borrow().as_ref() { s.watch(view) });
+        STATUS.with(|x| {
+            if let Some(s) = x.borrow().as_ref() {
+                s.watch(view)
+            }
+        });
         let t = Rc::downgrade(tab);
         view.connect_permission_request(move |_, request| {
             let Some(t) = t.upgrade() else { return false };
-            QUESTIONS.with(|q| q.borrow().as_ref().map(|q| q.permission(request, t.page_address(), t.shy)).unwrap_or(false))
+            QUESTIONS.with(|q| {
+                q.borrow()
+                    .as_ref()
+                    .map(|q| q.permission(request, t.page_address(), t.shy))
+                    .unwrap_or(false)
+            })
         });
         if let Some(session) = view.network_session() {
             crate::fetching::attach(&session);
@@ -304,7 +342,10 @@ fn actions(w: &Rc<Window>) {
     add(win, "import", move || {
         let said = match crate::import::bring_over(&b1, true) {
             Some((from, got)) => {
-                let mut s = format!("From {from}: {} pages of history, {} bookmarks, {} passwords, {} pins.", got.history, got.bookmarks, got.passwords, got.pins);
+                let mut s = format!(
+                    "From {from}: {} pages of history, {} bookmarks, {} passwords, {} pins.",
+                    got.history, got.bookmarks, got.passwords, got.pins
+                );
                 for t in got.trouble {
                     s += &format!(" {t}");
                 }
@@ -318,7 +359,13 @@ fn actions(w: &Rc<Window>) {
     add(win, "bookmark", move || {
         if let Some(t) = b1.active() {
             if let Some(a) = t.address() {
-                crate::bookmarks::with(|m| if m.contains(&a) { m.remove_url(&a) } else { m.add(&a, &t.label()); });
+                crate::bookmarks::with(|m| {
+                    if m.contains(&a) {
+                        m.remove_url(&a)
+                    } else {
+                        m.add(&a, &t.label());
+                    }
+                });
             }
         }
     });
@@ -337,11 +384,16 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add(win, "copy-clean-link", move || {
-        if let (Some(a), Some(d)) = (b1.active().and_then(|t| t.address()), gdk::Display::default()) {
+        if let (Some(a), Some(d)) = (
+            b1.active().and_then(|t| t.address()),
+            gdk::Display::default(),
+        ) {
             d.clipboard().set_text(&crate::clean_link::clean(&a));
         }
     });
-    add(win, "sidebar-layout", move || prefs::with(|p| p.set_sidebar(!p.sidebar())));
+    add(win, "sidebar-layout", move || {
+        prefs::with(|p| p.set_sidebar(!p.sidebar()))
+    });
     let b1 = b.clone();
     add(win, "search-tabs", move || b1.search_tabs());
     let b1 = b.clone();
@@ -371,7 +423,16 @@ fn actions(w: &Rc<Window>) {
     add(win, "find", move || f.show());
     let b1 = b.clone();
     add(win, "settings", move || {
-        if let Some(t) = b1.tabs.borrow().iter().find(|t| t.address().is_some_and(|a| a.starts_with("search://settings"))).cloned() {
+        if let Some(t) = b1
+            .tabs
+            .borrow()
+            .iter()
+            .find(|t| {
+                t.address()
+                    .is_some_and(|a| a.starts_with("search://settings"))
+            })
+            .cloned()
+        {
             b1.select(&t.id);
         } else {
             b1.open(Some("search://settings"), false);
@@ -418,12 +479,19 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add(win, "hide", move || {
         if let Some(t) = b1.active() {
-            if t.picking.get() { t.stop_picking() } else { t.start_picking() }
+            if t.picking.get() {
+                t.stop_picking()
+            } else {
+                t.start_picking()
+            }
         }
     });
     let b1 = b.clone();
     add(win, "hidden", move || {
-        if let Some(h) = b1.active().and_then(|t| crate::curtain::host(t.address().as_deref())) {
+        if let Some(h) = b1
+            .active()
+            .and_then(|t| crate::curtain::host(t.address().as_deref()))
+        {
             b1.open(Some(&format!("search://hidden/{h}")), false);
         }
     });
@@ -474,13 +542,21 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add_id(win, "tab-copy", move |id| {
-        if let (Some(a), Some(d)) = (b1.tab(id).and_then(|t| t.address()), gdk::Display::default()) {
+        if let (Some(a), Some(d)) = (
+            b1.tab(id).and_then(|t| t.address()),
+            gdk::Display::default(),
+        ) {
             d.clipboard().set_text(&a);
         }
     });
     let b1 = b.clone();
     add_id(win, "tab-close-others", move |id| {
-        let others: Vec<String> = b1.ordinary().iter().filter(|t| t.id != id).map(|t| t.id.clone()).collect();
+        let others: Vec<String> = b1
+            .ordinary()
+            .iter()
+            .filter(|t| t.id != id)
+            .map(|t| t.id.clone())
+            .collect();
         for o in others {
             b1.close(&o);
         }
@@ -498,7 +574,9 @@ fn actions(w: &Rc<Window>) {
     let wref = win.clone();
     add_id(win, "tab-rename", move |id| {
         let Some(tab) = b1.tab(id) else { return };
-        crate::dialogs::ask_text(&wref, "Rename Tab", &tab.label(), move |name| tab.set_name(Some(name.to_string())));
+        crate::dialogs::ask_text(&wref, "Rename Tab", &tab.label(), move |name| {
+            tab.set_name(Some(name.to_string()))
+        });
     });
 
     let b1 = b.clone();
@@ -513,9 +591,16 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     let wref = win.clone();
     add_id(win, "space-rename", move |id| {
-        let now = b1.spaces().into_iter().find(|s| s.id == id).map(|s| s.name).unwrap_or_default();
+        let now = b1
+            .spaces()
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| s.name)
+            .unwrap_or_default();
         let (b2, id) = (b1.clone(), id.to_string());
-        crate::dialogs::ask_text(&wref, "Rename Space", &now, move |name| b2.rename_space(&id, name.trim()));
+        crate::dialogs::ask_text(&wref, "Rename Space", &now, move |name| {
+            b2.rename_space(&id, name.trim())
+        });
     });
     let b1 = b.clone();
     add_id(win, "space-colour", move |arg| {
@@ -537,7 +622,9 @@ fn actions(w: &Rc<Window>) {
     add(win, "previous-space", move || b1.step_space(-1));
     for n in 1..=9 {
         let b1 = b.clone();
-        add(win, &format!("space-{n}"), move || b1.switch_space_index(n - 1));
+        add(win, &format!("space-{n}"), move || {
+            b1.switch_space_index(n - 1)
+        });
     }
 
     let app = win.application().expect("app");
@@ -559,7 +646,15 @@ fn actions(w: &Rc<Window>) {
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),
         ("win.zoom-reset", vec!["<Control>0"]),
-        ("win.inspect", vec!["<Control><Alt>i", "<Control><Alt>c", "<Control><Alt>j", "F12"]),
+        (
+            "win.inspect",
+            vec![
+                "<Control><Alt>i",
+                "<Control><Alt>c",
+                "<Control><Alt>j",
+                "F12",
+            ],
+        ),
         ("win.copy-address", vec!["<Control><Shift>c"]),
         ("win.copy-clean-link", vec!["<Control><Alt>c"]),
         ("win.toggle-sidebar", vec!["<Control>s"]),
@@ -568,7 +663,14 @@ fn actions(w: &Rc<Window>) {
         ("win.print", vec!["<Control>p"]),
         ("win.passwords", vec!["<Control><Alt>l"]),
         ("win.next-tab", vec!["<Control>Tab", "<Control>Page_Down"]),
-        ("win.previous-tab", vec!["<Control><Shift>Tab", "<Control>Page_Up", "<Control><Shift>ISO_Left_Tab"]),
+        (
+            "win.previous-tab",
+            vec![
+                "<Control><Shift>Tab",
+                "<Control>Page_Up",
+                "<Control><Shift>ISO_Left_Tab",
+            ],
+        ),
         ("win.find", vec!["<Control>f"]),
         ("win.settings", vec!["<Control>comma"]),
         ("win.history", vec!["<Control>y"]),
@@ -577,7 +679,6 @@ fn actions(w: &Rc<Window>) {
         ("win.bookmark", vec!["<Control><Shift>b"]),
         ("win.duplicate", vec!["<Control>d"]),
         ("win.bookmarks", vec!["<Control><Alt>b"]),
-        
     ] {
         app.set_accels_for_action(action, &keys);
     }

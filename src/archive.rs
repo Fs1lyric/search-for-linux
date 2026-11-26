@@ -35,10 +35,16 @@ pub struct Archived {
 
 impl Archived {
     pub fn label(&self) -> String {
-        if self.title.is_empty() { crate::address::without_www(&crate::address::editable(&self.url)) } else { self.title.clone() }
+        if self.title.is_empty() {
+            crate::address::without_www(&crate::address::editable(&self.url))
+        } else {
+            self.title.clone()
+        }
     }
     pub fn site(&self) -> String {
-        let host = url::Url::parse(&self.url).ok().and_then(|u| u.host_str().map(String::from));
+        let host = url::Url::parse(&self.url)
+            .ok()
+            .and_then(|u| u.host_str().map(String::from));
         crate::address::without_www(&host.unwrap_or_else(|| crate::address::editable(&self.url)))
     }
 }
@@ -67,14 +73,22 @@ thread_local! {
 }
 
 fn now() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 impl Archive {
     pub fn new(file_name: &str) -> Archive {
         let file = store::file(file_name);
         let saved: Vec<Archived> = store::read_json(&file).unwrap_or_default();
-        Archive { tabs: trimmed(saved, now()), file, retired: false, watchers: vec![] }
+        Archive {
+            tabs: trimmed(saved, now()),
+            file,
+            retired: false,
+            watchers: vec![],
+        }
     }
 
     pub fn tabs(&self) -> &[Archived] {
@@ -84,11 +98,22 @@ impl Archive {
     /// archive.json for Personal, one of its own for each other profile, as
     /// history is (see Profiles.history).
     pub fn file_name(profile: &str) -> String {
-        if profile == PERSONAL { "archive.json".into() } else { format!("archive-{}.json", profile.to_uppercase()) }
+        if profile == PERSONAL {
+            "archive.json".into()
+        } else {
+            format!("archive-{}.json", profile.to_uppercase())
+        }
     }
 
     pub fn of(profile: &str) -> ArchiveRef {
-        MADE.with(|m| m.borrow_mut().entry(profile.to_string()).or_insert_with(|| Rc::new(RefCell::new(Archive::new(&Archive::file_name(profile))))).clone())
+        MADE.with(|m| {
+            m.borrow_mut()
+                .entry(profile.to_string())
+                .or_insert_with(|| {
+                    Rc::new(RefCell::new(Archive::new(&Archive::file_name(profile))))
+                })
+                .clone()
+        })
     }
 
     /// A profile deleted: its archive emptied and its file gone, opened this
@@ -108,9 +133,19 @@ impl Archive {
         if self.retired {
             return;
         }
-        let Some(url) = crate::history::kept(url) else { return };
+        let Some(url) = crate::history::kept(url) else {
+            return;
+        };
         let mut list: Vec<Archived> = self.tabs.iter().filter(|t| t.url != url).cloned().collect();
-        list.insert(0, Archived { id: crate::ids::uuid(), url, title: title.into(), closed: closed.unwrap_or_else(now) });
+        list.insert(
+            0,
+            Archived {
+                id: crate::ids::uuid(),
+                url,
+                title: title.into(),
+                closed: closed.unwrap_or_else(now),
+            },
+        );
         self.tabs = trimmed(list, now());
         self.save();
     }
@@ -135,7 +170,11 @@ impl Archive {
     /// next added; and, with words typed, what has all of them in its title
     /// or address.
     pub fn listed(&self, hunt: &str, at: Option<f64>) -> Vec<Archived> {
-        let words: Vec<String> = hunt.to_lowercase().split_whitespace().map(String::from).collect();
+        let words: Vec<String> = hunt
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
         trimmed(self.tabs.clone(), at.unwrap_or_else(now))
             .into_iter()
             .filter(|t| {
@@ -158,7 +197,9 @@ impl Archive {
             return;
         }
         let snapshot = self.tabs.clone();
-        Disk::write(self.file.clone(), false, move || serde_json::to_vec(&snapshot).ok());
+        Disk::write(self.file.clone(), false, move || {
+            serde_json::to_vec(&snapshot).ok()
+        });
     }
 }
 
@@ -166,7 +207,11 @@ impl Archive {
 pub fn trimmed(mut list: Vec<Archived>, now: f64) -> Vec<Archived> {
     let since = now - LASTS;
     list.retain(|t| t.closed >= since);
-    list.sort_by(|a, b| b.closed.partial_cmp(&a.closed).unwrap_or(std::cmp::Ordering::Equal));
+    list.sort_by(|a, b| {
+        b.closed
+            .partial_cmp(&a.closed)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     list.truncate(CAP);
     list
 }
@@ -176,15 +221,19 @@ mod iso8601 {
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(t: &f64, s: S) -> Result<S::Ok, S::Error> {
-        let d = gtk::glib::DateTime::from_unix_utc(t.floor() as i64).map_err(serde::ser::Error::custom)?;
-        let text = d.format("%Y-%m-%dT%H:%M:%SZ").map_err(serde::ser::Error::custom)?;
+        let d = gtk::glib::DateTime::from_unix_utc(t.floor() as i64)
+            .map_err(serde::ser::Error::custom)?;
+        let text = d
+            .format("%Y-%m-%dT%H:%M:%SZ")
+            .map_err(serde::ser::Error::custom)?;
         s.serialize_str(&text)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
         let text = String::deserialize(d)?;
         let utc = gtk::glib::TimeZone::utc();
-        let at = gtk::glib::DateTime::from_iso8601(&text, Some(&utc)).map_err(serde::de::Error::custom)?;
+        let at = gtk::glib::DateTime::from_iso8601(&text, Some(&utc))
+            .map_err(serde::de::Error::custom)?;
         Ok(at.to_unix() as f64)
     }
 }
@@ -200,11 +249,15 @@ pub fn archive(profile: &str, tab: &crate::tab::Tab) {
     if url.starts_with(&format!("{}:", crate::internal_pages::SCHEME)) {
         return;
     }
-    let scheme = url::Url::parse(&url).map(|u| u.scheme().to_lowercase()).unwrap_or_default();
+    let scheme = url::Url::parse(&url)
+        .map(|u| u.scheme().to_lowercase())
+        .unwrap_or_default();
     if !["http", "https", "file"].contains(&scheme.as_str()) {
         return;
     }
-    Archive::of(profile).borrow_mut().add(&url, &tab.title(), None);
+    Archive::of(profile)
+        .borrow_mut()
+        .add(&url, &tab.title(), None);
 }
 
 #[cfg(test)]
@@ -243,7 +296,10 @@ mod tests {
         }
         assert_eq!(a.tabs().len(), CAP);
         assert_eq!(a.tabs()[0].url, site(CAP + 39));
-        assert!(!a.tabs().iter().any(|t| t.url == site(39)), "the oldest went");
+        assert!(
+            !a.tabs().iter().any(|t| t.url == site(39)),
+            "the oldest went"
+        );
         assert!(a.tabs().iter().any(|t| t.url == site(40)));
         Disk::drain();
         let _ = std::fs::remove_file(&a.file);
@@ -265,7 +321,12 @@ mod tests {
         let mut a = fresh();
         a.add("https://docs.example/swift", "Swift Guide", None);
         a.add("https://news.example/today", "Headlines", None);
-        let t = |h: &str| a.listed(h, None).into_iter().map(|x| x.title).collect::<Vec<_>>();
+        let t = |h: &str| {
+            a.listed(h, None)
+                .into_iter()
+                .map(|x| x.title)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(t("swift"), ["Swift Guide"]);
         assert_eq!(t("NEWS today"), ["Headlines"]);
         assert!(t("nothing").is_empty());
@@ -306,7 +367,10 @@ mod tests {
         assert_eq!(again.tabs(), a.tabs());
         assert_eq!(again.tabs()[0].closed, closed);
         let raw = std::fs::read_to_string(&a.file).unwrap();
-        assert!(raw.contains("Z\""), "dates as ISO 8601, as upstream writes them: {raw}");
+        assert!(
+            raw.contains("Z\""),
+            "dates as ISO 8601, as upstream writes them: {raw}"
+        );
         let mut again = again;
         again.clear();
         Disk::drain();
@@ -320,9 +384,14 @@ mod tests {
         let theirs = crate::ids::uuid();
         assert_eq!(Archive::file_name(PERSONAL), "archive.json");
         assert_ne!(Archive::file_name(&mine), Archive::file_name(&theirs));
-        assert!(Rc::ptr_eq(&Archive::of(&mine), &Archive::of(&mine)), "one per profile");
+        assert!(
+            Rc::ptr_eq(&Archive::of(&mine), &Archive::of(&mine)),
+            "one per profile"
+        );
         Archive::of(&mine).borrow_mut().add(&site(1), "Mine", None);
-        Archive::of(&theirs).borrow_mut().add(&site(2), "Theirs", None);
+        Archive::of(&theirs)
+            .borrow_mut()
+            .add(&site(2), "Theirs", None);
         assert_eq!(titles(&Archive::of(&mine).borrow()), ["Mine"]);
         assert_eq!(titles(&Archive::of(&theirs).borrow()), ["Theirs"]);
         Archive::of(&theirs).borrow_mut().clear();

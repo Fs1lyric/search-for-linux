@@ -27,7 +27,10 @@ pub fn is_peek_click(state: gdk::ModifierType) -> bool {
         PeekClick::OptionShift => gdk::ModifierType::ALT_MASK | gdk::ModifierType::SHIFT_MASK,
         PeekClick::OptionCommand => gdk::ModifierType::ALT_MASK | gdk::ModifierType::CONTROL_MASK,
     };
-    let held = state & (gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::CONTROL_MASK);
+    let held = state
+        & (gdk::ModifierType::SHIFT_MASK
+            | gdk::ModifierType::ALT_MASK
+            | gdk::ModifierType::CONTROL_MASK);
     held == want
 }
 
@@ -58,7 +61,12 @@ impl Peek {
         doors.append(&close);
         doors.append(&keep);
         root.add_overlay(&doors);
-        let p = Rc::new(Peek { root, panel, browser: browser.clone(), tab: RefCell::new(None) });
+        let p = Rc::new(Peek {
+            root,
+            panel,
+            browser: browser.clone(),
+            tab: RefCell::new(None),
+        });
         let w = Rc::downgrade(&p);
         close.connect_clicked(move |_| {
             if let Some(p) = w.upgrade() {
@@ -107,8 +115,12 @@ impl Peek {
         self.browser.adopt_tab(&tab);
         tab.go(url);
         let view = tab.web();
-        let (w, h) = (self.root.parent().map(|p| p.width()).unwrap_or(1000), self.root.parent().map(|p| p.height()).unwrap_or(700));
-        self.panel.set_size_request((w as f64 * 0.82) as i32, (h as f64 * 0.86) as i32);
+        let (w, h) = (
+            self.root.parent().map(|p| p.width()).unwrap_or(1000),
+            self.root.parent().map(|p| p.height()).unwrap_or(700),
+        );
+        self.panel
+            .set_size_request((w as f64 * 0.82) as i32, (h as f64 * 0.86) as i32);
         self.panel.append(&view);
         *self.tab.borrow_mut() = Some(tab);
         self.root.set_visible(true);
@@ -116,7 +128,9 @@ impl Peek {
     }
 
     pub fn close(&self) {
-        let Some(tab) = self.tab.borrow_mut().take() else { return };
+        let Some(tab) = self.tab.borrow_mut().take() else {
+            return;
+        };
         if let Some(v) = tab.built() {
             self.panel.remove(&v);
             use webkit6::prelude::*;
@@ -127,12 +141,19 @@ impl Peek {
 
     /// Its other button: kept, as a tab beside this one, loaded as it is.
     pub fn keep(&self) {
-        let Some(tab) = self.tab.borrow_mut().take() else { return };
+        let Some(tab) = self.tab.borrow_mut().take() else {
+            return;
+        };
         if let Some(v) = tab.built() {
             self.panel.remove(&v);
         }
         self.root.set_visible(false);
-        let at = self.browser.active().and_then(|a| self.browser.index(&a.id)).map(|i| i + 1).unwrap_or(self.browser.tabs.borrow().len());
+        let at = self
+            .browser
+            .active()
+            .and_then(|a| self.browser.index(&a.id))
+            .map(|i| i + 1)
+            .unwrap_or(self.browser.tabs.borrow().len());
         self.browser.tabs.borrow_mut().insert(at, tab.clone());
         self.browser.tell(crate::browser::Event::Tabs);
         self.browser.select(&tab.id);

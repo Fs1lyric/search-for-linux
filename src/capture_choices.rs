@@ -25,7 +25,10 @@ impl Kind {
         }
     }
     pub fn media(self) -> bool {
-        matches!(self, Kind::Camera | Kind::Microphone | Kind::CameraAndMicrophone)
+        matches!(
+            self,
+            Kind::Camera | Kind::Microphone | Kind::CameraAndMicrophone
+        )
     }
     pub fn wants(self) -> &'static str {
         match self {
@@ -42,7 +45,9 @@ impl Kind {
 /// without it, so either spelling of the origin finds it.
 pub fn keys(kind: Kind, origin: &str) -> Vec<String> {
     let original = format!("capture.{origin}|{}", kind.suffix());
-    let Ok(u) = url::Url::parse(origin) else { return vec![original] };
+    let Ok(u) = url::Url::parse(origin) else {
+        return vec![original];
+    };
     if !kind.media() || !matches!(u.scheme(), "http" | "https") {
         return vec![original];
     }
@@ -51,12 +56,22 @@ pub fn keys(kind: Kind, origin: &str) -> Vec<String> {
         return vec![original];
     }
     let host = u.host_str().unwrap_or("");
-    vec![format!("capture.{}://{host}|{}", u.scheme(), kind.suffix()), format!("capture.{}://{host}:{standard}|{}", u.scheme(), kind.suffix())]
+    vec![
+        format!("capture.{}://{host}|{}", u.scheme(), kind.suffix()),
+        format!(
+            "capture.{}://{host}:{standard}|{}",
+            u.scheme(),
+            kind.suffix()
+        ),
+    ]
 }
 
 pub fn decision(kind: Kind, origin: &str) -> Option<bool> {
     let s = crate::store::settings();
-    let answers: Vec<bool> = keys(kind, origin).iter().filter_map(|k| s.object(k).and_then(|v| v.as_bool())).collect();
+    let answers: Vec<bool> = keys(kind, origin)
+        .iter()
+        .filter_map(|k| s.object(k).and_then(|v| v.as_bool()))
+        .collect();
     if answers.contains(&false) {
         return Some(false);
     }
@@ -88,7 +103,9 @@ pub fn question(host: &str, wants: &str, screen: bool) -> String {
 
 /// The site's origin as the keys spell it: scheme://host[:port].
 pub fn origin(url: &str) -> String {
-    let Ok(u) = url::Url::parse(url) else { return url.to_string() };
+    let Ok(u) = url::Url::parse(url) else {
+        return url.to_string();
+    };
     let host = u.host_str().unwrap_or("");
     match u.port() {
         Some(p) => format!("{}://{host}:{p}", u.scheme()),
@@ -102,9 +119,21 @@ mod tests {
 
     #[test]
     fn keys_cover_both_spellings() {
-        assert_eq!(keys(Kind::Camera, "https://meet.example.com"), vec!["capture.https://meet.example.com|0", "capture.https://meet.example.com:443|0"]);
-        assert_eq!(keys(Kind::Camera, "https://a.com:8443"), vec!["capture.https://a.com:8443|0"]);
-        assert_eq!(keys(Kind::Notifications, "https://a.com"), vec!["capture.https://a.com|notifications"]);
+        assert_eq!(
+            keys(Kind::Camera, "https://meet.example.com"),
+            vec![
+                "capture.https://meet.example.com|0",
+                "capture.https://meet.example.com:443|0"
+            ]
+        );
+        assert_eq!(
+            keys(Kind::Camera, "https://a.com:8443"),
+            vec!["capture.https://a.com:8443|0"]
+        );
+        assert_eq!(
+            keys(Kind::Notifications, "https://a.com"),
+            vec!["capture.https://a.com|notifications"]
+        );
     }
 
     #[test]
@@ -115,6 +144,9 @@ mod tests {
         assert_eq!(decision(Kind::Camera, &o), Some(true));
         crate::store::settings().set(&keys(Kind::Camera, &o)[1], false);
         assert_eq!(decision(Kind::Camera, &o), Some(false));
-        assert_eq!(question("meet.example.com", "camera and microphone", false), "meet.example.com wants to use your camera and microphone");
+        assert_eq!(
+            question("meet.example.com", "camera and microphone", false),
+            "meet.example.com wants to use your camera and microphone"
+        );
     }
 }

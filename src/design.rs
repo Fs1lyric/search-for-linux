@@ -21,7 +21,13 @@ impl Rgba {
         if self.3 >= 1.0 {
             format!("rgb({},{},{})", c(self.0), c(self.1), c(self.2))
         } else {
-            format!("rgba({},{},{},{:.4})", c(self.0), c(self.1), c(self.2), self.3)
+            format!(
+                "rgba({},{},{},{:.4})",
+                c(self.0),
+                c(self.1),
+                c(self.2),
+                self.3
+            )
         }
     }
 }
@@ -40,16 +46,25 @@ impl Pair {
 }
 
 const fn pair(light: f64, dark: f64) -> Pair {
-    Pair { light: Rgba::white(light), dark: Rgba::white(dark) }
+    Pair {
+        light: Rgba::white(light),
+        dark: Rgba::white(dark),
+    }
 }
 
 const fn tint(light: (f64, f64, f64), dark: (f64, f64, f64)) -> Pair {
-    Pair { light: Rgba(light.0, light.1, light.2, 1.0), dark: Rgba(dark.0, dark.1, dark.2, 1.0) }
+    Pair {
+        light: Rgba(light.0, light.1, light.2, 1.0),
+        dark: Rgba(dark.0, dark.1, dark.2, 1.0),
+    }
 }
 
 /// Black in a light window, white in a dark one, at the given strength.
 const fn shade(light: f64, dark: f64) -> Pair {
-    Pair { light: Rgba(0.0, 0.0, 0.0, light), dark: Rgba(1.0, 1.0, 1.0, dark) }
+    Pair {
+        light: Rgba(0.0, 0.0, 0.0, light),
+        dark: Rgba(1.0, 1.0, 1.0, dark),
+    }
 }
 
 pub mod palette {
@@ -167,7 +182,11 @@ impl Look {
 pub mod metrics {
     /// The tab strip: 36 with the shorter tab bar across the top, else 52.
     pub fn strip(compact_strip: bool, sidebar: bool) -> f64 {
-        if compact_strip && !sidebar { 36.0 } else { 52.0 }
+        if compact_strip && !sidebar {
+            36.0
+        } else {
+            52.0
+        }
     }
     pub const CARD_GAP: f64 = 8.0;
     pub const CARD_RADIUS: f64 = 10.0;
@@ -181,11 +200,19 @@ pub mod metrics {
     /// The helm's width for the doors Settings leaves shown.
     pub fn helm(doors: u32) -> f64 {
         let n = doors as f64;
-        if doors == 0 { 0.0 } else { n * 26.0 + (n - 1.0) * 2.0 + 8.0 }
+        if doors == 0 {
+            0.0
+        } else {
+            n * 26.0 + (n - 1.0) * 2.0 + 8.0
+        }
     }
     pub fn helm_doors(doors: u32) -> f64 {
         let n = doors as f64;
-        if doors == 0 { 0.0 } else { n * 26.0 + (n - 1.0) * 4.0 }
+        if doors == 0 {
+            0.0
+        } else {
+            n * 26.0 + (n - 1.0) * 4.0
+        }
     }
     pub const TAB_WIDTH: f64 = 186.0;
     pub const TAB_LEAD: f64 = 11.0;
@@ -251,11 +278,23 @@ pub mod motion {
     }
     /// glide: spring 0.34 (light: ease-out 0.16)
     pub fn glide(light: bool) -> Option<f64> {
-        if reduced() { None } else if light { Some(0.16) } else { Some(0.34) }
+        if reduced() {
+            None
+        } else if light {
+            Some(0.16)
+        } else {
+            Some(0.34)
+        }
     }
     /// settle: spring 0.30 (light: ease-out 0.16)
     pub fn settle(light: bool) -> Option<f64> {
-        if reduced() { None } else if light { Some(0.16) } else { Some(0.30) }
+        if reduced() {
+            None
+        } else if light {
+            Some(0.16)
+        } else {
+            Some(0.30)
+        }
     }
     pub fn quick() -> Option<f64> {
         if reduced() { None } else { Some(0.14) }
@@ -398,7 +437,10 @@ pub fn css(dark: bool) -> String {
             ("muted", g.muted),
             ("faint", g.faint),
         ] {
-            s += &format!("@define-color greys_{prefix}_{name} {};\n", p.get(dark).css());
+            s += &format!(
+                "@define-color greys_{prefix}_{name} {};\n",
+                p.get(dark).css()
+            );
         }
     }
     s

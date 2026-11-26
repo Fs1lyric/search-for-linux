@@ -21,21 +21,39 @@ thread_local! {
 pub fn session(space: &str) -> webkit6::NetworkSession {
     // Only a space signed out of the others has a store of its own; every
     // other space shares the first's.
-    let own = crate::spaces::read().iter().any(|s| s.id == space && s.owns_store());
-    let key = if own { space.to_string() } else { "shared".to_string() };
+    let own = crate::spaces::read()
+        .iter()
+        .any(|s| s.id == space && s.owns_store());
+    let key = if own {
+        space.to_string()
+    } else {
+        "shared".to_string()
+    };
     SESSIONS.with(|s| {
         s.borrow_mut()
             .entry(key)
             .or_insert_with(|| {
                 let (data, cache) = if !own {
-                    (store::websites_folder(), store::cache_folder().join("WebKit"))
+                    (
+                        store::websites_folder(),
+                        store::cache_folder().join("WebKit"),
+                    )
                 } else {
-                    (store::websites_folder().join(space), store::cache_folder().join("WebKit").join(space))
+                    (
+                        store::websites_folder().join(space),
+                        store::cache_folder().join("WebKit").join(space),
+                    )
                 };
-                let session = webkit6::NetworkSession::new(Some(&data.to_string_lossy()), Some(&cache.to_string_lossy()));
+                let session = webkit6::NetworkSession::new(
+                    Some(&data.to_string_lossy()),
+                    Some(&cache.to_string_lossy()),
+                );
                 session.set_itp_enabled(!crate::prefs::with(|p| p.keeps_sign_ins()));
                 if let Some(cookies) = session.cookie_manager() {
-                    cookies.set_persistent_storage(&data.join("cookies.sqlite").to_string_lossy(), webkit6::CookiePersistentStorage::Sqlite);
+                    cookies.set_persistent_storage(
+                        &data.join("cookies.sqlite").to_string_lossy(),
+                        webkit6::CookiePersistentStorage::Sqlite,
+                    );
                     cookies.set_accept_policy(webkit6::CookieAcceptPolicy::NoThirdParty);
                 }
                 session
@@ -71,7 +89,11 @@ pub fn settings(shy: bool) -> webkit6::Settings {
 
 /// A page, made as Search makes them.
 pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> webkit6::WebView {
-    let session = if shy { webkit6::NetworkSession::new_ephemeral() } else { session(space) };
+    let session = if shy {
+        webkit6::NetworkSession::new_ephemeral()
+    } else {
+        session(space)
+    };
     let view: webkit6::WebView = gtk::glib::Object::builder()
         .property("network-session", &session)
         .property("settings", settings(shy))

@@ -46,7 +46,9 @@ impl Veil {
     }
 
     pub fn rule(&self) -> String {
-        let Some(print) = &self.print else { return rule(&self.selector) };
+        let Some(print) = &self.print else {
+            return rule(&self.selector);
+        };
         // Swift's JSONEncoder: keys in no set order; upstream's guard reads
         // them by name, so any order serves.
         let guarded = serde_json::json!({"k": self.key(), "s": self.selector, "p": print, "f": self.family.clone().unwrap_or_default()});
@@ -69,7 +71,9 @@ fn radix36(mut n: u32) -> String {
 }
 
 pub fn rule(selector: &str) -> String {
-    format!(":is({selector}):not(#office-veiled):not(#office-veiled):not(#office-veiled) {{ display: none !important; }}")
+    format!(
+        ":is({selector}):not(#office-veiled):not(#office-veiled):not(#office-veiled) {{ display: none !important; }}"
+    )
 }
 
 /// A page's host as Curtain keys it: lower case, without www.
@@ -87,12 +91,16 @@ pub struct Curtain {
 
 impl Curtain {
     pub fn at(file: std::path::PathBuf) -> Curtain {
-        let by_host = std::fs::read(&file).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        let by_host = std::fs::read(&file)
+            .ok()
+            .and_then(|d| serde_json::from_slice(&d).ok())
+            .unwrap_or_default();
         Curtain { by_host, file }
     }
 
     pub fn veils(&self, host: Option<&str>) -> Vec<Veil> {
-        host.and_then(|h| self.by_host.get(h).cloned()).unwrap_or_default()
+        host.and_then(|h| self.by_host.get(h).cloned())
+            .unwrap_or_default()
     }
 
     pub fn hide(&mut self, veil: Veil, host: &str) {
@@ -130,12 +138,19 @@ impl Curtain {
     }
 
     pub fn css(&self, host: Option<&str>, spared: Option<&str>) -> String {
-        self.veils(host).iter().filter(|v| Some(v.selector.as_str()) != spared).map(Veil::rule).collect::<Vec<_>>().join("\n")
+        self.veils(host)
+            .iter()
+            .filter(|v| Some(v.selector.as_str()) != spared)
+            .map(Veil::rule)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn save(&self) {
         let snapshot = self.by_host.clone();
-        crate::store::Disk::write(self.file.clone(), false, move || serde_json::to_vec(&snapshot).ok());
+        crate::store::Disk::write(self.file.clone(), false, move || {
+            serde_json::to_vec(&snapshot).ok()
+        });
     }
 }
 
@@ -144,18 +159,29 @@ thread_local! {
 }
 
 pub fn with<R>(f: impl FnOnce(&mut Curtain) -> R) -> R {
-    SHARED.with(|c| f(c.borrow_mut().get_or_insert_with(|| Curtain::at(crate::store::file("hidden.json")))))
+    SHARED.with(|c| {
+        f(c.borrow_mut()
+            .get_or_insert_with(|| Curtain::at(crate::store::file("hidden.json"))))
+    })
 }
 
 /// The hidden things' stylesheet, put on before the first frame.
 pub fn style(css: &str) -> String {
-    let escaped = css.replace('\\', "\\\\").replace('`', "\\`").replace('$', "\\$");
-    ESCAPED.replace("{{sheets}}", SHEETS).replace("{{marks}}", MARKS).replace("{{escaped}}", &escaped)
+    let escaped = css
+        .replace('\\', "\\\\")
+        .replace('`', "\\`")
+        .replace('$', "\\$");
+    ESCAPED
+        .replace("{{sheets}}", SHEETS)
+        .replace("{{marks}}", MARKS)
+        .replace("{{escaped}}", &escaped)
 }
 
 /// The picker (⇧⌘H), armed on every page and off until asked for.
 pub fn picker() -> String {
-    PICKER.replace("{{sheets}}", SHEETS).replace("{{marks}}", MARKS)
+    PICKER
+        .replace("{{sheets}}", SHEETS)
+        .replace("{{marks}}", MARKS)
 }
 
 /// What the picker said (VeilRelay): a veil picked, or picking over.
@@ -189,12 +215,22 @@ mod tests {
     use super::*;
 
     fn veil(sel: &str, print: Option<&str>) -> Veil {
-        Veil { selector: sel.into(), label: sel.into(), note: None, date: 0.0, print: print.map(String::from), family: None }
+        Veil {
+            selector: sel.into(),
+            label: sel.into(),
+            note: None,
+            date: 0.0,
+            print: print.map(String::from),
+            family: None,
+        }
     }
 
     #[test]
     fn rules_and_keys() {
-        assert_eq!(veil(".x", None).rule(), ":is(.x):not(#office-veiled):not(#office-veiled):not(#office-veiled) { display: none !important; }");
+        assert_eq!(
+            veil(".x", None).rule(),
+            ":is(.x):not(#office-veiled):not(#office-veiled):not(#office-veiled) { display: none !important; }"
+        );
         let v = veil(".x", Some("p1"));
         assert!(v.key().starts_with('v'));
         assert_eq!(v.target(), format!("[data-office-veiled~=\"{}\"]", v.key()));
@@ -216,7 +252,10 @@ mod tests {
         assert_eq!(c.undo("a.com").unwrap().selector, ".rail");
         c.restore_all("a.com");
         assert!(c.veils(Some("a.com")).is_empty());
-        assert_eq!(host(Some("https://www.Example.com/x")).as_deref(), Some("example.com"));
+        assert_eq!(
+            host(Some("https://www.Example.com/x")).as_deref(),
+            Some("example.com")
+        );
     }
 
     #[test]

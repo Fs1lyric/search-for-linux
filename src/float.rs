@@ -42,7 +42,11 @@ pub struct Float {
 
 impl Float {
     pub fn new(browser: &BrowserRef) -> Rc<Float> {
-        let f = Rc::new(Float { browser: browser.clone(), window: RefCell::new(None), floating: RefCell::new(None) });
+        let f = Rc::new(Float {
+            browser: browser.clone(),
+            window: RefCell::new(None),
+            floating: RefCell::new(None),
+        });
         // Leaving a tab whose video plays lifts it out (Settings › Browsing ›
         // Video floats when you leave its tab); coming back puts it home.
         let w = Rc::downgrade(&f);
@@ -72,21 +76,40 @@ impl Float {
 
     /// ⇧⌘P, or leaving the tab: the page's video out into its own window.
     pub fn lift(self: &Rc<Self>, id: &str, quietly: bool) {
-        let Some(tab) = self.browser.tab(id) else { return };
+        let Some(tab) = self.browser.tab(id) else {
+            return;
+        };
         let Some(view) = tab.built() else { return };
         let me = Rc::downgrade(self);
         let id = id.to_string();
-        let script = if quietly { self::quietly() } else { ON.to_string() };
-        view.clone().evaluate_javascript(&script, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, move |r| {
-            let Some(f) = me.upgrade() else { return };
-            if std::env::var_os("SEARCH_TRACE").is_some() {
-                eprintln!("float: {:?}", r.as_ref().map(|v| v.to_json(0)).map_err(|e| e.to_string()));
-            }
-            let floated = r.ok().and_then(|v| v.to_json(0)).and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok()).is_some_and(|v| v.get("floating").and_then(|f| f.as_bool()) == Some(true));
-            if floated {
-                f.out(&id, &view);
-            }
-        });
+        let script = if quietly {
+            self::quietly()
+        } else {
+            ON.to_string()
+        };
+        view.clone().evaluate_javascript(
+            &script,
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| {
+                let Some(f) = me.upgrade() else { return };
+                if std::env::var_os("SEARCH_TRACE").is_some() {
+                    eprintln!(
+                        "float: {:?}",
+                        r.as_ref().map(|v| v.to_json(0)).map_err(|e| e.to_string())
+                    );
+                }
+                let floated = r
+                    .ok()
+                    .and_then(|v| v.to_json(0))
+                    .and_then(|j| serde_json::from_str::<serde_json::Value>(&j).ok())
+                    .is_some_and(|v| v.get("floating").and_then(|f| f.as_bool()) == Some(true));
+                if floated {
+                    f.out(&id, &view);
+                }
+            },
+        );
     }
 
     fn out(self: &Rc<Self>, id: &str, view: &webkit6::WebView) {
@@ -95,7 +118,12 @@ impl Float {
                 stack.remove(view);
             }
         }
-        let win = gtk::Window::builder().title("Picture in Picture").default_width(480).default_height(270).decorated(false).build();
+        let win = gtk::Window::builder()
+            .title("Picture in Picture")
+            .default_width(480)
+            .default_height(270)
+            .decorated(false)
+            .build();
         win.add_css_class("float");
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(view));
@@ -126,16 +154,42 @@ impl Float {
         win.set_child(Some(&overlay));
 
         let v = view.clone();
-        back10.connect_clicked(move |_| v.evaluate_javascript(&skip(-10.0), Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |_| {}));
+        back10.connect_clicked(move |_| {
+            v.evaluate_javascript(
+                &skip(-10.0),
+                Some(crate::web::WORLD),
+                None,
+                gtk::gio::Cancellable::NONE,
+                |_| {},
+            )
+        });
         let v = view.clone();
-        fwd10.connect_clicked(move |_| v.evaluate_javascript(&skip(10.0), Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |_| {}));
+        fwd10.connect_clicked(move |_| {
+            v.evaluate_javascript(
+                &skip(10.0),
+                Some(crate::web::WORLD),
+                None,
+                gtk::gio::Cancellable::NONE,
+                |_| {},
+            )
+        });
         let v = view.clone();
         play.connect_clicked(move |b| {
             let b = b.clone();
-            v.evaluate_javascript(TOGGLE, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, move |r| {
-                let playing = r.ok().is_some_and(|v| v.to_boolean());
-                b.set_icon_name(if playing { "media-playback-pause-symbolic" } else { "media-playback-start-symbolic" });
-            });
+            v.evaluate_javascript(
+                TOGGLE,
+                Some(crate::web::WORLD),
+                None,
+                gtk::gio::Cancellable::NONE,
+                move |r| {
+                    let playing = r.ok().is_some_and(|v| v.to_boolean());
+                    b.set_icon_name(if playing {
+                        "media-playback-pause-symbolic"
+                    } else {
+                        "media-playback-start-symbolic"
+                    });
+                },
+            );
         });
         let (me, tid) = (Rc::downgrade(self), id.to_string());
         home.connect_clicked(move |_| {
@@ -166,7 +220,9 @@ impl Float {
 
     /// The video back in its page, the page back in its tab.
     pub fn land(&self) {
-        let Some(id) = self.floating.borrow_mut().take() else { return };
+        let Some(id) = self.floating.borrow_mut().take() else {
+            return;
+        };
         let win = self.window.borrow_mut().take();
         if let Some(t) = self.browser.tab(&id) {
             t.floating.set(false);
@@ -174,7 +230,13 @@ impl Float {
                 if let Some(o) = v.parent().and_then(|p| p.downcast::<gtk::Overlay>().ok()) {
                     o.set_child(None::<&gtk::Widget>);
                 }
-                v.evaluate_javascript(OFF, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |_| {});
+                v.evaluate_javascript(
+                    OFF,
+                    Some(crate::web::WORLD),
+                    None,
+                    gtk::gio::Cancellable::NONE,
+                    |_| {},
+                );
             }
         }
         if let Some(w) = win {
