@@ -1135,6 +1135,7 @@ impl Side {
         let muted = tab.muted.get();
         let everywhere = tab.everywhere.get();
         let shares = browser.shows_shared_pins();
+        let to_panel = tab.is_web() && !tab.shy;
         let w2 = w.as_ref().clone();
         click.connect_pressed(move |_, _, x, y| {
             let menu = gtk::gio::Menu::new();
@@ -1233,6 +1234,10 @@ impl Side {
                 Some("Duplicate Tab"),
                 Some(&format!("win.tab-duplicate::{id}")),
             );
+            // A web page, not a private tab's (SidePanel.openInSidePanel).
+            if to_panel {
+                menu.append(Some("Open in Side Panel"), Some(&format!("win.tab-side-panel::{id}")));
+            }
             menu.append(
                 Some(if muted { "Unmute Tab" } else { "Mute Tab" }),
                 Some(&format!("win.tab-mute::{id}")),

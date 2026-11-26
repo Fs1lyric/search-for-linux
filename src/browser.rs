@@ -30,6 +30,8 @@ pub enum Event {
     TabEdit,
     /// The tab's field's list, or the row picked in it (TabOffers.swift).
     TabOffers,
+    /// The side panel opened, closed, or its page moved on (SidePanel.swift).
+    SidePanel,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -70,6 +72,9 @@ pub struct Browser {
     pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
     /// Named tab sections in this space, in display order (browser_tab_groups.rs).
     pub tab_groups: RefCell<Vec<crate::tab_group::TabGroup>>,
+    /// What is in the side panel, and whether it is up (SidePanel.swift).
+    pub side_panel: RefCell<Option<crate::side_panel::SidePanelContent>>,
+    pub side_panel_shown: Cell<bool>,
     /// The group whose name is being typed.
     pub editing_group: RefCell<Option<String>>,
     /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
@@ -101,6 +106,8 @@ impl Browser {
             splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
             tab_groups: RefCell::new(Vec::new()),
+            side_panel: RefCell::new(None),
+            side_panel_shown: Cell::new(false),
             editing_group: RefCell::new(None),
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),

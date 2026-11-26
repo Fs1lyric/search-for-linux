@@ -93,7 +93,37 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     paned.set_shrink_start_child(false);
     paned.set_resize_start_child(false);
     paned.set_start_child(Some(&side.root));
-    paned.set_end_child(Some(&stage.root));
+    // The page, and the side panel beside it (SidePanel.swift).
+    let beside = crate::side_panel::Beside::new(&browser);
+    let page_and_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    stage.root.set_hexpand(true);
+    page_and_panel.append(&stage.root);
+    page_and_panel.append(&beside.root);
+    {
+        let (b, p) = (Rc::downgrade(&beside), page_and_panel.downgrade());
+        let place = move || {
+            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else { return };
+            b.place();
+            // On the side away from the column.
+            let left = prefs::with(|x| x.sidebar())
+                && prefs::with(|x| x.side_position()) == crate::prefs::SidebarPosition::Right;
+            if left {
+                p.reorder_child_after(&b.root, None::<&gtk::Widget>);
+            } else if let Some(last) = p.last_child()
+                && last != b.root
+            {
+                p.reorder_child_after(&b.root, Some(&last));
+            }
+        };
+        place();
+        prefs::watch(move |k| {
+            if k == "sidebar" || k == "sidebar.position" {
+                place();
+            }
+        });
+    }
+    std::mem::forget(beside);
+    paned.set_end_child(Some(&page_and_panel));
     paned.set_position(prefs::with(|p| p.column_width()) as i32);
     paned.connect_position_notify(|p| {
         // Icons only: a fixed width; the one pulled is kept, not used.
@@ -674,6 +704,12 @@ fn actions(w: &Rc<Window>) {
     // The tab menu's commands, by tab id.
     let b1 = b.clone();
     add_id(win, "tab-pin", move |id| b1.toggle_pin(id));
+    let b1 = b.clone();
+    add_id(win, "tab-side-panel", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.open_in_side_panel(&t);
+        }
+    });
     // Pinned rows and their folders (BrowserPinFolders.swift).
     let b1 = b.clone();
     add_id(win, "pin-listed", move |id| {
