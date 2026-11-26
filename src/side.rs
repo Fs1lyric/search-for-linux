@@ -285,8 +285,27 @@ impl Side {
             rule.add_css_class("pin-rows-rule");
             self.list.append(&rule);
         }
-        for t in self.browser.ordinary() {
+        // Each group under its heading, in the groups' order, then the tabs
+        // in none (TabGroups.swift; Browser.visibleTabs(in:)).
+        let groups = self.browser.tab_groups.borrow().clone();
+        for g in &groups {
+            self.list
+                .append(&crate::tab_groups::heading(&self.browser, g));
+            for t in self.browser.visible_tabs_in(g) {
+                let w = self.row(&t, active.as_deref() == Some(t.id.as_str()));
+                w.add_css_class("in-group");
+                self.list.append(&w);
+                rows.push((t.id.clone(), w));
+            }
+        }
+        // The air after a group's band (GroupBand.Air): a tab after one
+        // plainly isn't in it.
+        let mut air = !groups.is_empty();
+        for t in self.browser.tabs_in(None) {
             let w = self.row(&t, active.as_deref() == Some(t.id.as_str()));
+            if std::mem::take(&mut air) {
+                w.set_margin_top(crate::tab_groups::AIR);
+            }
             self.list.append(&w);
             rows.push((t.id.clone(), w));
         }
@@ -374,6 +393,9 @@ impl Side {
         if tab.asleep() && !live && prefs::with(|p| p.dims_sleeping_tabs()) {
             row.add_css_class("dim");
         }
+        if self.browser.selected.borrow().contains(&tab.id) {
+            row.add_css_class("picked");
+        }
         row.set_size_request(-1, row_height());
         if !tab.is_blank() {
             row.append(&mark(
@@ -424,7 +446,27 @@ impl Side {
         let id = tab.id.clone();
         click.connect_released(move |g, _, _, _| match g.current_button() {
             2 => browser.close(&id),
-            1 => browser.select(&id),
+            1 => {
+                crate::move_picked::forget_move();
+                // Ctrl toggles one tab, Shift picks a run (Browser.extendTabSelection);
+                // a plain click is done with the picked ones, unless it's one of them.
+                let m = g.current_event_state();
+                let held = crate::browser_tab_groups::Held {
+                    command: m.contains(gdk::ModifierType::CONTROL_MASK),
+                    shift: m.contains(gdk::ModifierType::SHIFT_MASK),
+                };
+                let Some(tab) = browser.tab(&id) else { return };
+                if held.command || held.shift {
+                    browser.extend_tab_selection(&tab, held);
+                    browser.tell(crate::browser::Event::Tabs);
+                    return;
+                }
+                if !browser.is_picked_among_others(&tab) && !browser.selected.borrow().is_empty() {
+                    browser.clear_tab_selection();
+                    browser.tell(crate::browser::Event::Tabs);
+                }
+                browser.select(&id);
+            }
             _ => {}
         });
         row.add_controller(click);
@@ -523,6 +565,40 @@ impl Side {
                     );
                 }
             }
+            // Move to Group: all the picked tabs when it's one of them (TabBar.swift's groupMenu).
+            if let Some(t) = browser.tab(&id).filter(|t| !pinned && !t.shy) {
+                let moving = browser.carried(&t);
+                let to = gtk::gio::Menu::new();
+                to.append(Some("New Group"), Some(&format!("win.group-add::{id}")));
+                let groups = browser.tab_groups.borrow().clone();
+                let named = gtk::gio::Menu::new();
+                for g in &groups {
+                    if moving
+                        .iter()
+                        .all(|m| m.group_id.borrow().as_deref() == Some(g.id.as_str()))
+                    {
+                        continue;
+                    }
+                    let i = gtk::gio::MenuItem::new(Some(&g.name), None);
+                    i.set_action_and_target_value(
+                        Some("win.group-move"),
+                        Some(&format!("{id}|{}", g.id).to_variant()),
+                    );
+                    named.append_item(&i);
+                }
+                to.append_section(None, &named);
+                if moving.iter().any(|m| m.group_id.borrow().is_some()) {
+                    let out = gtk::gio::Menu::new();
+                    let i = gtk::gio::MenuItem::new(Some("Remove from Group"), None);
+                    i.set_action_and_target_value(
+                        Some("win.group-move"),
+                        Some(&format!("{id}|").to_variant()),
+                    );
+                    out.append_item(&i);
+                    to.append_section(None, &out);
+                }
+                menu.append_submenu(Some("Move to Group"), &to);
+            }
             menu.append(
                 Some("Duplicate Tab"),
                 Some(&format!("win.tab-duplicate::{id}")),
@@ -532,7 +608,17 @@ impl Side {
                 Some(&format!("win.tab-mute::{id}")),
             );
             menu.append(Some("Rename Tab…"), Some(&format!("win.tab-rename::{id}")));
-            menu.append(Some("Copy Address"), Some(&format!("win.tab-copy::{id}")));
+            let many = browser
+                .tab(&id)
+                .is_some_and(|t| browser.is_picked_among_others(&t));
+            menu.append(
+                Some(if many {
+                    "Copy Addresses"
+                } else {
+                    "Copy Address"
+                }),
+                Some(&format!("win.tab-copy::{id}")),
+            );
             let closing = gtk::gio::Menu::new();
             closing.append(
                 Some(if pinned { "Put Tab Away" } else { "Close Tab" }),
@@ -573,12 +659,34 @@ impl Side {
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let browser = self.browser.clone();
         let onto = tab.id.clone();
-        target.connect_drop(move |_, v, _, _| {
+        target.connect_drop(move |t, v, _, y| {
             let Ok(moved) = v.get::<String>() else {
                 return false;
             };
             if moved == onto {
                 return false;
+            }
+            let (Some(m), Some(o)) = (browser.tab(&moved), browser.tab(&onto)) else {
+                return false;
+            };
+            // Onto a group's tab: into the group beside it; a grouped tab
+            // onto a loose one: out of its group in front of it
+            // (Browser.move(_:toGroup:), move(_:outOfGroupBefore:)).
+            if m.pin.borrow().is_none() && o.pin.borrow().is_none() {
+                if let Some(g) = browser.group_of(&o) {
+                    let after = t.widget().is_some_and(|w| y > w.height() as f64 / 2.0);
+                    let target = crate::tab_groups::GroupDropTarget {
+                        group: g,
+                        member: Some(onto.clone()),
+                        after,
+                    };
+                    browser.move_to_target(&m, &target, false);
+                    return true;
+                }
+                if browser.group_of(&m).is_some() {
+                    browser.move_out_of_group(&m, Some(&onto));
+                    return true;
+                }
             }
             if let Some(to) = browser.index(&onto) {
                 browser.move_tab(&moved, to);

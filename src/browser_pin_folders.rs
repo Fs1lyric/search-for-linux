@@ -189,10 +189,10 @@ impl Browser {
         holding: Option<&TabRef>,
     ) -> Option<String> {
         let mut folders = self.pin_folders();
-        if let Some(t) = holding {
-            if !self.takes_folder(t) {
-                return None;
-            }
+        if let Some(t) = holding
+            && !self.takes_folder(t)
+        {
+            return None;
         }
         let asked = parent.is_some();
         let mut parent: Option<String> = parent
@@ -205,16 +205,16 @@ impl Browser {
             parent = None;
         }
         // Beside a pin in the deepest folder there is: one level up.
-        if let Some(at) = parent.clone() {
-            if !pin_folders::can_make(Some(&at), &folders) {
-                if asked {
-                    return None;
-                }
-                parent = folders
-                    .iter()
-                    .find(|f| f.id == at)
-                    .and_then(|f| f.parent.clone());
+        if let Some(at) = parent.clone()
+            && !pin_folders::can_make(Some(&at), &folders)
+        {
+            if asked {
+                return None;
             }
+            parent = folders
+                .iter()
+                .find(|f| f.id == at)
+                .and_then(|f| f.parent.clone());
         }
         if !pin_folders::can_make(parent.as_deref(), &folders) {
             return None;
@@ -233,7 +233,7 @@ impl Browser {
         folders.push(made);
         self.save_pin_folders(&folders);
         match holding {
-            Some(t) => self.move_pins(&[t.clone()], Some(&id), None, false),
+            Some(t) => self.move_pins(std::slice::from_ref(t), Some(&id), None, false),
             None => {
                 self.arrange_pin_folders();
                 self.save_now();
@@ -329,12 +329,22 @@ impl Browser {
         if moving.is_empty() {
             return;
         }
+        self.undoable_move(|| self.carry_pins(&moving, folder, anchor, after));
+    }
+
+    fn carry_pins(
+        &self,
+        moving: &[TabRef],
+        folder: Option<&str>,
+        anchor: Option<&str>,
+        after: bool,
+    ) {
         // Never into a live folder: what it holds is its feed's.
         let folders = self.pin_folders();
         let folder = folder
             .filter(|id| folders.iter().any(|f| f.id == *id && !f.is_live()))
             .map(String::from);
-        for t in &moving {
+        for t in moving {
             *t.pin_folder.borrow_mut() = folder.clone();
         }
         let carried: Vec<&str> = moving.iter().map(|t| t.id.as_str()).collect();

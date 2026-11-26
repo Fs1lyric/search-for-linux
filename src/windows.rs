@@ -179,8 +179,24 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
             b.set_command_held(true);
         }
-        // ⌃Tab's switcher (TabSwitcher.swift): ⌃⇧Tab walks back.
         let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        // ⌘Z (Ctrl+Z) just after a move of tabs into a folder or a group, or
+        // out of one: all of them back in one step (MovePicked.swift, App's
+        // "z"). Any other key forgets the move.
+        if !matches!(
+            key,
+            gdk::Key::Control_L | gdk::Key::Control_R | gdk::Key::Shift_L | gdk::Key::Shift_R
+        ) {
+            let z = ctrl
+                && !mods.contains(gdk::ModifierType::SHIFT_MASK)
+                && key.to_lower() == gdk::Key::z;
+            if z && prefs::with(|p| p.undo_reopens_tab()) && b.can_undo_move() {
+                b.undo_move();
+                return glib::Propagation::Stop;
+            }
+            crate::move_picked::forget_move();
+        }
+        // ⌃Tab's switcher (TabSwitcher.swift): ⌃⇧Tab walks back.
         if ctrl && matches!(key, gdk::Key::Tab | gdk::Key::ISO_Left_Tab) {
             b.recent_step(mods.contains(gdk::ModifierType::SHIFT_MASK));
             return glib::Propagation::Stop;
@@ -250,56 +266,52 @@ fn hook_pages(w: &Rc<Window>) {
         });
         let t = Rc::downgrade(tab);
         view.connect_load_changed(move |v, e| {
-            if e == webkit6::LoadEvent::Finished {
-                if let (Some(uri), Some(t)) = (v.uri(), t.upgrade()) {
-                    if !t.shy {
-                        crate::history::with(|h| h.record(&uri, &t.title()));
-                    }
-                }
+            if e == webkit6::LoadEvent::Finished
+                && let (Some(uri), Some(t)) = (v.uri(), t.upgrade())
+                && !t.shy
+            {
+                crate::history::with(|h| h.record(&uri, &t.title()));
             }
         });
         let t = Rc::downgrade(tab);
         view.connect_title_notify(move |v| {
-            if let (Some(uri), Some(title), Some(t)) = (v.uri(), v.title(), t.upgrade()) {
-                if !t.shy {
-                    crate::history::with(|h| h.retitle(&uri, &title));
-                }
+            if let (Some(uri), Some(title), Some(t)) = (v.uri(), v.title(), t.upgrade())
+                && !t.shy
+            {
+                crate::history::with(|h| h.retitle(&uri, &title));
             }
         });
         view.connect_decide_policy(|_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
-            if kind == webkit6::PolicyDecisionType::NavigationAction
-                || kind == webkit6::PolicyDecisionType::NewWindowAction
+            if (kind == webkit6::PolicyDecisionType::NavigationAction
+                || kind == webkit6::PolicyDecisionType::NewWindowAction)
+                && let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>()
+                && let Some(a) = d.navigation_action()
             {
-                if let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() {
-                    if let Some(mut a) = d.navigation_action() {
-                        let state = gdk::ModifierType::from_bits_truncate(a.modifiers());
-                        let link = a.navigation_type() == webkit6::NavigationType::LinkClicked
-                            && a.mouse_button() == 1;
-                        if link
-                            && crate::prefs::with(|p| p.peeks_links())
-                            && crate::peek::is_peek_click(state)
-                        {
-                            if let Some(uri) = a.request().and_then(|r| r.uri()) {
-                                decision.ignore();
-                                PEEK.with(|p| {
-                                    if let Some(p) = p.borrow().as_ref() {
-                                        p.open(&uri)
-                                    }
-                                });
-                                return true;
-                            }
+                let state = gdk::ModifierType::from_bits_truncate(a.modifiers());
+                let link = a.navigation_type() == webkit6::NavigationType::LinkClicked
+                    && a.mouse_button() == 1;
+                if link
+                    && crate::prefs::with(|p| p.peeks_links())
+                    && crate::peek::is_peek_click(state)
+                    && let Some(uri) = a.request().and_then(|r| r.uri())
+                {
+                    decision.ignore();
+                    PEEK.with(|p| {
+                        if let Some(p) = p.borrow().as_ref() {
+                            p.open(&uri)
                         }
-                    }
+                    });
+                    return true;
                 }
             }
-            if kind == webkit6::PolicyDecisionType::Response {
-                if let Some(r) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>() {
-                    if !r.is_mime_type_supported() && r.is_main_frame_main_resource() {
-                        decision.download();
-                        return true;
-                    }
-                }
+            if kind == webkit6::PolicyDecisionType::Response
+                && let Some(r) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>()
+                && !r.is_mime_type_supported()
+                && r.is_main_frame_main_resource()
+            {
+                decision.download();
+                return true;
             }
             false
         });
@@ -407,18 +419,18 @@ fn actions(w: &Rc<Window>) {
     });
     let p = page.clone();
     add(win, "inspect", move || {
-        if let Some(v) = p() {
-            if let Some(i) = v.inspector() {
-                i.show();
-            }
+        if let Some(v) = p()
+            && let Some(i) = v.inspector()
+        {
+            i.show();
         }
     });
     let b1 = b.clone();
     add(win, "copy-address", move || {
-        if let Some(a) = b1.active().and_then(|t| t.address()) {
-            if let Some(d) = gdk::Display::default() {
-                d.clipboard().set_text(&a);
-            }
+        if let Some(a) = b1.active().and_then(|t| t.address())
+            && let Some(d) = gdk::Display::default()
+        {
+            d.clipboard().set_text(&a);
         }
     });
     let b1 = b.clone();
@@ -441,16 +453,16 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add(win, "bookmark", move || {
-        if let Some(t) = b1.active() {
-            if let Some(a) = t.address() {
-                crate::bookmarks::with(|m| {
-                    if m.contains(&a) {
-                        m.remove_url(&a)
-                    } else {
-                        m.add(&a, &t.label());
-                    }
-                });
-            }
+        if let Some(t) = b1.active()
+            && let Some(a) = t.address()
+        {
+            crate::bookmarks::with(|m| {
+                if m.contains(&a) {
+                    m.remove_url(&a)
+                } else {
+                    m.add(&a, &t.label());
+                }
+            });
         }
     });
     let b1 = b.clone();
@@ -512,7 +524,7 @@ fn actions(w: &Rc<Window>) {
     }
     let f = w.find.clone();
     add(win, "find", move || f.show());
-    let b1 = b.clone();
+    let _b1 = b.clone();
     // A page in a new tab in front (ColumnMenu's Paste and Go).
     let b1 = b.clone();
     add_id(win, "open-url", move |url| {
@@ -610,11 +622,11 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add(win, "unhide-last", move || {
-        if let Some(t) = b1.active() {
-            if let Some(h) = crate::curtain::host(t.address().as_deref()) {
-                crate::curtain::with(|c| c.undo(&h));
-                t.reload_veils();
-            }
+        if let Some(t) = b1.active()
+            && let Some(h) = crate::curtain::host(t.address().as_deref())
+        {
+            crate::curtain::with(|c| c.undo(&h));
+            t.reload_veils();
         }
     });
     let b1 = b.clone();
@@ -666,6 +678,43 @@ fn actions(w: &Rc<Window>) {
             b1.move_pins(&[t], (!folder.is_empty()).then_some(folder), None, false);
         }
     });
+    // Tab groups (TabGroups.swift, Browser's group commands).
+    let b1 = b.clone();
+    add_id(win, "group-add", move |id| {
+        if let Some(t) = b1.tab(id) {
+            let moving = b1.carried(&t);
+            let mut several = vec![t.clone()];
+            several.extend(moving.into_iter().filter(|m| m.id != t.id));
+            b1.add_tab_group_containing(&several);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "group-move", move |arg| {
+        let (id, group) = arg.split_once('|').unwrap_or((arg, ""));
+        if let Some(t) = b1.tab(id) {
+            let moving = b1.carried(&t);
+            b1.move_many_to_group(&moving, (!group.is_empty()).then_some(group));
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "group-new-tab", move |id| b1.new_tab_in_group(id));
+    let b1 = b.clone();
+    add_id(win, "group-rename", move |id| {
+        *b1.editing_group.borrow_mut() = Some(id.to_string());
+        b1.tell(crate::browser::Event::Tabs);
+    });
+    let b1 = b.clone();
+    add_id(win, "group-toggle", move |id| b1.toggle_tab_group(id));
+    let b1 = b.clone();
+    add_id(win, "group-colour", move |arg| {
+        if let Some((id, n)) = arg.split_once('|') {
+            b1.set_tab_group_colour(id, n.parse().unwrap_or(0));
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "group-ungroup", move |id| b1.remove_tab_group(id));
+    let b1 = b.clone();
+    add_id(win, "group-close", move |id| b1.close_tab_group(id));
     let b1 = b.clone();
     add_id(win, "pin-folder-toggle", move |id| b1.toggle_pin_folder(id));
     let b1 = b.clone();
@@ -684,7 +733,7 @@ fn actions(w: &Rc<Window>) {
         let b2 = b1.clone();
         let id = id.to_string();
         crate::dialogs::ask_text(&wref, "Rename Folder", &f.name, move |name| {
-            b2.rename_pin_folder(&id, &name);
+            b2.rename_pin_folder(&id, name);
         });
     });
     let b1 = b.clone();
@@ -707,10 +756,15 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add_id(win, "tab-copy", move |id| {
-        if let (Some(a), Some(d)) = (
-            b1.tab(id).and_then(|t| t.address()),
-            gdk::Display::default(),
-        ) {
+        // One of several picked: every picked tab's address, one a line
+        // (Browser.copySelectedTabLinks, the many-tab menu's Copy Addresses).
+        let picked = b1.tab(id).is_some_and(|t| b1.is_picked_among_others(&t));
+        let text = if picked {
+            Some(b1.selected_tab_links().join("\n")).filter(|t| !t.is_empty())
+        } else {
+            b1.tab(id).and_then(|t| t.address())
+        };
+        if let (Some(a), Some(d)) = (text, gdk::Display::default()) {
             d.clipboard().set_text(&a);
         }
     });

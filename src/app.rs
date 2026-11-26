@@ -64,11 +64,9 @@ pub fn run() {
         "Raise the address field from any app",
         None,
     );
-    if launcher {
-        if app.register(gtk::gio::Cancellable::NONE).is_ok() && app.is_remote() {
-            app.activate_action("launcher", None);
-            return;
-        }
+    if launcher && app.register(gtk::gio::Cancellable::NONE).is_ok() && app.is_remote() {
+        app.activate_action("launcher", None);
+        return;
     }
     app.connect_startup(|_| {
         crate::style::apply();
@@ -213,11 +211,15 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 .status();
         }
         // `act:name ARG`: a window action with a string (@active = the tab
-        // in front's id).
+        // in front's id, @group = the first tab group's).
         "act" => {
             let (name, a) = arg.split_once(' ').unwrap_or((&arg, ""));
             let a = if a == "@active" {
                 w.browser.active().map(|t| t.id.clone()).unwrap_or_default()
+            } else if a == "@group" {
+                // The first tab group's id.
+                let g = w.browser.tab_groups.borrow().first().map(|g| g.id.clone());
+                g.unwrap_or_default()
             } else {
                 a.to_string()
             };
