@@ -1,5 +1,6 @@
 mod address;
 mod app;
+mod bookmarks;
 mod browser;
 mod clean_link;
 mod curtain;

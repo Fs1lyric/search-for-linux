@@ -256,7 +256,7 @@ fn actions(w: &Rc<Window>) {
     add(win, "import", move || {
         let said = match crate::import::bring_over(&b1, true) {
             Some((from, got)) => {
-                let mut s = format!("From {from}: {} pages of history, {} passwords, {} pins.", got.history, got.passwords, got.pins);
+                let mut s = format!("From {from}: {} pages of history, {} bookmarks, {} passwords, {} pins.", got.history, got.bookmarks, got.passwords, got.pins);
                 for t in got.trouble {
                     s += &format!(" {t}");
                 }
@@ -265,6 +265,18 @@ fn actions(w: &Rc<Window>) {
             None => "No Firefox, Zen or LibreWolf profile here to bring things over from.".into(),
         };
         crate::dialogs::tell(&wref, "Bring Things Over", &said);
+    });
+    let b1 = b.clone();
+    add(win, "bookmark", move || {
+        if let Some(t) = b1.active() {
+            if let Some(a) = t.address() {
+                crate::bookmarks::with(|m| if m.contains(&a) { m.remove_url(&a) } else { m.add(&a, &t.label()); });
+            }
+        }
+    });
+    let b1 = b.clone();
+    add(win, "bookmarks", move || {
+        b1.open(Some("search://bookmarks"), false);
     });
     let b1 = b.clone();
     add(win, "clear-history", move || {
@@ -424,6 +436,8 @@ fn actions(w: &Rc<Window>) {
         ("win.history", vec!["<Control>y"]),
         ("win.downloads", vec!["<Control><Shift>j"]),
         ("win.mute", vec!["<Control><Shift>m"]),
+        ("win.bookmark", vec!["<Control>d"]),
+        ("win.bookmarks", vec!["<Control><Alt>b"]),
         ("win.pin", vec!["<Control><Shift>d"]),
     ] {
         app.set_accels_for_action(action, &keys);

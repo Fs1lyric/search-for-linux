@@ -186,6 +186,13 @@ impl Omnibox {
                     break;
                 }
             }
+            for (b, _) in crate::bookmarks::with(|m| m.matches(typed)).into_iter().take(2) {
+                if let Some(u) = b.url.clone() {
+                    if !offers.iter().any(|o| history::identity(&o.url) == history::identity(&u)) {
+                        offers.push(Suggestion { key: address::editable(&u), title: b.label(), url: u, kind: Kind::Bookmark, tab: None });
+                    }
+                }
+            }
             let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
             offers.extend(
                 history::with(|h| h.suggestions(typed, 6))

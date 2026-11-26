@@ -238,7 +238,7 @@ pub fn bring_over(browser: &crate::browser::Browser, with_passwords: bool) -> Op
         h.settle();
     });
     b.history = visits.len();
-    b.bookmarks = bookmarks(&profile).len();
+    b.bookmarks = crate::bookmarks::with(|m| m.take(crate::bookmarks::tree(bookmarks(&profile)), source).0);
     // A test run's vault is a plain file: real passwords never go there.
     if with_passwords && !crate::store::testing() {
         match passwords(&profile) {
