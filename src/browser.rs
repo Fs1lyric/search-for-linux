@@ -45,6 +45,8 @@ pub struct Browser {
     pub editing: Cell<bool>,
     /// The field was raised for a new tab rather than over the page.
     pub for_new_tab: Cell<bool>,
+    /// The field is the tab switcher (⌘K).
+    pub switching: Cell<bool>,
     pub typed: RefCell<String>,
     pub folded: Cell<bool>,
     watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
@@ -67,6 +69,7 @@ impl Browser {
             ghosts: RefCell::new(Vec::new()),
             editing: Cell::new(false),
             for_new_tab: Cell::new(false),
+            switching: Cell::new(false),
             typed: RefCell::new(String::new()),
             folded: Cell::new(false),
             watchers: RefCell::new(Vec::new()),
@@ -206,7 +209,17 @@ impl Browser {
     /// ⌘T: the field, for a new tab. The tab is only made when something is
     /// typed and taken, so an empty one never piles up.
     pub fn new_tab(&self) {
+        self.switching.set(false);
         self.for_new_tab.set(true);
+        self.editing.set(true);
+        self.typed.borrow_mut().clear();
+        self.tell(Event::Field);
+    }
+
+    /// ⌘K: the field, as the tab switcher (Switch to an open tab).
+    pub fn search_tabs(&self) {
+        self.for_new_tab.set(false);
+        self.switching.set(true);
         self.editing.set(true);
         self.typed.borrow_mut().clear();
         self.tell(Event::Field);
@@ -214,6 +227,7 @@ impl Browser {
 
     /// ⌘L: the field, over the page, holding its address.
     pub fn edit_address(&self) {
+        self.switching.set(false);
         self.for_new_tab.set(false);
         self.editing.set(true);
         *self.typed.borrow_mut() = self.active().and_then(|t| t.address()).map(|a| address::editable(&a)).unwrap_or_default();
@@ -221,6 +235,7 @@ impl Browser {
     }
 
     pub fn end_editing(&self) {
+        self.switching.set(false);
         if self.editing.replace(false) {
             self.tell(Event::Field);
         }

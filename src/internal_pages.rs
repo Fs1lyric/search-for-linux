@@ -98,6 +98,17 @@ pub fn page(name: &str) -> String {
             }
             shell("Bookmarks", &body)
         }
+        "passwords" => {
+            let kept = crate::vault::all();
+            let body = if kept.is_empty() {
+                "<p class=empty>No saved passwords. Search offers to save one once a sign-in has worked, or Settings › General › Bring things over brings them in.</p>".to_string()
+            } else {
+                kept.iter()
+                    .map(|k| format!(r#"<div class=row><span>{h}</span><span class=addr>{u}</span></div>"#, h = esc(&k.host), u = esc(if k.user.is_empty() { "(no user name)" } else { &k.user })))
+                    .collect()
+            };
+            shell("Passwords", &body)
+        }
         _ => crate::settings::page(),
     }
 }
