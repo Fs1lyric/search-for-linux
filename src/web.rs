@@ -50,7 +50,7 @@ pub fn waits_for_play() -> bool {
 }
 
 /// The settings every page is made with.
-pub fn settings() -> webkit6::Settings {
+pub fn settings(shy: bool) -> webkit6::Settings {
     let s = webkit6::Settings::new();
     s.set_enable_developer_extras(true);
     s.set_enable_fullscreen(true);
@@ -61,6 +61,7 @@ pub fn settings() -> webkit6::Settings {
     s.set_enable_webgl(true);
     s.set_enable_media_stream(true);
     s.set_enable_encrypted_media(true);
+    crate::privacy::apply(&s, shy);
     s
 }
 
@@ -69,7 +70,7 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
     let session = if shy { webkit6::NetworkSession::new_ephemeral() } else { session(space) };
     let view: webkit6::WebView = gtk::glib::Object::builder()
         .property("network-session", &session)
-        .property("settings", settings())
+        .property("settings", settings(shy))
         .property("user-content-manager", content)
         .build();
     view.set_vexpand(true);

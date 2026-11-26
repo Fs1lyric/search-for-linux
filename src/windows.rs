@@ -247,6 +247,12 @@ fn actions(w: &Rc<Window>) {
             }
         }
     });
+    let b1 = b.clone();
+    add(win, "copy-clean-link", move || {
+        if let (Some(a), Some(d)) = (b1.active().and_then(|t| t.address()), gdk::Display::default()) {
+            d.clipboard().set_text(&crate::clean_link::clean(&a));
+        }
+    });
     let side = w.side.root.clone();
     add(win, "toggle-sidebar", move || {
         let on = !side.is_visible();
@@ -381,6 +387,7 @@ fn actions(w: &Rc<Window>) {
         ("win.zoom-reset", vec!["<Control>0"]),
         ("win.inspect", vec!["<Control><Alt>i", "F12"]),
         ("win.copy-address", vec!["<Control><Shift>c"]),
+        ("win.copy-clean-link", vec!["<Control><Alt>c"]),
         ("win.toggle-sidebar", vec!["<Control>s"]),
         ("win.next-tab", vec!["<Control>Tab", "<Control>Page_Down"]),
         ("win.previous-tab", vec!["<Control><Shift>Tab", "<Control>Page_Up", "<Control><Shift>ISO_Left_Tab"]),
