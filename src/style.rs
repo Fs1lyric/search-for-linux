@@ -8,6 +8,7 @@ use std::cell::RefCell;
 
 const SHEET: &str = r#"
 window.search { background: @search_frame; color: @search_ink; }
+window.search.launcher { background: transparent; }
 window.search.edge { background: @search_ground; }
 .side { background: transparent; padding: 0 10px 0 10px; }
 .side-band { min-height: 52px; }

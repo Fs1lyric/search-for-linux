@@ -24,6 +24,7 @@ mod ids;
 mod import;
 mod internal_pages;
 mod keyword;
+mod launcher;
 mod links;
 mod local_text;
 mod omnibox;

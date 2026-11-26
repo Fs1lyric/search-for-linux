@@ -14,6 +14,8 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
+    /// Every window open, the newest last (Browsers.all).
+    static ALL: std::cell::RefCell<Vec<Rc<Window>>> = const { std::cell::RefCell::new(Vec::new()) };
     static PEEK: std::cell::RefCell<Option<Rc<crate::peek::Peek>>> = const { std::cell::RefCell::new(None) };
     static STATUS: std::cell::RefCell<Option<Rc<crate::status_line::StatusLine>>> = const { std::cell::RefCell::new(None) };
     static FLOAT: std::cell::RefCell<Option<Rc<crate::float::Float>>> = const { std::cell::RefCell::new(None) };
@@ -27,6 +29,18 @@ pub struct Window {
     pub stage: Rc<Stage>,
     pub omnibox: Rc<Omnibox>,
     find: crate::page_find::PageFind,
+}
+
+/// The window in front, or the last one opened (Browsers.front).
+pub fn front() -> Option<Rc<Window>> {
+    ALL.with(|a| {
+        let a = a.borrow();
+        a.iter()
+            .rev()
+            .find(|w| w.window.is_active())
+            .or(a.last())
+            .cloned()
+    })
 }
 
 pub fn open(app: &gtk::Application) -> Rc<Window> {
@@ -140,12 +154,14 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let b = browser.clone();
     window.connect_close_request(move |_| {
         crate::links::window_closed(&b);
+        ALL.with(|a| a.borrow_mut().retain(|w| !Rc::ptr_eq(&w.browser, &b)));
         b.save_now();
         crate::store::settings().flush();
         crate::store::Disk::drain();
         glib::Propagation::Proceed
     });
     window.present();
+    ALL.with(|a| a.borrow_mut().push(w.clone()));
     w
 }
 
