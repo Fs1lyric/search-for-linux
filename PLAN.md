@@ -234,3 +234,14 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   Test binary: `cargo test --bin search --no-run` prints its path.
   HAND-OFF unchanged: fix this hang, then the GTK wiring listed in (7), then TabOffers, PinDrop, PinPreview,
   SideIcons, SidePanel, then B04 → B13.
+- 2026-11-26 (9): hang FIXED: WebKit ties its main run loop to the first thread that touches it, so a page
+  made on a later test thread waited forever in NetworkSession::new. Tests that make tabs now go through
+  `move_picked::tests::on_webkit(|| …)` (one long-lived thread; replaces `turn()`). 195/195 pass.
+  TabDrag WIRED (headless-checked with a real XTEST drag): window DropControllerMotion → moved; column
+  rows + ground are Strip markers, drag-begin → start, cancel/end → call_off, row/ground drop → Strip →
+  drop_tab_into_strip, staying half at 0.35; stage card + panes are Stage markers, capture-phase
+  DropTarget → Stage → pair; split::drop_layer draws SplitDropHint + SplitDropPreview. Headless drags:
+  `x:press X Y;x:glide X0 Y0 X1 Y1;wait:1.5;…;x:release` (glide runs async so XDND works).
+  Not checked: Escape cancel mid-drag, pair parting in the column (needs a pair in the test world).
+  Not ported: the hint/preview fade (Motion.quick). Pins/SideIcons markers wait for those batches.
+  HAND-OFF: TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
