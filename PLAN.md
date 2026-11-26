@@ -1,0 +1,86 @@
+# Search for Linux — plan
+
+A straight port of [Search](https://github.com/driceroland/Search) (MIT, Office Commun) from
+Swift/AppKit to Rust, so it runs on Linux. **Same code, same screens, same names. Nothing added.**
+The old `~/claude/search-linux` port was based on 13 of upstream's files and drifted; this repo
+replaces it and shares no code with it.
+
+## Rules
+
+1. **Port, don't design.** Every Rust module maps to one upstream Swift file (same name,
+   snake_case: `AddressLine.swift` → `src/address_line.rs`). Keep upstream's types, function names,
+   constants, comments and behaviour. If upstream does it, we do it the same way.
+2. **Nothing upstream doesn't have.** No extra features, panels or shortcuts. Linux-only code exists
+   only where a Mac API has no direct equivalent (see the table below), and it lives in
+   `src/platform/`.
+3. **Tests come with the code.** For each file, port its upstream tests (`Tests/SearchTests/*`) to
+   `#[cfg(test)]` / `tests/` first, watch them fail, then port the code.
+4. **Pinned upstream.** `UPSTREAM` holds the commit we port from. Re-sync = bump it and port the diff
+   (`git -C ../search-upstream diff <old>..<new> -- Sources/Search`).
+5. Small commits, one file or one piece of a file each.
+
+## Stack
+
+| Mac (upstream)             | Linux (this port)                                   |
+|----------------------------|-----------------------------------------------------|
+| Swift, AppKit              | Rust, gtk4-rs (GTK 4.24)                            |
+| WKWebView (WebKit)         | webkit6 crate (WebKitGTK 6.0, same engine)          |
+| WKContentRuleList          | WebKit content filters (same JSON rule format)      |
+| WKUserScript               | WebKitUserContentManager scripts (same JS)          |
+| UserDefaults / files       | `~/.config/search/` + `~/.local/share/search/`      |
+| Keychain                   | Secret Service (libsecret, via `oo7`)               |
+| NSVisualEffectView (glass) | GTK CSS + Hyprland blur (compositor does the blur)  |
+| NSPanel floating PiP       | separate always-on-top GTK window                   |
+| MPNowPlaying / media keys  | MPRIS over D-Bus                                    |
+| Global hot key             | XDG GlobalShortcuts portal                          |
+| UNUserNotification         | org.freedesktop.Notifications                       |
+| WKWebExtension             | **none in WebKitGTK**: own runtime on top of upstream's ExtensionShims (B13) |
+| Web Inspector (DevTools pkg) | WebKitGTK's built-in inspector                    |
+| Sparkle-style Updater      | dropped: pacman/AUR package + GitHub release        |
+| iCloud sync, Apple Passwords, Handoff, iPhone, Safari web apps, AppleScript | dropped or replaced in B15 |
+
+## Batches
+
+`upstream-map/FILES.md` lists every one of the 220 upstream files under its batch with a checkbox.
+Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
+
+| Batch | What | Files | Swift lines |
+|-------|------|------:|------------:|
+| B00 | Shell: app, window, design tokens, prefs, store | 15 | 8,466 |
+| B01 | Address line + omnibox | 14 | 4,062 |
+| B02 | Tabs core (`Browser.swift` alone is 10.5k) | 12 | 18,284 |
+| B03 | Sidebar + tab bar, pins, folders | 29 | 14,080 |
+| B04 | Spaces + profiles | 8 | 4,997 |
+| B05 | Split view, panes, peek, Little, float | 9 | 5,638 |
+| B06 | Page tools: reader, find, hide, translate… | 22 | 8,601 |
+| B07 | Shield + privacy | 13 | 4,286 |
+| B08 | Media + full screen | 10 | 1,493 |
+| B09 | History, bookmarks, downloads | 8 | 4,977 |
+| B10 | Passwords + forms | 5 | 3,496 |
+| B11 | Import (Arc, Zen, Gecko, Chrome…) | 10 | 5,000 |
+| B12 | Settings + internal pages, themes, home | 19 | 10,560 |
+| B13 | Chrome extensions (hardest: no WebExtension engine in WebKitGTK) | 19 | 15,792 |
+| B14 | AI + agent | 9 | 4,544 |
+| B15 | Mac-only: replace or drop | 18 | 13,989 |
+
+Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
+like Search. Then B04–B12 in order, B13 last of the big ones.
+
+## How it's checked
+
+- `cargo test` (ported upstream tests), `cargo clippy -- -D warnings`, `cargo fmt --check`.
+- Screenshots headless only (Xvfb + its own D-Bus, never on the live screen), compared against
+  upstream's own `.github/screenshot.png` and the screens in thirty's video.
+- GitHub Actions builds and tests every push once the repo is on GitHub.
+
+## Setup (one time)
+
+```
+sudo pacman -S webkitgtk-6.0
+```
+
+## Status
+
+- [x] Upstream cloned to `../search-upstream`, pinned in `UPSTREAM`.
+- [x] File map written.
+- [ ] B00 …
