@@ -12,6 +12,8 @@ window.search.edge { background: @search_ground; }
 .side { background: transparent; padding: 0 10px 0 10px; }
 .side-band { min-height: 52px; }
 .side-foot { padding: 6px 0 10px 0; }
+.address-line { background: @greys_frame_hover; border-radius: 9px; padding: 0 10px; font-size: 12px; color: @greys_frame_muted; }
+.address-line.empty { color: @greys_frame_faint; }
 .door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }

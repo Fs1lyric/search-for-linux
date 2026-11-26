@@ -25,6 +25,10 @@ impl TabBar {
         let compact = prefs::with(|p| p.compact_strip());
         strip.set_size_request(-1, metrics::strip(compact, false) as i32);
         strip.append(&crate::stage::helm(browser));
+        let line = crate::address_line::new(browser, BAND, true);
+        line.set_valign(gtk::Align::Center);
+        line.set_margin_start(8);
+        strip.append(&line);
         let row = gtk::Box::new(gtk::Orientation::Horizontal, metrics::TAB_GAP as i32);
         row.set_hexpand(true);
         row.set_margin_start(8);
