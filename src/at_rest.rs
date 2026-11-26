@@ -1,4 +1,4 @@
-//! Port of AtRest.swift: where the page on the tab you're on comes from, said
+//! Port of AtRest.swift and AtRestLine.swift: where the page on the tab you're on comes from, said
 //! at rest — without clicking the tab to see its address (Settings › Tabs ›
 //! Show the address on the tab you're on).
 //!

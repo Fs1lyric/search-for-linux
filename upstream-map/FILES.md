@@ -10,11 +10,11 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `DateOrder.swift` (21)
 - [x] `Design.swift` (732)
 - [x] `Dialogs.swift` (486)
-- [ ] `Icons.swift` (1,009)
-- [ ] `KeyLayout.swift` (129)
+- [x] `Icons.swift` (1,009)
+- [-] `KeyLayout.swift` (129)
 - [x] `LocalText.swift` (23)
 - [ ] `OneWindow.swift` (320)
-- [ ] `PerfLog.swift` (77)
+- [-] `PerfLog.swift` (77)
 - [x] `Prefs.swift` (1,832)
 - [x] `Store.swift` (327)
 - [ ] `StoreRelay.swift` (193)
@@ -42,7 +42,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 - [x] `Archive.swift` (308)
 - [x] `AtRest.swift` (341)
-- [ ] `AtRestLine.swift` (141)
+- [x] `AtRestLine.swift` (141)
 - [x] `Browser.swift` (10,544)
 - [ ] `Hidden.swift` (154)
 - [x] `Session.swift` (212)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 61 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 2.**
+**Ported: 63 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 4.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

@@ -193,8 +193,15 @@ impl Tab {
             let me = me.clone();
             move |v| {
                 if let Some(t) = me.upgrade() {
-                    *t.icon.borrow_mut() = v.favicon();
-                    t.tell(Change::Icon);
+                    let icon = v.favicon();
+                    // Kept for the next time, on disk (Icons.swift).
+                    if let (Some(i), Some(u)) = (icon.as_ref(), v.uri()) {
+                        crate::icons::with(|f| f.wear(&u, i, t.shy));
+                    }
+                    if icon.is_some() || t.icon.borrow().is_none() {
+                        *t.icon.borrow_mut() = icon;
+                        t.tell(Change::Icon);
+                    }
                 }
             }
         });
@@ -805,6 +812,10 @@ impl Tab {
             t.restore(&e.url, &e.title, e.name.clone());
         } else {
             *t.name.borrow_mut() = e.name.clone();
+        }
+        // Its icon before it has a page (Favicons.cached).
+        if !e.url.is_empty() {
+            *t.icon.borrow_mut() = crate::icons::with(|f| f.cached(Some(&e.url)));
         }
         *t.pin.borrow_mut() = e.pin.clone();
         *t.pin_id.borrow_mut() = e.pin_id.clone();
