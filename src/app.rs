@@ -80,6 +80,17 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             w.browser.tell(crate::browser::Event::Field);
         }
         "go" => w.browser.commit(&arg),
+        "tree" => {
+            for t in w.browser.tabs.borrow().iter() {
+                let mut chain = vec![];
+                let mut at = t.built().map(|v| v.upcast::<gtk::Widget>());
+                while let Some(x) = at {
+                    chain.push(format!("{}{}{}x{}{}", x.type_().name(), if x.is_visible() { "" } else { "(hidden)" }, x.width(), x.height(), if x.is_mapped() { "" } else { "(unmapped)" }));
+                    at = x.parent();
+                }
+                eprintln!("tree {}: {} [{}x{}]", t.label(), chain.join(" < "), t.built().map(|v| v.width()).unwrap_or(0), t.built().map(|v| v.height()).unwrap_or(0));
+            }
+        }
         "x" => {
             // Real clicks and keys through XTEST (tools/xin.py), for tests.
             let tool = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/xin.py");

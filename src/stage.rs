@@ -51,6 +51,8 @@ pub struct Stage {
     failure_text: gtk::Label,
     browser: BrowserRef,
     shown: RefCell<Option<String>>,
+    split_key: RefCell<Option<String>>,
+    split_name: RefCell<Option<String>>,
 }
 
 impl Stage {
@@ -100,7 +102,7 @@ impl Stage {
         failure.set_visible(false);
         root.add_overlay(&failure);
 
-        let stage = Rc::new(Stage { root, card, pages, line, failure, failure_text, browser: browser.clone(), shown: RefCell::new(None) });
+        let stage = Rc::new(Stage { root, card, pages, line, failure, failure_text, browser: browser.clone(), shown: RefCell::new(None), split_key: RefCell::new(None), split_name: RefCell::new(None) });
         stage.apply_layout();
         let weak = Rc::downgrade(&stage);
         browser.watch(move |b, e| {
@@ -152,15 +154,27 @@ impl Stage {
         while let Some(c) = child {
             child = c.next_sibling();
             let name = self.pages.page(&c).name().map(|n| n.to_string()).unwrap_or_default();
-            let gone = name != "blank" && !ids.contains(&name);
+            let gone = name != "blank" && !name.starts_with("split-") && !ids.contains(&name);
             let slept = self.browser.tab(&name).is_some_and(|t| t.built().is_none() || t.floating.get());
             if gone || slept {
                 self.pages.remove(&c);
             }
         }
+        // A split on screen: its pages side by side, the one with the keys outlined.
+        if let Some(pair) = self.browser.active_split() {
+            self.show_split(&pair);
+            self.loading();
+            return;
+        }
+        self.unsplit();
         match active {
             Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
+                if view.parent().is_none() && self.pages.child_by_name(&t.id).is_some() {
+                    if let Some(old) = self.pages.child_by_name(&t.id) {
+                        self.pages.remove(&old);
+                    }
+                }
                 if view.parent().is_none() {
                     self.pages.add_named(&view, Some(&t.id));
                 }
@@ -182,6 +196,160 @@ impl Stage {
             }
         }
         self.loading();
+    }
+
+    /// Every page in a split, each in its pane (an empty one shows blank).
+    fn show_split(&self, pair: &crate::split::TabSplit) {
+        // The same split already up, its pages built: only the outline moves.
+        let key = format!("{}|{}|{}", pair.tabs.join(","), pair.axis, pair.tabs.iter().map(|t| self.browser.tab(t).is_some_and(|t| t.is_blank()).to_string()).collect::<Vec<_>>().join(","));
+        if let Some(name) = self.split_name.borrow().clone() {
+            if self.split_key.borrow().as_deref() == Some(key.as_str()) && self.pages.child_by_name(&name).is_some() {
+                self.outline(pair);
+                self.pages.set_visible_child_name(&name);
+                return;
+            }
+        }
+        *self.split_key.borrow_mut() = Some(key);
+        self.unsplit();
+        let horizontal = pair.axis != "vertical";
+        let orient = if horizontal { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical };
+        let mut panes: Vec<gtk::Widget> = vec![];
+        for id in &pair.tabs {
+            let Some(t) = self.browser.tab(id) else { continue };
+            let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            frame.add_css_class("pane");
+            if pair.focused.as_deref() == Some(id.as_str()) {
+                frame.add_css_class("focused");
+            }
+            if t.is_blank() {
+                let blank = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                blank.add_css_class("blank");
+                blank.set_vexpand(true);
+                frame.append(&blank);
+            } else {
+                let v = t.web();
+                if let Some(p) = v.parent() {
+                    if let Some(st) = p.downcast_ref::<gtk::Stack>() {
+                        st.remove(&v);
+                    } else if let Some(b) = p.downcast_ref::<gtk::Box>() {
+                        b.remove(&v);
+                    }
+                }
+                frame.append(&v);
+            }
+            let click = gtk::GestureClick::new();
+            click.set_propagation_phase(gtk::PropagationPhase::Capture);
+            let (b, tid) = (self.browser.clone(), id.clone());
+            click.connect_pressed(move |_, _, _, _| {
+                if b.active().map(|a| a.id.clone()) != Some(tid.clone()) {
+                    b.select(&tid);
+                }
+            });
+            frame.add_controller(click);
+            panes.push(frame.upcast());
+        }
+        // Panes nest right to left, each pair a Paned, at their shares.
+        let mut tail: Option<gtk::Widget> = None;
+        for (i, w) in panes.into_iter().enumerate().collect::<Vec<_>>().into_iter().rev() {
+            tail = Some(match tail {
+                None => w,
+                Some(rest) => {
+                    let p = gtk::Paned::new(orient);
+                    p.add_css_class("split-paned");
+                    p.set_start_child(Some(&w));
+                    p.set_end_child(Some(&rest));
+                    p.set_wide_handle(true);
+                    let share = pair.sizes.get(i).copied().unwrap_or(0.5) / pair.sizes[i..].iter().sum::<f64>().max(0.01);
+                    p.set_resize_start_child(true);
+                    p.set_resize_end_child(true);
+                    p.set_shrink_start_child(false);
+                    p.set_shrink_end_child(false);
+                    let placed = std::cell::Cell::new(false);
+                    p.connect_max_position_notify(move |p| {
+                        if !placed.get() && p.max_position() > 0 {
+                            placed.set(true);
+                            p.set_position((p.max_position() as f64 * share) as i32);
+                        }
+                    });
+                    p.upcast()
+                }
+            });
+        }
+        if let Some(root) = tail {
+            let name = format!("split-{}", crate::ids::uuid());
+            self.pages.add_named(&root, Some(&name));
+            self.pages.set_visible_child_name(&name);
+            *self.split_name.borrow_mut() = Some(name);
+        }
+        self.failure.set_visible(false);
+        if let Some(f) = pair.focused.as_ref().and_then(|f| self.browser.tab(f)).and_then(|t| t.built()) {
+            if !self.browser.editing.get() {
+                f.grab_focus();
+            }
+        }
+    }
+
+    fn outline(&self, pair: &crate::split::TabSplit) {
+        fn panes(w: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
+            if w.has_css_class("pane") {
+                out.push(w.clone());
+                return;
+            }
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                panes(&x, out);
+                c = x.next_sibling();
+            }
+        }
+        let Some(split) = self.split_name.borrow().clone().and_then(|n| self.pages.child_by_name(&n)) else { return };
+        let mut found = vec![];
+        panes(&split, &mut found);
+        for (w, id) in found.iter().zip(&pair.tabs) {
+            if pair.focused.as_deref() == Some(id.as_str()) {
+                w.add_css_class("focused");
+            } else {
+                w.remove_css_class("focused");
+            }
+        }
+    }
+
+    /// The split's pages back on the stack, one at a time.
+    fn unsplit(&self) {
+        *self.split_key.borrow_mut() = None;
+        *self.split_name.borrow_mut() = None;
+        let mut olds = vec![];
+        let mut c = self.pages.first_child();
+        while let Some(x) = c {
+            c = x.next_sibling();
+            if self.pages.page(&x).name().is_some_and(|n| n.starts_with("split-")) {
+                olds.push(x);
+            }
+        }
+        for split in olds {
+            self.take_apart(&split);
+        }
+    }
+
+    fn take_apart(&self, split: &gtk::Widget) {
+        fn views(w: &gtk::Widget, out: &mut Vec<webkit6::WebView>) {
+            if let Ok(v) = w.clone().downcast::<webkit6::WebView>() {
+                out.push(v);
+                return;
+            }
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                views(&x, out);
+                c = x.next_sibling();
+            }
+        }
+        let mut found = vec![];
+        views(split, &mut found);
+        self.pages.remove(split);
+        for v in found {
+            if let Some(b) = v.parent().and_then(|p| p.downcast::<gtk::Box>().ok()) {
+                b.remove(&v);
+            }
+        }
     }
 
     fn loading(&self) {

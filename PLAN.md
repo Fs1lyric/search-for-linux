@@ -110,6 +110,15 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   prints counts only. Settings › General › Bring things over runs it. Bookmarks are read but not kept
   until B09's Bookmarks store exists.
 
+- B09: bookmarks ← Bookmarks (bookmarks.json tree, merge, Ctrl+D, search://bookmarks, field rows).
+- B02: sleep ← Sleep + Closing (idle tabs sleep by Settings' pace, left-alone tabs close).
+- B04: spaces ← Spaces (spaces.json, parked rows, buttons + menus at the foot, colour wash, own sign-ins).
+- B07: capture_choices ← CaptureChoices (+ PageQuestions' permission bar): camera, mic, screen, location,
+  notifications, remembered under upstream's keys.
+- B08: float ← Float (page lifted into "Picture in Picture" window, Isolate scripts verbatim, Ctrl+Shift+P,
+  floats on leaving a playing tab). Wayland can't pin it on top: a Hyprland rule can.
+- B05: split ← Split/SplitView (Ctrl+Alt+N splits/unsplits, up to 4 panes, sizes, saved with the session).
+
 Page scripts: `python3 upstream-map/js_extract.py ../search-upstream <File>` copies a file's Swift string
 scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust).
 Headless input: SEARCH_OPEN steps `x:click X Y`, `x:type TEXT` (tools/xin.py), `js:CODE` (page),
