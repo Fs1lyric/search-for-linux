@@ -9,6 +9,9 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use webkit6::prelude::*;
 
+/// Search's own script world (upstream's WKContentWorld named "Search").
+pub const WORLD: &str = "Search";
+
 thread_local! {
     static SESSIONS: RefCell<HashMap<String, webkit6::NetworkSession>> = RefCell::new(HashMap::new());
 }

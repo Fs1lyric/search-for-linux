@@ -16,6 +16,7 @@ pub fn run() {
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
+        crate::shield::compile();
     });
     app.connect_activate(|app| {
         if let Some(w) = app.active_window() {
