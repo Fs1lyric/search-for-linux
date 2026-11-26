@@ -53,6 +53,89 @@ fn button(id: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// AI.swift's switch: the AI add-on isn't shipped, so its page and
+/// commands stay out of sight.
+pub const AI_SHIPPED: bool = false;
+
+/// SettingsPanel.Page: Settings' pages, in the rail's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Page {
+    General,
+    Appearance,
+    Themes,
+    Tabs,
+    Browsing,
+    Spaces,
+    Passwords,
+    Privacy,
+    Ai,
+    Extensions,
+    Keyboard,
+    About,
+}
+
+impl Page {
+    pub const ALL: [Page; 12] = [
+        Page::General,
+        Page::Appearance,
+        Page::Themes,
+        Page::Tabs,
+        Page::Browsing,
+        Page::Spaces,
+        Page::Passwords,
+        Page::Privacy,
+        Page::Ai,
+        Page::Extensions,
+        Page::Keyboard,
+        Page::About,
+    ];
+
+    pub fn raw(self) -> &'static str {
+        match self {
+            Page::General => "general",
+            Page::Appearance => "appearance",
+            Page::Themes => "themes",
+            Page::Tabs => "tabs",
+            Page::Browsing => "browsing",
+            Page::Spaces => "spaces",
+            Page::Passwords => "passwords",
+            Page::Privacy => "privacy",
+            Page::Ai => "ai",
+            Page::Extensions => "extensions",
+            Page::Keyboard => "keyboard",
+            Page::About => "about",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Page::General => "General",
+            Page::Appearance => "Appearance",
+            Page::Themes => "Themes",
+            Page::Tabs => "Tabs",
+            Page::Browsing => "Browsing",
+            Page::Spaces => "Spaces & Pins",
+            Page::Passwords => "Passwords",
+            Page::Privacy => "Privacy",
+            Page::Ai => "AI",
+            Page::Extensions => "Extensions",
+            Page::Keyboard => "Keyboard & Mouse",
+            Page::About => "About",
+        }
+    }
+
+    /// A section by its name in an address or in the settings file,
+    /// the old names included: Downloads is in General now, Shortcuts
+    /// is Keyboard & Mouse.
+    pub fn named(name: &str) -> Option<Page> {
+        match name.to_lowercase().as_str() {
+            "downloads" => Some(Page::General),
+            "shortcuts" | "mouse" => Some(Page::Keyboard),
+            n => Page::ALL.into_iter().find(|p| p.raw() == n),
+        }
+    }
+}
+
 const INDEX: &str = include_str!("../assets/settings.json");
 
 fn page_title(p: &str) -> &str {

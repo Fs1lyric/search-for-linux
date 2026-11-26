@@ -310,6 +310,11 @@ impl Tab {
             .filter(|p| p.native())
     }
 
+    /// Tab.isWeb: a web page in it. Search's own pages keep their
+    /// search:// address here, where upstream keeps none.
+    pub fn is_web(&self) -> bool {
+        self.address.borrow().as_deref().is_some_and(|a| !a.starts_with("search://"))
+    }
     pub fn is_blank(&self) -> bool {
         self.address.borrow().is_none()
     }
