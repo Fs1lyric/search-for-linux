@@ -252,25 +252,25 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B15 Mac-only: replace or drop — 18 files, 13,989 lines
 
-- [ ] `ApplePasswords.swift` (654)
-- [ ] `ApplePasswordsOffer.swift` (114)
-- [ ] `ApplePasswordsProtocol.swift` (673)
-- [ ] `ApplePasswordsSettings.swift` (189)
-- [ ] `Bench.swift` (7,428)
-- [ ] `BenchSeams.swift` (91)
-- [ ] `DevToolsPackages.swift` (916)
-- [ ] `Handoff.swift` (82)
-- [ ] `ICloudStandIn.swift` (78)
-- [ ] `ICloudSync.swift` (1,387)
-- [ ] `IPhoneAsk.swift` (235)
-- [ ] `SafariApps.swift` (163)
-- [ ] `Scripting.swift` (102)
-- [ ] `Sync.swift` (467)
-- [ ] `SyncDefault.swift` (60)
-- [ ] `SyncMerge.swift` (497)
-- [ ] `UpdateNotice.swift` (224)
-- [ ] `Updater.swift` (629)
+- [-] `ApplePasswords.swift` (654)
+- [-] `ApplePasswordsOffer.swift` (114)
+- [-] `ApplePasswordsProtocol.swift` (673)
+- [-] `ApplePasswordsSettings.swift` (189)
+- [-] `Bench.swift` (7,428)
+- [-] `BenchSeams.swift` (91)
+- [-] `DevToolsPackages.swift` (916)
+- [-] `Handoff.swift` (82)
+- [-] `ICloudStandIn.swift` (78)
+- [-] `ICloudSync.swift` (1,387)
+- [-] `IPhoneAsk.swift` (235)
+- [-] `SafariApps.swift` (163)
+- [-] `Scripting.swift` (102)
+- [-] `Sync.swift` (467)
+- [-] `SyncDefault.swift` (60)
+- [-] `SyncMerge.swift` (497)
+- [-] `UpdateNotice.swift` (224)
+- [-] `Updater.swift` (629)
 
-**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 13.**
+**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 31.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
