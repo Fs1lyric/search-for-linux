@@ -379,6 +379,115 @@ impl Browser {
     }
 }
 
+/// What a carried tab would do to the page under it, drawn over the stage
+/// (SplitStage's overlay): over a page it could split, before the hand is at
+/// an edge or has stopped, the two bands that split it (SplitDropHint); once
+/// a split is shown, each page as it would stand with the carried one marked
+/// (SplitDropPreview). Nothing here takes a click. `frame_of` says where a
+/// page is on the stage.
+pub fn drop_layer(
+    browser: &crate::browser::BrowserRef,
+    frame_of: impl Fn(&str) -> Option<crate::tab_drag::Rect> + 'static,
+) -> gtk::Fixed {
+    use crate::tab_drag::{self, Side};
+    use gtk::prelude::*;
+    let layer = gtk::Fixed::new();
+    layer.set_can_target(false);
+    layer.set_hexpand(true);
+    layer.set_vexpand(true);
+    let weak = layer.downgrade();
+    let b = std::rc::Rc::downgrade(browser);
+    tab_drag::shared().watch(move || {
+        let (Some(layer), Some(b)) = (weak.upgrade(), b.upgrade()) else {
+            return;
+        };
+        while let Some(c) = layer.first_child() {
+            layer.remove(&c);
+        }
+        let drag = tab_drag::shared();
+        let me = std::rc::Rc::as_ptr(&b) as usize;
+        let preview = drag.preview.borrow().clone().filter(|p| p.browser == me);
+        if let Some(preview) = preview {
+            let label = |id: &str| {
+                b.tab(id)
+                    .map(|t| t.label())
+                    .filter(|l| !l.is_empty())
+                    .unwrap_or_else(|| "New Tab".into())
+            };
+            let carried = preview.source.as_deref().map(label).unwrap_or_else(|| "New Tab".into());
+            let split = b.split_for(&preview.target);
+            let mut row: Vec<(String, String, bool)> = split
+                .map(|s| s.tabs)
+                .unwrap_or_else(|| vec![preview.target.clone()])
+                .into_iter()
+                .filter(|id| Some(id) != preview.source.as_ref())
+                .map(|id| {
+                    let title = b.tab(&id).map(|t| t.label()).unwrap_or_else(|| "Page".into());
+                    (id, title, false)
+                })
+                .collect();
+            let at = row
+                .iter()
+                .position(|(id, _, _)| *id == preview.target)
+                .map(|i| if preview.side == Side::Left { i } else { i + 1 })
+                .unwrap_or(row.len());
+            row.insert(at.min(row.len()), ("carried".into(), carried, true));
+            let whole = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+            whole.add_css_class("split-preview");
+            whole.set_homogeneous(true);
+            for (_, title, proposed) in row {
+                let half = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                half.add_css_class("split-half");
+                let edge = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                edge.add_css_class("split-half-edge");
+                edge.set_vexpand(true);
+                let text = gtk::Label::new(Some(if title.is_empty() { "New Tab" } else { &title }));
+                text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+                text.set_vexpand(true);
+                text.set_margin_start(20);
+                text.set_margin_end(20);
+                edge.append(&text);
+                half.append(&edge);
+                if proposed {
+                    half.add_css_class("proposed");
+                }
+                whole.append(&half);
+            }
+            whole.set_size_request(layer.width(), layer.height());
+            layer.put(&whole, 0.0, 0.0);
+            return;
+        }
+        let over = drag.over.borrow().clone().filter(|o| o.browser == me);
+        if let Some(over) = over
+            && let Some(f) = frame_of(&over.target)
+        {
+            let band = (f.w / 2.0).min(tab_drag::BAND.max(f.w * tab_drag::BAND_SHARE));
+            let hint = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            for start in [true, false] {
+                let edge = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                edge.add_css_class("split-hint-edge");
+                edge.set_size_request((band - 12.0).max(0.0) as i32, (f.h - 12.0).max(0.0) as i32);
+                edge.set_margin_start(6);
+                edge.set_margin_end(6);
+                edge.set_margin_top(6);
+                edge.set_margin_bottom(6);
+                let icon = gtk::Image::from_icon_name("view-dual-symbolic");
+                icon.set_pixel_size(15);
+                icon.set_vexpand(true);
+                edge.append(&icon);
+                if !start {
+                    let gap = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                    gap.set_size_request((f.w - 2.0 * band).max(0.0) as i32, -1);
+                    hint.append(&gap);
+                }
+                hint.append(&edge);
+            }
+            layer.put(&hint, f.x, f.y);
+        }
+    });
+    layer
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
