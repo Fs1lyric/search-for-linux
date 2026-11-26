@@ -404,6 +404,24 @@ impl Browser {
 
     /// Pins a tab, wearing its site's letter, at its present page; or takes
     /// the pin off.
+    /// A pin back to the page it was pinned at (Browser.goHome). At home
+    /// already, upstream edits its letter; that comes with Pins.swift.
+    pub fn go_home(&self, tab: &TabRef) {
+        if tab.pin.borrow().is_none() {
+            return;
+        }
+        let home = tab.home.borrow().clone();
+        let Some(home) = home else { return };
+        if tab
+            .address()
+            .is_some_and(|a| crate::tab::same_page(&home, &a))
+        {
+            return;
+        }
+        tab.go(&home);
+        self.save_soon();
+    }
+
     pub fn toggle_pin(&self, id: &str) {
         let Some(tab) = self.tab(id) else { return };
         let i = self.index(id).unwrap_or(0);
