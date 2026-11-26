@@ -401,6 +401,12 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    add(win, "hidden", move || {
+        if let Some(h) = b1.active().and_then(|t| crate::curtain::host(t.address().as_deref())) {
+            b1.open(Some(&format!("search://hidden/{h}")), false);
+        }
+    });
+    let b1 = b.clone();
     add(win, "unhide-last", move || {
         if let Some(t) = b1.active() {
             if let Some(h) = crate::curtain::host(t.address().as_deref()) {
@@ -528,6 +534,7 @@ fn actions(w: &Rc<Window>) {
         ("win.split", vec!["<Control><Alt>n"]),
         ("win.dusk", vec!["<Control><Shift>d"]),
         ("win.hide", vec!["<Control><Shift>h"]),
+        ("win.hidden", vec!["<Control><Shift>u"]),
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),
         ("win.zoom-reset", vec!["<Control>0"]),

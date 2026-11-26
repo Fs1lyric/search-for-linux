@@ -109,6 +109,20 @@ pub fn page(name: &str) -> String {
             };
             shell("Passwords", &body)
         }
+        n if n.starts_with("hidden") => {
+            // Hidden.swift: what is hidden on one site, each to show again.
+            let host = n.strip_prefix("hidden/").unwrap_or("").to_string();
+            let veils = crate::curtain::with(|c| c.veils(Some(&host)));
+            let body = if veils.is_empty() {
+                format!("<p class=empty>Nothing is hidden on {}. Ctrl+Shift+H, then click what should go.</p>", esc(&host))
+            } else {
+                veils.iter()
+                    .map(|v| format!(r#"<div class=row><span>{l}</span><span class=addr>{s}</span><button onclick="window.webkit.messageHandlers.searchSettings.postMessage(JSON.stringify({{key:'unhide',value:'{h}|' + {sel}}}));this.closest('.row').remove()">Show again</button></div>"#,
+                        l = esc(&v.label), s = esc(&v.selector), h = esc(&host), sel = esc(&serde_json::to_string(&v.selector).unwrap_or_default())))
+                    .collect()
+            };
+            shell(&format!("Hidden on {host}"), &body)
+        }
         _ => crate::settings::page(),
     }
 }
