@@ -165,6 +165,13 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
             return;
         }
+        // `pref:key=value`: a setting, as Settings would set it (JSON value).
+        "pref" => {
+            if let Some((k, v)) = arg.split_once('=') {
+                let v = serde_json::from_str(v).unwrap_or_else(|_| v.into());
+                crate::prefs::with(|p| p.set_raw(k, v));
+            }
+        }
         _ => {}
     }
     gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(delay), move || {

@@ -85,6 +85,10 @@ impl Side {
         let handle = gtk::WindowHandle::new();
         handle.set_child(Some(&band));
         root.append(&handle);
+        // Always show the address bar: at the top of the column, a tab tall.
+        let line = crate::address_line::new(browser, row_height(), false);
+        line.set_margin_bottom(GAP);
+        root.append(&line);
 
         let pins = gtk::FlowBox::new();
         pins.add_css_class("pins");

@@ -396,6 +396,11 @@ impl Preferences {
         self.store
     }
 
+    /// Any key, as Settings sets it (the headless script's `pref:` step).
+    pub fn set_raw(&self, key: &str, v: serde_json::Value) {
+        self.put(key, v);
+    }
+
     fn put(&self, key: &str, v: serde_json::Value) {
         if self.store.object(key).as_ref() == Some(&v) {
             return;
