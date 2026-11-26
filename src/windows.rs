@@ -71,9 +71,29 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
             prefs::with(|x| x.set_side_width(w));
         }
     });
-    let sidebar = prefs::with(|p| p.sidebar());
-    side.root.set_visible(sidebar);
-    window.set_child(Some(&paned));
+    // Tabs down the side, or across the top (Settings › Appearance).
+    let bar = crate::tab_bar::TabBar::new(&browser);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&bar.root);
+    column.append(&paned);
+    paned.set_vexpand(true);
+    let place = {
+        let (side, bar_root, window) = (side.root.clone(), bar.root.clone(), window.clone());
+        move || {
+            let sidebar = prefs::with(|p| p.sidebar());
+            side.set_visible(sidebar);
+            bar_root.set_visible(!sidebar);
+            if sidebar { window.remove_css_class("edge") } else { window.add_css_class("edge") }
+        }
+    };
+    place();
+    prefs::watch(move |k| {
+        if k == "sidebar" {
+            place();
+        }
+    });
+    std::mem::forget(bar);
+    window.set_child(Some(&column));
 
     let w = Rc::new(Window { window: window.clone(), browser: browser.clone(), side, stage, omnibox, find });
     actions(&w);

@@ -37,6 +37,7 @@ mod stage;
 mod store;
 mod style;
 mod tab;
+mod tab_bar;
 mod vault;
 mod web;
 mod window_title;
