@@ -25,18 +25,18 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 - [x] `Address.swift` (157)
 - [x] `AddressCommands.swift` (201)
-- [ ] `AddressLine.swift` (157)
+- [x] `AddressLine.swift` (157)
 - [x] `EmailTypo.swift` (100)
 - [x] `Engine.swift` (91)
 - [x] `EngineSuggest.swift` (229)
 - [x] `Fuzzy.swift` (114)
 - [x] `Keyword.swift` (73)
-- [ ] `Launcher.swift` (817)
-- [ ] `Links.swift` (613)
+- [x] `Launcher.swift` (817)
+- [x] `Links.swift` (613)
 - [x] `Omnibox.swift` (1,003)
 - [x] `Registrable.swift` (25)
 - [x] `SiteSearch.swift` (389)
-- [ ] `Substitutions.swift` (93)
+- [-] `Substitutions.swift` (93)
 
 ## B02 Tabs core — 12 files, 18,284 lines
 
@@ -48,7 +48,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Session.swift` (212)
 - [x] `Sleep.swift` (491)
 - [x] `Stage.swift` (1,388)
-- [ ] `Stuck.swift` (94)
+- [-] `Stuck.swift` (94)
 - [x] `Tab.swift` (4,065)
 - [x] `Trim.swift` (61)
 - [ ] `Twins.swift` (485)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 58 of 220 files.**
+**Ported: 61 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 2.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
