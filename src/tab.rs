@@ -188,6 +188,15 @@ impl Tab {
             false
         }});
         view.set_is_muted(self.muted.get());
+        // Settings is a page that talks back (settings.rs), only from search://.
+        self.content.register_script_message_handler("searchSettings", None);
+        let v = view.downgrade();
+        self.content.connect_script_message_received(Some("searchSettings"), move |_, value| {
+            let ours = v.upgrade().and_then(|v| v.uri()).is_some_and(|u| u.starts_with("search://"));
+            if ours {
+                crate::settings::told(&value.to_str());
+            }
+        });
     }
 
     pub fn title(&self) -> String {

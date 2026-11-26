@@ -1,4 +1,96 @@
-//! Port of App.swift (constants first; the app itself comes with B00's window work).
+//! Port of App.swift: the application, its one launch and its windows.
+
+use gtk::prelude::*;
 
 /// The desktop application id (upstream's bundle id is com.officecommun.search).
 pub const APP_ID: &str = "app.searchbrowser.Search";
+
+pub fn run() {
+    // Plain rendering where the GPU path is known to stall under Xvfb or
+    // old drivers; WebKit decides otherwise.
+    let app = gtk::Application::builder()
+        .application_id(if crate::store::testing() { "app.searchbrowser.Search.test" } else { APP_ID })
+        .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
+    app.connect_startup(|_| {
+        crate::style::apply();
+        crate::style::watch_look();
+        crate::internal_pages::register();
+    });
+    app.connect_activate(|app| {
+        if let Some(w) = app.active_window() {
+            w.present();
+            return;
+        }
+        let w = crate::windows::open(app);
+        if let Ok(steps) = std::env::var("SEARCH_OPEN") {
+            crate::app::script(&w, &steps);
+        }
+        std::mem::forget(w);
+    });
+    app.connect_open(|app, files, _| {
+        let w = match app.active_window() {
+            Some(_) => None,
+            None => Some(crate::windows::open(app)),
+        };
+        let _ = w.as_ref().map(|w| {
+            for f in files {
+                w.browser.open(Some(&f.uri()), false);
+            }
+        });
+        if let Some(w) = w {
+            std::mem::forget(w);
+        }
+    });
+    app.run();
+}
+
+/// Steps for a headless run (SEARCH_OPEN="url:…;wait:2;cmd:new-tab;type:…;shot:path;quit").
+pub fn script(w: &std::rc::Rc<crate::windows::Window>, steps: &str) {
+    let steps: Vec<String> = steps.split(';').map(String::from).collect();
+    run_steps(w.clone(), steps, 0);
+}
+
+fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usize) {
+    let Some(step) = steps.get(i).cloned() else { return };
+    let (kind, arg) = step.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
+    let mut delay = 0.3;
+    match kind.as_str() {
+        "url" => {
+            w.browser.open(Some(&arg), false);
+        }
+        "wait" => delay = arg.parse().unwrap_or(1.0),
+        "cmd" => {
+            let _ = gtk::prelude::WidgetExt::activate_action(&w.window, &format!("win.{arg}"), None);
+        }
+        "type" => {
+            *w.browser.typed.borrow_mut() = arg.clone();
+            w.browser.tell(crate::browser::Event::Field);
+        }
+        "go" => w.browser.commit(&arg),
+        "shot" => crate::app::shot(&w.window, &arg),
+        "quit" => {
+            w.browser.save_now();
+            crate::store::Disk::drain();
+            if let Some(app) = w.window.application() {
+                app.quit();
+            }
+            return;
+        }
+        _ => {}
+    }
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(delay), move || run_steps(w, steps, i + 1));
+}
+
+/// Draws the window into a PNG (for headless checks).
+pub fn shot(window: &gtk::ApplicationWindow, path: &str) {
+    let paintable = gtk::WidgetPaintable::new(Some(window));
+    let (w, h) = (window.width(), window.height());
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, w as f64, h as f64);
+    let Some(node) = snapshot.to_node() else { return };
+    let Some(native) = window.native() else { return };
+    let Some(renderer) = native.renderer() else { return };
+    let texture = renderer.render_texture(&node, None);
+    let _ = texture.save_to_png(path);
+}

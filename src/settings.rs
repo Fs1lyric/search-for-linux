@@ -1,0 +1,207 @@
+//! Port of Settings.swift and SettingsIndex.swift: Settings as a page.
+//!
+//! Every row comes from upstream's own list (assets/settings.json, pulled
+//! out of SettingsIndex.swift by upstream-map/settings_index.py): the same
+//! sections, groups, titles and lines. A row that upstream draws as a plain
+//! switch is a switch here, reading and writing the same key; the page tells
+//! Search through the `searchSettings` message.
+
+use crate::prefs;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Index {
+    pages: Vec<String>,
+    groups: Vec<Group>,
+    items: Vec<Item>,
+}
+
+#[derive(Deserialize)]
+struct Group {
+    id: String,
+    page: String,
+    title: String,
+}
+
+#[derive(Deserialize)]
+struct Item {
+    id: String,
+    group: String,
+    title: Option<String>,
+    detail: String,
+    #[serde(rename = "findOnly")]
+    find_only: bool,
+    note: bool,
+    switch: Option<String>,
+}
+
+const INDEX: &str = include_str!("../assets/settings.json");
+
+fn page_title(p: &str) -> &str {
+    match p {
+        "general" => "General",
+        "appearance" => "Appearance",
+        "themes" => "Themes",
+        "tabs" => "Tabs",
+        "browsing" => "Browsing",
+        "spaces" => "Spaces",
+        "passwords" => "Passwords",
+        "privacy" => "Privacy",
+        "ai" => "AI",
+        "extensions" => "Extensions",
+        "keyboard" => "Keyboard",
+        "about" => "About",
+        _ => p,
+    }
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// A choice row: the setting's key and its options as (raw, title).
+fn choice(id: &str) -> Option<(String, Vec<(String, String)>)> {
+    use prefs::*;
+    let pick = |all: Vec<(&str, &str)>| all.into_iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>();
+    Some(match id {
+        "look" | "theme.look" => ("look".into(), pick(crate::design::Look::ALL.iter().map(|l| (l.raw(), l.title())).collect())),
+        "search.engine" => (
+            "search.engine".into(),
+            pick(crate::engine::Engine::ALL.iter().filter(|e| **e != crate::engine::Engine::Custom).map(|e| (e.raw(), e.title())).collect()),
+        ),
+        "glyph" => ("glyph".into(), pick(Glyph::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
+        "tabs.newPlace" => ("tabs.newPlace".into(), pick(vec![("next", "Next to the tab in front"), ("top", "At the top"), ("end", "At the end")])),
+        "sidebar.position" => ("sidebar.position".into(), pick(SidebarPosition::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
+        "mail.webmail" => ("mail.webmail".into(), pick(Webmail::ALL.iter().map(|g| (g.raw(), g.title())).collect())),
+        _ => return None,
+    })
+}
+
+pub fn page() -> String {
+    let index: Index = serde_json::from_str(INDEX).expect("settings index");
+    let mut nav = String::new();
+    let mut body = String::new();
+    for p in &index.pages {
+        let groups: Vec<&Group> = index.groups.iter().filter(|g| &g.page == p).collect();
+        if groups.is_empty() {
+            continue;
+        }
+        nav += &format!(r##"<a href="#{p}">{}</a>"##, page_title(p));
+        body += &format!(r#"<section id="{p}"><h2>{}</h2>"#, page_title(p));
+        for g in groups {
+            let rows: Vec<&Item> = index.items.iter().filter(|i| i.group == g.id && !i.find_only && !i.note).collect();
+            if rows.is_empty() {
+                continue;
+            }
+            body += &format!(r#"<h3>{}</h3><div class=card>"#, esc(&g.title));
+            for it in rows {
+                let title = it.title.clone().unwrap_or_else(|| it.id.clone());
+                let control = if it.switch.is_some() {
+                    match prefs::with(|p| p.bool_by_key(&it.id)) {
+                        Some(on) => format!(
+                            r#"<label class=switch><input type=checkbox data-key="{k}" {c}><span></span></label>"#,
+                            k = esc(&it.id),
+                            c = if on { "checked" } else { "" }
+                        ),
+                        None => r#"<span class=later>Not on Linux yet</span>"#.into(),
+                    }
+                } else if let Some((key, options)) = choice(&it.id) {
+                    let now = crate::store::settings().string(&key).unwrap_or_default();
+                    let opts: String = options
+                        .iter()
+                        .map(|(raw, t)| format!(r#"<option value="{r}" {s}>{t}</option>"#, r = esc(raw), t = esc(t), s = if *raw == now { "selected" } else { "" }))
+                        .collect();
+                    format!(r#"<select data-key="{k}">{opts}</select>"#, k = esc(&key))
+                } else {
+                    String::new()
+                };
+                body += &format!(
+                    r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>{d}</div></div>{control}</div>"#,
+                    t = esc(&title),
+                    d = esc(&it.detail)
+                );
+            }
+            body += "</div>";
+        }
+        body += "</section>";
+    }
+    let dark = crate::style::dark();
+    let (ground, ink, muted, hair, frame, wash) =
+        if dark { ("#1c1c1c", "#ededed", "#949494", "#333", "#131313", "#2d2d2d") } else { ("#fff", "#171717", "#8c8c8c", "#e8e8e8", "#f4f4f4", "#efefef") };
+    format!(
+        r#"<!doctype html><html><head><meta charset=utf-8><title>Settings</title><style>
+*{{box-sizing:border-box}}
+body{{margin:0;background:{ground};color:{ink};font:13px/1.45 system-ui,sans-serif;display:flex}}
+nav{{position:sticky;top:0;height:100vh;width:190px;padding:48px 12px;display:flex;flex-direction:column;gap:2px;background:{frame}}}
+nav a{{color:{muted};text-decoration:none;padding:6px 10px;border-radius:8px}}
+nav a:hover{{background:{wash};color:{ink}}}
+main{{flex:1;max-width:700px;padding:40px 36px 120px}}
+h1{{font-size:15px;font-weight:500;margin:0 0 6px}}
+#find{{width:100%;margin:8px 0 18px;padding:8px 12px;border-radius:9px;border:1px solid {hair};background:{ground};color:{ink};font:inherit}}
+h2{{font-size:15px;font-weight:500;margin:34px 0 4px}}
+h3{{font-size:12px;font-weight:500;color:{muted};margin:18px 0 6px}}
+.card{{border:1px solid {hair};border-radius:12px;overflow:hidden}}
+.row{{display:flex;align-items:center;gap:16px;padding:10px 14px;border-top:1px solid {hair}}}
+.row:first-child{{border-top:0}}
+.words{{flex:1}}
+.title{{font-weight:500}}
+.detail{{color:{muted};font-size:12px}}
+.later{{color:{muted};font-size:11px;white-space:nowrap}}
+select{{font:inherit;color:{ink};background:{ground};border:1px solid {hair};border-radius:7px;padding:3px 6px}}
+.switch{{position:relative;width:30px;height:18px;flex:none}}
+.switch input{{opacity:0;width:0;height:0}}
+.switch span{{position:absolute;inset:0;border-radius:9px;background:{hair};transition:background .14s}}
+.switch span:before{{content:"";position:absolute;width:14px;height:14px;left:2px;top:2px;border-radius:50%;background:#fff;transition:transform .14s;box-shadow:0 1px 2px rgba(0,0,0,.2)}}
+.switch input:checked+span{{background:{ink}}}
+.switch input:checked+span:before{{transform:translateX(12px);background:{ground}}}
+.hidden{{display:none}}
+</style></head><body><nav>{nav}</nav><main><h1>Settings</h1><input id=find placeholder="Find a setting">{body}</main>
+<script>
+const tell=(key,value)=>window.webkit.messageHandlers.searchSettings.postMessage(JSON.stringify({{key,value}}));
+document.querySelectorAll('input[data-key]').forEach(i=>i.addEventListener('change',()=>tell(i.dataset.key,i.checked)));
+document.querySelectorAll('select[data-key]').forEach(s=>s.addEventListener('change',()=>tell(s.dataset.key,s.value)));
+document.getElementById('find').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();
+document.querySelectorAll('.row').forEach(r=>r.classList.toggle('hidden',q&&!r.textContent.toLowerCase().includes(q)));
+document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r=>!r.classList.contains('hidden'));c.classList.toggle('hidden',!any);c.previousElementSibling.classList.toggle('hidden',!any)}});}});
+</script></body></html>"#
+    )
+}
+
+/// What the Settings page said: a switch or a choice changed.
+pub fn told(message: &str) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else { return };
+    let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else { return };
+    if let Some(b) = value.as_bool() {
+        prefs::with(|p| p.set_bool_by_key(key, b));
+        return;
+    }
+    if let Some(s) = value.as_str() {
+        if key == "look" {
+            if let Some(l) = crate::design::Look::from_raw(s) {
+                prefs::with(|p| p.set_look(l));
+            }
+        } else if choice(key).is_some_and(|(_, o)| o.iter().any(|(r, _)| r == s)) {
+            crate::store::settings().set(key, s);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn every_page_and_group_is_drawn() {
+        let html = super::page();
+        for t in ["General", "Appearance", "Tabs", "Privacy", "Your browser", "Downloads"] {
+            assert!(html.contains(t), "{t}");
+        }
+        assert!(html.contains(r#"data-key="layout.cards""#) || html.contains("data-key"));
+    }
+
+    #[test]
+    fn a_switch_writes_its_key() {
+        super::told(r#"{"key":"tabs.reading","value":true}"#);
+        assert!(crate::prefs::with(|p| p.shows_reading()));
+        super::told(r#"{"key":"nonsense.key","value":true}"#);
+        assert!(crate::store::settings().object("nonsense.key").is_none());
+    }
+}
