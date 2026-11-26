@@ -28,6 +28,7 @@ mod session;
 mod settings;
 mod shield;
 mod side;
+mod sleep;
 mod stage;
 mod store;
 mod style;
