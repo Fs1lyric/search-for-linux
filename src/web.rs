@@ -48,6 +48,10 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
                     Some(&data.to_string_lossy()),
                     Some(&cache.to_string_lossy()),
                 );
+                // Pages' icons handed over (Icons.swift).
+                if let Some(data) = session.website_data_manager() {
+                    data.set_favicons_enabled(true);
+                }
                 session.set_itp_enabled(!crate::prefs::with(|p| p.keeps_sign_ins()));
                 if let Some(cookies) = session.cookie_manager() {
                     cookies.set_persistent_storage(

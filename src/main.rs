@@ -20,6 +20,7 @@ mod float;
 mod forms;
 mod fuzzy;
 mod history;
+mod icons;
 mod ids;
 mod import;
 mod internal_pages;

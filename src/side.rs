@@ -35,10 +35,8 @@ pub fn title_size() -> f64 {
 pub fn mark(tab: &TabRef, size: i32) -> gtk::Widget {
     let show_icons = prefs::with(|p| p.glyph()) == prefs::Glyph::Icons;
     if let (true, Some(icon)) = (show_icons, tab.icon.borrow().clone()) {
-        let pic = gtk::Picture::for_paintable(&icon);
-        pic.set_size_request(size, size);
-        pic.set_can_shrink(true);
-        pic.set_content_fit(gtk::ContentFit::Contain);
+        let pic = gtk::Image::from_paintable(Some(&icon));
+        pic.set_pixel_size(size);
         pic.add_css_class("mark-icon");
         let frame = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         frame.set_size_request(size, size);

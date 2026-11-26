@@ -393,6 +393,7 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add(win, "clear-history", move || {
         crate::history::with(|h| h.forget_all());
+        crate::icons::with(|f| f.forget_all());
         let _ = &b1;
     });
     let w2 = win.clone();
