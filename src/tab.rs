@@ -21,6 +21,7 @@ pub enum Change {
     Loading,
     Pin,
     Built,
+    Picking,
 }
 
 pub struct Tab {
@@ -56,15 +57,16 @@ pub struct Tab {
     /// Called when the page is built, so the browser can hook its signals.
     pub on_build: RefCell<Option<Box<dyn Fn(&TabRef, &webkit6::WebView)>>>,
     me: RefCell<Weak<Tab>>,
+    armed: RefCell<Option<String>>,
+    pub reader: Cell<bool>,
+    pub picking: Cell<bool>,
 }
 
 impl Tab {
     pub fn new(shy: bool, space: &str) -> TabRef {
         let content = webkit6::UserContentManager::new();
         crate::shield::protect(&content);
-        for s in crate::you_tube_ads::scripts(None) {
-            content.add_script(&s);
-        }
+        content.register_script_message_handler("officeVeil", Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -92,8 +94,13 @@ impl Tab {
             watchers: RefCell::new(Vec::new()),
             on_build: RefCell::new(None),
             me: RefCell::new(Weak::new()),
+            armed: RefCell::new(None),
+            reader: Cell::new(false),
+            picking: Cell::new(false),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
+        tab.arm(None);
+        tab.hear_veils();
         tab
     }
 
@@ -177,6 +184,7 @@ impl Tab {
         view.connect_load_changed({ let me = me.clone(); move |v, e| {
             if let Some(t) = me.upgrade() {
                 if e == webkit6::LoadEvent::Committed {
+                    t.reader.set(false);
                     *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                     *t.failure.borrow_mut() = None;
                 }
@@ -192,6 +200,17 @@ impl Tab {
             }
             false
         }});
+        let me2 = self.me.borrow().clone();
+        view.connect_decide_policy(move |_, decision, kind| {
+            if kind == webkit6::PolicyDecisionType::NavigationAction {
+                if let (Some(t), Some(d)) = (me2.upgrade(), decision.downcast_ref::<webkit6::NavigationPolicyDecision>()) {
+                    if let Some(uri) = d.navigation_action().and_then(|mut a| a.request()).and_then(|r| r.uri()) {
+                        t.arm(Some(&uri));
+                    }
+                }
+            }
+            false
+        });
         view.set_is_muted(self.muted.get());
         // Settings is a page that talks back (settings.rs), only from search://.
         self.content.register_script_message_handler("searchSettings", None);
@@ -308,6 +327,119 @@ impl Tab {
             }
         }
         self.tell(Change::Built);
+    }
+
+    /// The page's scripts for where it is going (upstream's `arm(hiding:)`):
+    /// the picker, YouTube's, and what is hidden on that site.
+    pub fn arm(&self, url: Option<&str>) {
+        let host = crate::curtain::host(url.or(self.address().as_deref()));
+        let css = crate::curtain::with(|c| c.css(host.as_deref(), None));
+        let key = format!("{}|{}", host.clone().unwrap_or_default(), css.len());
+        if self.armed.borrow().as_deref() == Some(key.as_str()) {
+            return;
+        }
+        *self.armed.borrow_mut() = Some(key);
+        let c = &self.content;
+        c.remove_all_scripts();
+        let search = |src: &str, main: bool| {
+            webkit6::UserScript::for_world(
+                src,
+                if main { webkit6::UserContentInjectedFrames::TopFrame } else { webkit6::UserContentInjectedFrames::AllFrames },
+                webkit6::UserScriptInjectionTime::Start,
+                crate::web::WORLD,
+                &[],
+                &[],
+            )
+        };
+        c.add_script(&search(&crate::curtain::picker(), true));
+        for s in crate::you_tube_ads::scripts(host.as_deref()) {
+            c.add_script(&s);
+        }
+        if !css.is_empty() {
+            c.add_script(&search(&crate::curtain::style(&css), true));
+        }
+        crate::shield::tune(c, host.as_deref());
+    }
+
+    fn hear_veils(&self) {
+        let me = self.me.borrow().clone();
+        self.content.connect_script_message_received(Some("officeVeil"), move |_, value| {
+            let Some(t) = me.upgrade() else { return };
+            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
+            match crate::curtain::read_message(&body) {
+                Some(crate::curtain::Said::Picked(veil)) => {
+                    let Some(host) = crate::curtain::host(t.address().as_deref()) else { return };
+                    crate::curtain::with(|c| c.hide(veil, &host));
+                    t.apply_veils();
+                }
+                Some(crate::curtain::Said::Ended) => t.tell(Change::Picking),
+                Some(crate::curtain::Said::Trouble(_)) | None => {}
+            }
+        });
+    }
+
+    /// What is hidden on this site, put on the page now.
+    pub fn apply_veils(&self) {
+        let host = crate::curtain::host(self.address().as_deref());
+        let css = crate::curtain::with(|c| c.css(host.as_deref(), None));
+        *self.armed.borrow_mut() = None;
+        self.arm(None);
+        self.in_search(&crate::curtain::style(&css));
+    }
+
+    /// After a veil was taken back: the page drawn again without it.
+    pub fn reload_veils(&self) {
+        *self.armed.borrow_mut() = None;
+        self.arm(None);
+        if let Some(v) = self.built() {
+            v.reload();
+        }
+    }
+
+    /// Runs a script in Search's own world on the page.
+    pub fn in_search(&self, js: &str) {
+        if let Some(v) = self.built() {
+            v.evaluate_javascript(js, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |_| {});
+        }
+    }
+
+    /// ⇧⌘H: the picker on, or off.
+    pub fn start_picking(&self) {
+        self.picking.set(true);
+        self.in_search("window.__officeVeil && window.__officeVeil.on()");
+    }
+    pub fn stop_picking(&self) {
+        self.picking.set(false);
+        self.in_search("window.__officeVeil && window.__officeVeil.off()");
+    }
+
+    /// ⇧⌘R: reading mode on (the article, under upstream's sheet), or off
+    /// (the page again).
+    pub fn toggle_reader(&self, done: impl FnOnce(bool) + 'static) {
+        let Some(view) = self.built() else { return done(false) };
+        if self.reader.get() {
+            self.reader.set(false);
+            view.reload();
+            return done(true);
+        }
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("sheet", crate::reader::SHEET);
+        args.insert("readerLook", crate::reader::look().raw());
+        let me = self.me.borrow().clone();
+        view.call_async_javascript_function(
+            &crate::reader::script(),
+            Some(&args.end()),
+            None,
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| {
+                let worked = r.ok().is_some_and(|v| v.is_string() && v.to_str() == "read");
+                if let (true, Some(t)) = (worked, me.upgrade()) {
+                    t.reader.set(true);
+                }
+                done(worked);
+            },
+        );
     }
 
     pub fn set_muted(&self, on: bool) {

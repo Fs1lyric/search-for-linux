@@ -1,6 +1,7 @@
 mod address;
 mod app;
 mod browser;
+mod curtain;
 mod design;
 mod dialogs;
 mod email_typo;
@@ -15,6 +16,7 @@ mod local_text;
 mod omnibox;
 mod page_find;
 mod prefs;
+mod reader;
 mod registrable;
 mod session;
 mod settings;
