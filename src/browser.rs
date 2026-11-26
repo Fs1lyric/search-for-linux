@@ -53,6 +53,7 @@ pub struct Browser {
     pub space_list: RefCell<Vec<crate::spaces::Space>>,
     /// What the window does to every page as it is built.
     pub page_hook: RefCell<Option<Rc<dyn Fn(&TabRef, &webkit6::WebView)>>>,
+    pub splits: RefCell<Vec<crate::split::TabSplit>>,
     /// Each other space's tabs, put aside as they were, and the one in front.
     pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
 }
@@ -73,6 +74,7 @@ impl Browser {
             saving: Cell::new(false),
             space_list: RefCell::new(crate::spaces::read()),
             page_hook: RefCell::new(None),
+            splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
@@ -115,6 +117,10 @@ impl Browser {
         self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_none()).cloned().collect()
     }
 
+    pub fn adopt_tab(&self, tab: &TabRef) {
+        self.adopt(tab);
+    }
+
     fn adopt(&self, tab: &TabRef) {
         if let Some(h) = self.page_hook.borrow().clone() {
             *tab.on_build.borrow_mut() = Some(Box::new(move |t, v| h(t, v)));
@@ -142,6 +148,18 @@ impl Browser {
         }
         *self.active_id.borrow_mut() = Some(id.to_string());
         tab.touched.set(session::now());
+        let in_split = self.splits.borrow().iter().find(|s| s.contains(id)).cloned();
+        if let Some(mut pair) = in_split {
+            pair.focused = Some(id.to_string());
+            for t in pair.tabs.clone() {
+                if let Some(x) = self.tab(&t) {
+                    if !x.is_blank() {
+                        x.web();
+                    }
+                }
+            }
+            self.replace_split(pair);
+        }
         if !tab.is_blank() {
             tab.web();
         }
@@ -231,6 +249,7 @@ impl Browser {
             }
         }
         self.tabs.borrow_mut().remove(i);
+        self.drop_from_splits(id);
         if let Some(v) = tab.built() {
             v.terminate_web_process();
         }
@@ -397,6 +416,8 @@ impl Browser {
             self.tabs.borrow_mut().push(t);
         }
         let tabs = self.tabs.borrow().clone();
+        let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
+        self.restore_splits(&saved.splits, &ids);
         let front = if saved.tabs.is_empty() || saved.active < 0 {
             None
         } else {
@@ -412,6 +433,7 @@ impl Browser {
         let tabs = self.tabs.borrow();
         let entries: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).map(|t| t.entry()).collect();
         let kept: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).collect();
+        let kept_ids: Vec<String> = kept.iter().map(|t| t.id.clone()).collect();
         let active = self
             .active_id
             .borrow()
@@ -419,7 +441,7 @@ impl Browser {
             .and_then(|id| kept.iter().position(|t| &t.id == id))
             .map(|i| i as i64)
             .unwrap_or(-1);
-        Shape { tabs: entries, active, groups: None, splits: vec![] }
+        Shape { tabs: entries, active, groups: None, splits: self.split_records(&kept_ids) }
     }
 
     pub fn save_now(&self) {

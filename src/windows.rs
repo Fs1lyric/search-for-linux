@@ -339,6 +339,12 @@ fn actions(w: &Rc<Window>) {
         });
     });
     let b1 = b.clone();
+    add(win, "split", move || b1.split_key());
+    let b1 = b.clone();
+    add(win, "split-add", move || b1.add_pane());
+    let b1 = b.clone();
+    add(win, "split-turn", move || b1.turn_split());
+    let b1 = b.clone();
     add(win, "reader", move || {
         if let Some(t) = b1.active() {
             t.toggle_reader(|_| {});
@@ -475,6 +481,7 @@ fn actions(w: &Rc<Window>) {
         ("win.reload-hard", vec!["<Control><Alt>r"]),
         ("win.reader", vec!["<Control><Shift>r"]),
         ("win.float", vec!["<Control><Shift>p"]),
+        ("win.split", vec!["<Control><Alt>n"]),
         ("win.hide", vec!["<Control><Shift>h"]),
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),

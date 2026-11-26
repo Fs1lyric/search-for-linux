@@ -32,6 +32,7 @@ mod shield;
 mod side;
 mod sleep;
 mod spaces;
+mod split;
 mod stage;
 mod store;
 mod style;

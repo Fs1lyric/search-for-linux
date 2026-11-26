@@ -82,6 +82,9 @@ window.float { background: black; }
 .float-bar { padding: 4px; border-radius: 12px; background: alpha(black, 0.55); }
 .float-bar .door { color: white; }
 .float-bar .door:hover { background: alpha(white, 0.15); }
+.pane { }
+.pane.focused { box-shadow: inset 0 0 0 2px alpha(@search_ink, 0.18); }
+paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @search_frame; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 
