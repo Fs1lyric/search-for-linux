@@ -119,6 +119,12 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   floats on leaving a playing tab). Wayland can't pin it on top: a Hyprland rule can.
 - B05: split ← Split/SplitView (Ctrl+Alt+N splits/unsplits, up to 4 panes, sizes, saved with the session).
 
+- B03: tab_bar ← TabBar (strip across the top, 186-wide tabs shrinking to fit); Ctrl+K switcher (field mode).
+- Keys follow upstream's Shortcuts.swift defaults with ⌘→Ctrl, ⌥→Alt: Ctrl+T/L/W, Ctrl+Shift+T, Ctrl+D
+  duplicate, Ctrl+Shift+B bookmark, Ctrl+S hide column, Ctrl+Shift+S side/top, Ctrl+K search tabs,
+  Ctrl+Shift+R reader, Ctrl+Shift+P float, Ctrl+Shift+H hide, Ctrl+Alt+N split, Ctrl+Y history,
+  Ctrl+Shift+J downloads, Ctrl+Alt+L passwords, Ctrl+Alt+I inspector, Ctrl+Alt+1…9 / Ctrl+Alt+←→ spaces.
+
 Page scripts: `python3 upstream-map/js_extract.py ../search-upstream <File>` copies a file's Swift string
 scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust).
 Headless input: SEARCH_OPEN steps `x:click X Y`, `x:type TEXT` (tools/xin.py), `js:CODE` (page),

@@ -315,6 +315,19 @@ fn actions(w: &Rc<Window>) {
             d.clipboard().set_text(&crate::clean_link::clean(&a));
         }
     });
+    add(win, "sidebar-layout", move || prefs::with(|p| p.set_sidebar(!p.sidebar())));
+    let b1 = b.clone();
+    add(win, "search-tabs", move || b1.search_tabs());
+    let b1 = b.clone();
+    add(win, "print", move || {
+        if let Some(v) = b1.active().and_then(|t| t.built()) {
+            webkit6::PrintOperation::new(&v).run_dialog(None::<&gtk::Window>);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "passwords", move || {
+        b1.open(Some("search://passwords"), false);
+    });
     let side = w.side.root.clone();
     add(win, "toggle-sidebar", move || {
         let on = !side.is_visible();
@@ -506,10 +519,14 @@ fn actions(w: &Rc<Window>) {
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),
         ("win.zoom-reset", vec!["<Control>0"]),
-        ("win.inspect", vec!["<Control><Alt>i", "F12"]),
+        ("win.inspect", vec!["<Control><Alt>i", "<Control><Alt>c", "<Control><Alt>j", "F12"]),
         ("win.copy-address", vec!["<Control><Shift>c"]),
         ("win.copy-clean-link", vec!["<Control><Alt>c"]),
         ("win.toggle-sidebar", vec!["<Control>s"]),
+        ("win.sidebar-layout", vec!["<Control><Shift>s"]),
+        ("win.search-tabs", vec!["<Control>k"]),
+        ("win.print", vec!["<Control>p"]),
+        ("win.passwords", vec!["<Control><Alt>l"]),
         ("win.next-tab", vec!["<Control>Tab", "<Control>Page_Down"]),
         ("win.previous-tab", vec!["<Control><Shift>Tab", "<Control>Page_Up", "<Control><Shift>ISO_Left_Tab"]),
         ("win.find", vec!["<Control>f"]),
@@ -517,9 +534,10 @@ fn actions(w: &Rc<Window>) {
         ("win.history", vec!["<Control>y"]),
         ("win.downloads", vec!["<Control><Shift>j"]),
         ("win.mute", vec!["<Control><Shift>m"]),
-        ("win.bookmark", vec!["<Control>d"]),
+        ("win.bookmark", vec!["<Control><Shift>b"]),
+        ("win.duplicate", vec!["<Control>d"]),
         ("win.bookmarks", vec!["<Control><Alt>b"]),
-        ("win.pin", vec!["<Control><Shift>d"]),
+        
     ] {
         app.set_accels_for_action(action, &keys);
     }

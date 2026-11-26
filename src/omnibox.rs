@@ -29,7 +29,9 @@ pub struct Omnibox {
 
 /// The words the empty field shows.
 pub fn placeholder(browser: &BrowserRef) -> &'static str {
-    if browser.active().is_none_or(|t| t.is_blank()) {
+    if browser.switching.get() {
+        "Switch to an open tab"
+    } else if browser.active().is_none_or(|t| t.is_blank()) {
         "Enter a web address"
     } else if browser.for_new_tab.get() {
         "New tab: enter a web address"
@@ -172,6 +174,36 @@ impl Omnibox {
     fn offer(&self, typed: &str) {
         let mut offers: Vec<Suggestion> = vec![];
         let needle = history::stripped(typed);
+        // The switcher: every open tab of this space whose name or address
+        // holds what is typed, the one you left last first.
+        if self.browser.switching.get() {
+            let mut tabs = self.browser.tabs.borrow().clone();
+            tabs.sort_by(|a, b| b.touched.get().total_cmp(&a.touched.get()));
+            for t in tabs {
+                let Some(a) = t.address() else { continue };
+                if self.browser.active().is_some_and(|x| x.id == t.id) {
+                    continue;
+                }
+                let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
+                if needle.split_whitespace().all(|w| findable.contains(w)) {
+                    offers.push(Suggestion { key: address::editable(&a), title: t.label(), url: a, kind: Kind::Open, tab: Some(t.id.clone()) });
+                }
+            }
+            offers.truncate(8);
+            self.picked.set(-1);
+            while let Some(r) = self.list.first_child() {
+                self.list.remove(&r);
+            }
+            for s in &offers {
+                self.list.append(&row(s));
+            }
+            self.list_card.set_visible(!offers.is_empty());
+            *self.offers.borrow_mut() = offers;
+            if !self.offers.borrow().is_empty() {
+                self.pick(1);
+            }
+            return;
+        }
         if !needle.is_empty() {
             for t in self.browser.tabs.borrow().iter() {
                 let Some(a) = t.address() else { continue };
