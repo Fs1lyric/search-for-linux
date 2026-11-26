@@ -93,6 +93,12 @@ paned.search-paned > separator { min-width: 0; background: none; border: none; b
 popover.menu contents { border-radius: 10px; }
 .pin-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); }
 .row-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); padding-left: 10px; color: @search_muted; }
+popover.pin-preview > contents { background: none; border: none; box-shadow: none; padding: 6px; }
+.pin-preview-card { background: @search_ground; border-radius: 10px; box-shadow: 0 6px 20px alpha(black, 0.12), inset 0 0 0 1px @search_hairline; }
+.pin-preview-text { padding: 9px 11px; }
+.pin-preview-title { font-size: 12px; font-weight: 500; color: @search_ink; }
+.pin-preview-line { font-size: 11px; color: @search_muted; }
+.pin-preview-line .ink { color: @search_ink; }
 popover.tab-offers > contents { background: none; border: none; box-shadow: none; padding: 8px; }
 .tab-address-field { background: none; border: none; box-shadow: none; outline: none; padding: 0; min-height: 16px; font-size: 12.5px; color: @search_ink; caret-color: @search_ink; }
 .tab-address-field > text > selection { background: alpha(@search_ink, 0.11); color: @search_ink; }

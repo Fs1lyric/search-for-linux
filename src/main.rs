@@ -43,6 +43,7 @@ mod peek;
 mod pin_folder_views;
 mod pin_drop;
 mod pin_folders;
+mod pin_preview;
 mod pin_icon_home;
 mod pins;
 mod plate;
