@@ -54,7 +54,7 @@ pub enum Kind {
     Suggested,
     Searched,
     Elsewhere,
-    Command(String),
+    Command(crate::address_commands::AddressCommand),
 }
 
 impl Kind {

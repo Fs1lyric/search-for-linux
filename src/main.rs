@@ -1,4 +1,5 @@
 mod address;
+mod address_commands;
 mod app;
 mod archive;
 mod at_rest;
