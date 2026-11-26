@@ -129,6 +129,8 @@ impl Browser {
             .cloned()
             .collect();
         for t in due {
+            // Into the archive first (Archive.swift's Browser.archive).
+            crate::archive::archive(crate::archive::PERSONAL, &t);
             self.close(&t.id);
         }
     }
