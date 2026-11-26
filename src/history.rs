@@ -312,6 +312,37 @@ impl History {
         self.save();
     }
 
+    /// A visit brought in from another browser: its count and time kept,
+    /// never fewer than are here already.
+    pub fn take(&mut self, url: &str, title: &str, count: i64, last: f64) {
+        if !is_web(url) {
+            return;
+        }
+        let Some(url) = kept(url) else { return };
+        let key = identity(&url);
+        let v = match self.visits.get(&key).cloned() {
+            Some(mut s) => {
+                s.count = s.count.max(count).min(MOST_VISITS);
+                if last > s.last {
+                    s.last = last;
+                }
+                if s.title.is_empty() {
+                    s.title = title.to_string();
+                }
+                s
+            }
+            None => Visit { url: url.clone(), key: key.clone(), title: title.to_string(), count: count.clamp(0, MOST_VISITS), last },
+        };
+        self.visits.insert(key, v.clone());
+        self.remember(&v);
+    }
+
+    /// After a bring-over: pruned once and written once.
+    pub fn settle(&mut self) {
+        self.prune();
+        self.save();
+    }
+
     /// A page's title arrived after its visit was recorded.
     pub fn retitle(&mut self, url: &str, title: &str) {
         let key = identity(url);

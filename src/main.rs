@@ -12,6 +12,7 @@ mod forms;
 mod fuzzy;
 mod history;
 mod ids;
+mod import;
 mod internal_pages;
 mod keyword;
 mod local_text;

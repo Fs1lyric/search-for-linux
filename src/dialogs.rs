@@ -43,3 +43,34 @@ pub fn ask_text(parent: &impl IsA<gtk::Window>, title: &str, now: &str, done: im
     cancel.connect_clicked(move |_| w1.close());
     w.present();
 }
+
+/// A sheet that says one thing, with OK.
+pub fn tell(parent: &impl IsA<gtk::Window>, title: &str, text: &str) {
+    let w = gtk::Window::builder().transient_for(parent).modal(true).title(title).resizable(false).build();
+    w.add_css_class("search");
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    for m in [&b] {
+        m.set_margin_top(18);
+        m.set_margin_bottom(18);
+        m.set_margin_start(18);
+        m.set_margin_end(18);
+    }
+    let head = gtk::Label::new(Some(title));
+    head.set_xalign(0.0);
+    head.add_css_class("failure-head");
+    let body = gtk::Label::new(Some(text));
+    body.set_xalign(0.0);
+    body.set_wrap(true);
+    body.set_max_width_chars(48);
+    body.add_css_class("failure-text");
+    let ok = gtk::Button::with_label("OK");
+    ok.add_css_class("plain-button");
+    ok.set_halign(gtk::Align::End);
+    b.append(&head);
+    b.append(&body);
+    b.append(&ok);
+    w.set_child(Some(&b));
+    let w1 = w.clone();
+    ok.connect_clicked(move |_| w1.close());
+    w.present();
+}

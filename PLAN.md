@@ -101,6 +101,20 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
 - B12: settings ← Settings + SettingsIndex (every row from upstream's index; switches live),
   internal_pages ← InternalPages (search://settings, history, downloads).
 
+- B07: shield ← Shield, you_tube_ads ← YouTubeAds (content filter + scripts verbatim), privacy ← Privacy
+  (GPC, click IDs, HTTPS first as WebKit features), clean_link ← CleanLink.
+- B06: curtain ← Curtain (⇧⌘H picker, hidden.json, veils before first frame), reader ← Reader (⇧⌘R).
+- B10: vault ← Vault (Secret Service; a test run uses test-vault.json, never the keyring), forms ← Forms
+  (upstream's script), page_questions ← PageQuestions (save/update question, accounts under the box).
+- B11: import ← Import (Mozilla half) + ImportZen: history, passwords via NSS, Zen pins. `search --import-check`
+  prints counts only. Settings › General › Bring things over runs it. Bookmarks are read but not kept
+  until B09's Bookmarks store exists.
+
+Page scripts: `python3 upstream-map/js_extract.py ../search-upstream <File>` copies a file's Swift string
+scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust).
+Headless input: SEARCH_OPEN steps `x:click X Y`, `x:type TEXT` (tools/xin.py), `js:CODE` (page),
+newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages.
+
 Next, in order: B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
