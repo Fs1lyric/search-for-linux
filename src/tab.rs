@@ -78,6 +78,7 @@ impl Tab {
         crate::shield::protect(&content);
         content.register_script_message_handler("officeVeil", Some(crate::web::WORLD));
         content.register_script_message_handler(crate::forms::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::dusk::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -118,6 +119,7 @@ impl Tab {
         tab.arm(None);
         tab.hear_veils();
         tab.hear_forms();
+        tab.hear_dusk();
         tab
     }
 
@@ -156,7 +158,8 @@ impl Tab {
         if let Some(f) = self.on_build.borrow().as_ref() {
             f(&self.me(), &view);
         }
-        if let Some(url) = self.pending.borrow_mut().take() {
+        let pending = self.pending.borrow_mut().take();
+        if let Some(url) = pending {
             view.load_uri(&url);
         }
         self.tell(Change::Built);
@@ -339,7 +342,8 @@ impl Tab {
     }
 
     fn discard(&self) {
-        if let Some(v) = self.built.borrow_mut().take() {
+        let built = self.built.borrow_mut().take();
+        if let Some(v) = built {
             v.terminate_web_process();
             if let Some(parent) = v.parent() {
                 if let Some(b) = parent.downcast_ref::<gtk::Box>() {
@@ -392,6 +396,9 @@ impl Tab {
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
             c.add_script(&s);
         }
+        if let Some(d) = crate::dusk::script(host.as_deref()) {
+            c.add_script(&search(&d, false));
+        }
         if !css.is_empty() {
             c.add_script(&search(&crate::curtain::style(&css), true));
         }
@@ -413,6 +420,33 @@ impl Tab {
                 Some(crate::curtain::Said::Trouble(_)) | None => {}
             }
         });
+    }
+
+    fn hear_dusk(&self) {
+        let me = self.me.borrow().clone();
+        self.content.connect_script_message_received(Some(crate::dusk::NAME), move |_, value| {
+            let Some(t) = me.upgrade() else { return };
+            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
+            if let (Some(host), Some(dark)) = (crate::curtain::host(t.address().as_deref()), body.get("dark").and_then(|d| d.as_bool())) {
+                crate::dusk::saw(&host, dark);
+            }
+        });
+    }
+
+    /// ⇧⌘D: this site darkened or not, from now on.
+    pub fn toggle_dusk(&self) {
+        let Some(host) = crate::curtain::host(self.address().as_deref()) else { return };
+        let on = !crate::dusk::wanted(Some(&host));
+        crate::dusk::choose(on, &host);
+        *self.armed.borrow_mut() = None;
+        self.arm(None);
+        if on {
+            if let Some(d) = crate::dusk::script(Some(&host)) {
+                self.in_search(&d);
+            }
+        } else {
+            self.in_search(crate::dusk::LET_GO);
+        }
     }
 
     fn hear_forms(&self) {
@@ -539,7 +573,13 @@ impl Tab {
     /// Runs a script in Search's own world on the page.
     pub fn in_search(&self, js: &str) {
         if let Some(v) = self.built() {
-            v.evaluate_javascript(js, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |_| {});
+            v.evaluate_javascript(js, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |r| {
+                if std::env::var_os("SEARCH_TRACE").is_some() {
+                    if let Err(e) = r {
+                        eprintln!("in search: {}", e.message());
+                    }
+                }
+            });
         }
     }
 

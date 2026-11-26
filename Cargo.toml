@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-gtk = { version = "0.11.5", package = "gtk4", features = ["v4_14"] }
+gtk = { version = "0.11.5", package = "gtk4", features = ["v4_20"] }
 libloading = "0.9.1"
 libsecret = { version = "0.9", features = ["v0_20"] }
 lz4_flex = "0.14.2"
