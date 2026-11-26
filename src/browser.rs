@@ -422,6 +422,179 @@ impl Browser {
         self.save_soon();
     }
 
+    /// Pins every space shows: while spaces are in use (Prefs.showsSharedPins;
+    /// upstream's sharesPins is always on).
+    pub fn shows_shared_pins(&self) -> bool {
+        crate::prefs::with(|p| p.uses_spaces())
+    }
+
+    /// The pins as the row has them (Browser.pinDefs).
+    pub fn pin_defs(&self) -> Vec<crate::pins::PinDef> {
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_some() && !t.shy)
+            .map(|t| {
+                if t.pin_id.borrow().is_none() {
+                    *t.pin_id.borrow_mut() = Some(crate::ids::uuid());
+                }
+                crate::pins::PinDef {
+                    id: t.pin_id.borrow().clone().unwrap_or_default(),
+                    letter: t.pin.borrow().clone().unwrap_or_default(),
+                    home: t
+                        .home
+                        .borrow()
+                        .clone()
+                        .or_else(|| t.address())
+                        .unwrap_or_default(),
+                    title: t.title(),
+                    name: t.name.borrow().clone(),
+                    listed: t.listed.get().filter(|l| *l),
+                    folder: None,
+                    pair: None,
+                    titled: None,
+                }
+            })
+            .collect()
+    }
+
+    /// The pins as they are here, written down: the space's own, and the
+    /// ones every space shows (only from a row that holds them).
+    fn write_pins(&self) {
+        let defs = self.pin_defs();
+        let everywhere: std::collections::HashSet<String> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.everywhere.get())
+            .filter_map(|t| t.pin_id.borrow().clone())
+            .collect();
+        let (own, shared) = crate::pins::split(&defs, &everywhere);
+        crate::pins::set(&self.space.borrow(), own);
+        if let Some(shared) = crate::pins::shared_to_write(&shared, self.shows_shared_pins()) {
+            crate::pins::set_shared(crate::pins::PERSONAL, shared);
+        }
+    }
+
+    /// A row's pins made to match pins.json: the shared ones first, then the
+    /// space's own, each found among the row's pinned tabs by its id (or its
+    /// letter and page), made asleep at its page when the row has none for
+    /// it. Pinned tabs no def names are closed (Browser.reconcilePins).
+    pub fn reconcile_pins(&self, row: Vec<TabRef>, space: &str) -> Vec<TabRef> {
+        let showing = self.shows_shared_pins();
+        let shared = if showing {
+            crate::pins::shared(crate::pins::PERSONAL)
+        } else {
+            vec![]
+        };
+        let shared_ids: std::collections::HashSet<&str> =
+            shared.iter().map(|p| p.id.as_str()).collect();
+        let defs = crate::pins::row(&crate::pins::defs(space), &shared, showing);
+        let (mut pinned, loose): (Vec<TabRef>, Vec<TabRef>) = row
+            .into_iter()
+            .partition(|t| t.pin.borrow().is_some() && !t.shy);
+        if defs.is_empty() && !pinned.is_empty() {
+            // Nothing written yet: the row's own pins are what there is.
+            return pinned.into_iter().chain(loose).collect();
+        }
+        let mut out = vec![];
+        for def in &defs {
+            let at = pinned
+                .iter()
+                .position(|t| t.pin_id.borrow().as_deref() == Some(def.id.as_str()))
+                .or_else(|| {
+                    pinned.iter().position(|t| {
+                        t.pin_id.borrow().is_none()
+                            && t.pin.borrow().as_deref() == Some(def.letter.as_str())
+                            && t.home.borrow().clone().unwrap_or_default() == def.home
+                    })
+                })
+                .or_else(|| pinned.iter().position(|t| t.pin_id.borrow().is_none()));
+            let tab = match at {
+                Some(i) => pinned.remove(i),
+                None => {
+                    let t = Tab::new(false, space);
+                    self.adopt(&t);
+                    t.restore(&def.home, &def.title, def.name.clone());
+                    *t.icon.borrow_mut() = crate::icons::with(|f| f.cached(Some(&def.home)));
+                    t
+                }
+            };
+            *tab.pin_id.borrow_mut() = Some(def.id.clone());
+            tab.everywhere.set(shared_ids.contains(def.id.as_str()));
+            *tab.pin.borrow_mut() = Some(def.letter.clone());
+            *tab.name.borrow_mut() = def.name.clone();
+            tab.listed.set(def.listed.filter(|l| *l));
+            *tab.home.borrow_mut() = Some(def.home.clone());
+            out.push(tab);
+        }
+        for gone in pinned {
+            if let Some(v) = gone.built() {
+                v.terminate_web_process();
+            }
+        }
+        out.extend(loose);
+        out
+    }
+
+    /// Pin menu › Keep in Every Space: this space's pin, shown by every space
+    /// from now on, after the shared ones.
+    pub fn share_everywhere(&self, id: &str) {
+        let Some(tab) = self.tab(id) else { return };
+        if !self.shows_shared_pins()
+            || tab.pin.borrow().is_none()
+            || tab.everywhere.get()
+            || tab.shy
+        {
+            return;
+        }
+        self.save_now();
+        let Some(pin) = tab.pin_id.borrow().clone() else {
+            return;
+        };
+        let space = self.space.borrow().clone();
+        let (own, shared) = crate::pins::share(
+            &pin,
+            &crate::pins::defs(&space),
+            &crate::pins::shared(crate::pins::PERSONAL),
+        );
+        crate::pins::set_shared(crate::pins::PERSONAL, shared);
+        crate::pins::set(&space, own);
+        self.shared_pins_changed();
+    }
+
+    /// Pin menu › Only in This Space: a shared pin kept by this space alone,
+    /// first among its own. The other spaces close theirs.
+    pub fn keep_here(&self, id: &str) {
+        let Some(tab) = self.tab(id) else { return };
+        if !tab.everywhere.get() {
+            return;
+        }
+        let Some(pin) = tab.pin_id.borrow().clone() else {
+            return;
+        };
+        let space = self.space.borrow().clone();
+        let (own, shared) = crate::pins::unshare(
+            &pin,
+            &crate::pins::defs(&space),
+            &crate::pins::shared(crate::pins::PERSONAL),
+        );
+        crate::pins::set(&space, own);
+        crate::pins::set_shared(crate::pins::PERSONAL, shared);
+        self.shared_pins_changed();
+    }
+
+    /// The shared pins changed: this row follows, and the parked spaces'
+    /// rows when they come back (reconciled in switch_space).
+    fn shared_pins_changed(&self) {
+        let space = self.space.borrow().clone();
+        let row = self.tabs.borrow().clone();
+        let row = self.reconcile_pins(row, &space);
+        *self.tabs.borrow_mut() = row;
+        self.tell(Event::Tabs);
+        self.save_now();
+    }
+
     pub fn toggle_pin(&self, id: &str) {
         let Some(tab) = self.tab(id) else { return };
         let i = self.index(id).unwrap_or(0);
@@ -429,6 +602,16 @@ impl Browser {
         let t = tabs.remove(i);
         let pinned = t.pin.borrow().is_some();
         if pinned {
+            // A pin every space showed goes from all of them.
+            if t.everywhere.replace(false) {
+                if let Some(pid) = t.pin_id.borrow().clone() {
+                    let left: Vec<_> = crate::pins::shared(crate::pins::PERSONAL)
+                        .into_iter()
+                        .filter(|p| p.id != pid)
+                        .collect();
+                    crate::pins::set_shared(crate::pins::PERSONAL, left);
+                }
+            }
             *t.pin.borrow_mut() = None;
             *t.home.borrow_mut() = None;
             *t.pin_id.borrow_mut() = None;
@@ -613,18 +796,31 @@ impl Browser {
     pub fn restore_session(&self) {
         let space = self.space.borrow().clone();
         let saved = session::read(&space);
+        let mut row = vec![];
         for e in &saved.tabs {
             let t = Tab::from_entry(e, &space);
             self.adopt(&t);
-            self.tabs.borrow_mut().push(t);
+            row.push(t);
         }
+        // Split views name tabs by their place in the saved row: they are
+        // found before the pins are matched to pins.json.
+        let saved_ids: Vec<String> = row.iter().map(|t| t.id.clone()).collect();
+        let row = self.reconcile_pins(row, &space);
+        self.tabs.borrow_mut().extend(row);
         let tabs = self.tabs.borrow().clone();
-        let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
+        let by_id: std::collections::HashMap<&str, &TabRef> =
+            tabs.iter().map(|t| (t.id.as_str(), t)).collect();
+        let saved_tabs: Vec<TabRef> = saved_ids
+            .iter()
+            .filter_map(|id| by_id.get(id.as_str()).map(|t| (*t).clone()))
+            .collect();
+        let ids: Vec<String> = saved_tabs.iter().map(|t| t.id.clone()).collect();
         self.restore_splits(&saved.splits, &ids);
         let front = if saved.tabs.is_empty() || saved.active < 0 {
             None
         } else {
-            tabs.get(saved.active as usize)
+            saved_tabs
+                .get(saved.active as usize)
                 .cloned()
                 .or_else(|| tabs.iter().find(|t| t.pin.borrow().is_none()).cloned())
         };
@@ -662,6 +858,7 @@ impl Browser {
     }
 
     pub fn save_now(&self) {
+        self.write_pins();
         session::write(true, &self.space.borrow(), &self.shape());
     }
 

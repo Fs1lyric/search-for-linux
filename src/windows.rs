@@ -591,6 +591,10 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add_id(win, "tab-pin", move |id| b1.toggle_pin(id));
     let b1 = b.clone();
+    add_id(win, "pin-everywhere", move |id| b1.share_everywhere(id));
+    let b1 = b.clone();
+    add_id(win, "pin-keep-here", move |id| b1.keep_here(id));
+    let b1 = b.clone();
     add_id(win, "tab-close", move |id| b1.close(id));
     let b1 = b.clone();
     add_id(win, "tab-mute", move |id| {

@@ -208,6 +208,25 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 .args(["-window", "root", &arg])
                 .status();
         }
+        // `act:name ARG`: a window action with a string (@active = the tab
+        // in front's id).
+        "act" => {
+            let (name, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            let a = if a == "@active" {
+                w.browser.active().map(|t| t.id.clone()).unwrap_or_default()
+            } else {
+                a.to_string()
+            };
+            let _ = gtk::prelude::WidgetExt::activate_action(
+                &w.window,
+                &format!("win.{name}"),
+                Some(&gtk::prelude::ToVariant::to_variant(&a)),
+            );
+        }
+        // `space:Name`: a new space, as New Space… makes one.
+        "space" => {
+            w.browser.add_space(&arg, true);
+        }
         "launcher" => {
             if let Some(app) = w.window.application() {
                 app.activate_action("launcher", None);
