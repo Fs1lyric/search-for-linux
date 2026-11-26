@@ -82,6 +82,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     });
 
     browser.restore_session();
+    browser.watch_for_sleep();
     let b = browser.clone();
     window.connect_close_request(move |_| {
         b.save_now();
