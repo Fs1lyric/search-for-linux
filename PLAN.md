@@ -245,3 +245,11 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   Not checked: Escape cancel mid-drag, pair parting in the column (needs a pair in the test world).
   Not ported: the hint/preview fade (Motion.quick). Pins/SideIcons markers wait for those batches.
   HAND-OFF: TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
+- 2026-11-26 (10): tab_offers ← TabOffers (address typed in the tab itself, column row + strip tab, list
+  under it as a popover; Rename in place). pin_drop ← PinDrop (+ Browser's pin/unpin translated, replacing
+  toggle_pin's rewrite; pinDropped/unpinDropped/moveDisplayedTab/move(within:)); column carries squares
+  (PinCarried), DropControllerMotion → Side.cross/target, PinGhost/RowGhost, drops land first in every column
+  drop handler. pin_preview ← PinPreview (card beside a resting pin; no tooltip while on). Headless-checked:
+  row→grid, square→rows, hover card. Tests: on_webkit inits GTK; a test changing a pref must put it back
+  (the test world's settings.json is shared with headless runs). 208/208.
+  HAND-OFF: SideIcons, SidePanel, then B04 → B13 per FILES.md.
