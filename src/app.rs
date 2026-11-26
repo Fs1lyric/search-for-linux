@@ -36,13 +36,47 @@ pub fn run() {
         })
         .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)
         .build();
+    // `--launcher`: the address field from any app (Launcher.swift), raised
+    // in the Search that is running; the desktop binds the key to this.
+    let launcher = std::env::args().any(|a| a == "--launcher");
+    let raise = gtk::gio::SimpleAction::new("launcher", None);
+    raise.connect_activate(|_, _| {
+        let Some(app) = gtk::gio::Application::default().and_downcast::<gtk::Application>() else {
+            return;
+        };
+        let w = match crate::windows::front() {
+            Some(w) => w,
+            None => {
+                let w = crate::windows::open(&app);
+                crate::links::hand(&w.browser);
+                w.window.set_visible(false);
+                w
+            }
+        };
+        crate::launcher::toggle(&app, &w.browser);
+    });
+    app.add_action(&raise);
+    app.add_main_option(
+        "launcher",
+        gtk::glib::Char::from(b'l'),
+        gtk::glib::OptionFlags::NONE,
+        gtk::glib::OptionArg::None,
+        "Raise the address field from any app",
+        None,
+    );
+    if launcher {
+        if app.register(gtk::gio::Cancellable::NONE).is_ok() && app.is_remote() {
+            app.activate_action("launcher", None);
+            return;
+        }
+    }
     app.connect_startup(|_| {
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
         crate::shield::compile();
     });
-    app.connect_activate(|app| {
+    app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {
             w.present();
             return;
@@ -50,6 +84,9 @@ pub fn run() {
         let w = crate::windows::open(app);
         crate::links::hand(&w.browser);
         crate::links::set_launched();
+        if launcher {
+            app.activate_action("launcher", None);
+        }
         if let Ok(steps) = std::env::var("SEARCH_OPEN") {
             crate::app::script(&w, &steps);
         }
@@ -164,6 +201,11 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 app.quit();
             }
             return;
+        }
+        "launcher" => {
+            if let Some(app) = w.window.application() {
+                app.activate_action("launcher", None);
+            }
         }
         // `pref:key=value`: a setting, as Settings would set it (JSON value).
         "pref" => {

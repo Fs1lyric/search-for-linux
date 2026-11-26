@@ -225,94 +225,8 @@ impl Omnibox {
             }
             return;
         }
-        if !needle.is_empty() {
-            for t in self.browser.tabs.borrow().iter() {
-                let Some(a) = t.address() else { continue };
-                if self.browser.active().is_some_and(|x| x.id == t.id) {
-                    continue;
-                }
-                let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
-                if needle.split_whitespace().all(|w| findable.contains(w)) {
-                    offers.push(Suggestion {
-                        key: address::editable(&a),
-                        title: t.label(),
-                        url: a,
-                        kind: Kind::Open,
-                        tab: Some(t.id.clone()),
-                    });
-                }
-                if offers.len() >= 3 {
-                    break;
-                }
-            }
-            for (b, _) in crate::bookmarks::with(|m| m.matches(typed))
-                .into_iter()
-                .take(2)
-            {
-                if let Some(u) = b.url.clone() {
-                    if !offers
-                        .iter()
-                        .any(|o| history::identity(&o.url) == history::identity(&u))
-                    {
-                        offers.push(Suggestion {
-                            key: address::editable(&u),
-                            title: b.label(),
-                            url: u,
-                            kind: Kind::Bookmark,
-                            tab: None,
-                        });
-                    }
-                }
-            }
-            let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
-            offers.extend(
-                history::with(|h| h.suggestions(typed, 6))
-                    .into_iter()
-                    .filter(|s| !seen.contains(&history::identity(&s.url)))
-                    .take(6 - offers.len().min(6)),
-            );
-        } else if self.browser.for_new_tab.get()
-            || self.browser.active().is_none_or(|t| t.is_blank())
-        {
-            offers = history::with(|h| h.recent())
-                .into_iter()
-                .take(5)
-                .map(|t| Suggestion {
-                    key: t.address,
-                    title: t.title,
-                    url: t.url,
-                    kind: Kind::Visited,
-                    tab: None,
-                })
-                .collect();
-        }
-        // First, not last: typing "settings" to reach Settings is the whole
-        // point, and it would otherwise sit under a search for the word.
-        let commands = crate::prefs::with(|p| p.command_bar());
-        let command = if commands {
-            AddressCommand::matching(typed, &self.browser)
-        } else {
-            None
-        };
-        if let Some(c) = &command {
-            offers.insert(0, command_offer(c.clone()));
-        }
-        // A partial command goes last, so Return still does what it did.
-        if commands {
-            if let Some(near) = AddressCommand::near(typed, &self.browser) {
-                offers.push(command_offer(near));
-            }
-        }
-        // The menus' commands and Settings' pages, as Arc's Command Bar has
-        // them: under the rest, never the row Return takes. (Upstream's list
-        // always has a search row by now; this field's Return is that row.)
-        if commands && !typed.trim().is_empty() {
-            offers.extend(
-                AddressCommand::listed(typed, &self.browser, 4)
-                    .into_iter()
-                    .map(command_offer),
-            );
-        }
+        let (mut offers2, command) = place_offers(&self.browser, typed);
+        offers.append(&mut offers2);
         // The rest of the first address, after the caret, while typing forward.
         // With a command on top, Return runs it: a grey ending would promise
         // a place Return doesn't go to.
@@ -498,6 +412,104 @@ impl Omnibox {
     }
 }
 
+/// Browser.placeOffers: what the field offers for `typed`, without a word
+/// asked of the engine: the open pages (three), bookmarks, history and the
+/// commands. The command typed whole, when there is one, comes back too.
+pub fn place_offers(
+    browser: &BrowserRef,
+    typed: &str,
+) -> (Vec<Suggestion>, Option<AddressCommand>) {
+    let mut offers: Vec<Suggestion> = vec![];
+    let needle = history::stripped(typed);
+    if !needle.is_empty() {
+        for t in browser.tabs.borrow().iter() {
+            let Some(a) = t.address() else { continue };
+            if browser.active().is_some_and(|x| x.id == t.id) {
+                continue;
+            }
+            let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
+            if needle.split_whitespace().all(|w| findable.contains(w)) {
+                offers.push(Suggestion {
+                    key: address::editable(&a),
+                    title: t.label(),
+                    url: a,
+                    kind: Kind::Open,
+                    tab: Some(t.id.clone()),
+                });
+            }
+            if offers.len() >= 3 {
+                break;
+            }
+        }
+        for (b, _) in crate::bookmarks::with(|m| m.matches(typed))
+            .into_iter()
+            .take(2)
+        {
+            if let Some(u) = b.url.clone() {
+                if !offers
+                    .iter()
+                    .any(|o| history::identity(&o.url) == history::identity(&u))
+                {
+                    offers.push(Suggestion {
+                        key: address::editable(&u),
+                        title: b.label(),
+                        url: u,
+                        kind: Kind::Bookmark,
+                        tab: None,
+                    });
+                }
+            }
+        }
+        let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
+        offers.extend(
+            history::with(|h| h.suggestions(typed, 6))
+                .into_iter()
+                .filter(|s| !seen.contains(&history::identity(&s.url)))
+                .take(6 - offers.len().min(6)),
+        );
+    } else if browser.for_new_tab.get() || browser.active().is_none_or(|t| t.is_blank()) {
+        offers = history::with(|h| h.recent())
+            .into_iter()
+            .take(5)
+            .map(|t| Suggestion {
+                key: t.address,
+                title: t.title,
+                url: t.url,
+                kind: Kind::Visited,
+                tab: None,
+            })
+            .collect();
+    }
+    // First, not last: typing "settings" to reach Settings is the whole
+    // point, and it would otherwise sit under a search for the word.
+    let commands = crate::prefs::with(|p| p.command_bar());
+    let command = if commands {
+        AddressCommand::matching(typed, &browser)
+    } else {
+        None
+    };
+    if let Some(c) = &command {
+        offers.insert(0, command_offer(c.clone()));
+    }
+    // A partial command goes last, so Return still does what it did.
+    if commands {
+        if let Some(near) = AddressCommand::near(typed, &browser) {
+            offers.push(command_offer(near));
+        }
+    }
+    // The menus' commands and Settings' pages, as Arc's Command Bar has
+    // them: under the rest, never the row Return takes. (Upstream's list
+    // always has a search row by now; this field's Return is that row.)
+    if commands && !typed.trim().is_empty() {
+        offers.extend(
+            AddressCommand::listed(typed, &browser, 4)
+                .into_iter()
+                .map(command_offer),
+        );
+    }
+    (offers, command)
+}
+
 /// History.swift's Suggestion.command: a command goes nowhere, but the
 /// field still needs *a* URL to carry; `take` and `go` read the kind first
 /// and never follow this one.
@@ -512,7 +524,7 @@ fn command_offer(c: AddressCommand) -> Suggestion {
 }
 
 /// A row: the site's letter, the title, and the address quieter after it.
-fn row(s: &Suggestion) -> gtk::ListBoxRow {
+pub fn row(s: &Suggestion) -> gtk::ListBoxRow {
     let r = gtk::ListBoxRow::new();
     r.add_css_class("offer");
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
