@@ -1,4 +1,84 @@
-//! Port of InternalPages.swift (scheme first; the pages come in B12).
+//! Port of InternalPages.swift: Search's own pages at search://.
+//! (Settings, History and Downloads are drawn as pages; their full panes
+//! come with B12.)
+
+use webkit6::prelude::*;
 
 /// Search's own pages: search://settings, search://history and the rest.
 pub const SCHEME: &str = "search";
+
+pub fn register() {
+    let Some(ctx) = webkit6::WebContext::default() else { return };
+    ctx.register_uri_scheme(SCHEME, |req| {
+        let path = req.uri().map(|u| u.to_string()).unwrap_or_default();
+        let page = path.trim_start_matches("search://").trim_end_matches('/').to_string();
+        let html = crate::internal_pages::page(&page);
+        let bytes = gtk::glib::Bytes::from_owned(html.into_bytes());
+        let stream = gtk::gio::MemoryInputStream::from_bytes(&bytes);
+        req.finish(&stream, bytes.len() as i64, Some("text/html"));
+    });
+    if let Some(sec) = ctx.security_manager() {
+        sec.register_uri_scheme_as_secure(SCHEME);
+        sec.register_uri_scheme_as_local(SCHEME);
+    }
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn shell(title: &str, body: &str) -> String {
+    let dark = crate::style::dark();
+    let (ground, ink, muted, hair, hover) = if dark {
+        ("#1c1c1c", "#ededed", "#949494", "#333", "#262626")
+    } else {
+        ("#fff", "#171717", "#8c8c8c", "#e8e8e8", "#f6f6f6")
+    };
+    format!(
+        r#"<!doctype html><html><head><meta charset=utf-8><title>{t}</title><style>
+body{{margin:0;background:{ground};color:{ink};font:13px/1.5 system-ui,sans-serif}}
+main{{max-width:720px;margin:56px auto;padding:0 24px}}
+h1{{font-size:15px;font-weight:500;margin:0 0 18px}}
+a{{color:inherit;text-decoration:none}}
+.row{{display:flex;gap:12px;padding:7px 10px;border-radius:9px}}
+.row:hover{{background:{hover}}}
+.addr{{color:{muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.when{{color:{muted};margin-left:auto;white-space:nowrap}}
+.empty{{color:{muted}}}
+hr{{border:0;border-top:1px solid {hair};margin:18px 0}}
+</style></head><body><main><h1>{t}</h1>{body}</main></body></html>"#,
+        t = esc(title)
+    )
+}
+
+pub fn page(name: &str) -> String {
+    match name {
+        "history" => {
+            let rows = crate::history::with(|h| h.everything(""));
+            let body = if rows.is_empty() {
+                "<p class=empty>Nothing yet.</p>".to_string()
+            } else {
+                rows.iter()
+                    .take(500)
+                    .map(|r| {
+                        let title = if r.title.is_empty() { r.address.clone() } else { r.title.clone() };
+                        format!(r#"<a class=row href="{u}"><span>{t}</span><span class=addr>{a}</span></a>"#, u = esc(&r.url), t = esc(&title), a = esc(&r.address))
+                    })
+                    .collect::<String>()
+            };
+            shell("History", &body)
+        }
+        "downloads" => {
+            let rows = crate::fetching::RECENT.with(|r| r.borrow().clone());
+            let body = if rows.is_empty() {
+                format!("<p class=empty>Nothing downloaded yet. Downloads go to {}.</p>", esc(&crate::prefs::with(|p| p.downloads()).to_string_lossy()))
+            } else {
+                rows.iter()
+                    .map(|(dest, url)| format!(r#"<a class=row href="{d}"><span>{n}</span><span class=addr>{u}</span></a>"#, d = esc(dest), n = esc(dest.rsplit('/').next().unwrap_or(dest)), u = esc(url)))
+                    .collect()
+            };
+            shell("Downloads", &body)
+        }
+        _ => crate::settings::page(),
+    }
+}

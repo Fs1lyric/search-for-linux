@@ -1,0 +1,376 @@
+//! Port of Windows.swift and App.swift's menu commands: a window, its
+//! column, its page and its field, and the commands its keys run.
+//!
+//! ⌘ on the Mac is Ctrl here; ⌥ is Alt.
+
+use crate::browser::{Browser, BrowserRef, Event};
+use crate::omnibox::Omnibox;
+use crate::side::Side;
+use crate::stage::Stage;
+use crate::{prefs, window_title};
+use gtk::prelude::*;
+use gtk::{gdk, gio, glib};
+use std::rc::Rc;
+use webkit6::prelude::*;
+
+pub struct Window {
+    pub window: gtk::ApplicationWindow,
+    pub browser: BrowserRef,
+    pub side: Rc<Side>,
+    pub stage: Rc<Stage>,
+    pub omnibox: Rc<Omnibox>,
+    find: crate::page_find::PageFind,
+}
+
+pub fn open(app: &gtk::Application) -> Rc<Window> {
+    let browser = Browser::new(crate::session::FIRST_SPACE);
+    let window = gtk::ApplicationWindow::builder()
+        .application(app)
+        .title("Search")
+        .default_width(1280)
+        .default_height(820)
+        .build();
+    window.add_css_class("search");
+    // The title bar is hidden: the column's band is where the window is
+    // dragged from (WindowHandle).
+    let none = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    none.set_visible(false);
+    window.set_titlebar(Some(&none));
+
+    let side = Side::new(&browser);
+    let stage = Stage::new(&browser);
+    let omnibox = Omnibox::new(&browser);
+    let find = crate::page_find::PageFind::new(&browser);
+    stage.root.add_overlay(&omnibox.root);
+    stage.root.add_overlay(&find.root);
+
+    let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
+    paned.add_css_class("search-paned");
+    paned.set_wide_handle(false);
+    paned.set_shrink_start_child(false);
+    paned.set_resize_start_child(false);
+    paned.set_start_child(Some(&side.root));
+    paned.set_end_child(Some(&stage.root));
+    paned.set_position(prefs::with(|p| p.side_width()) as i32);
+    paned.connect_position_notify(|p| {
+        let w = (p.position() as f64).clamp(crate::design::metrics::SIDE_MIN, crate::design::metrics::SIDE_MAX);
+        if (w - prefs::with(|x| x.side_width())).abs() >= 1.0 {
+            prefs::with(|x| x.set_side_width(w));
+        }
+    });
+    let sidebar = prefs::with(|p| p.sidebar());
+    side.root.set_visible(sidebar);
+    window.set_child(Some(&paned));
+
+    let w = Rc::new(Window { window: window.clone(), browser: browser.clone(), side, stage, omnibox, find });
+    actions(&w);
+    hook_pages(&w);
+
+    // The window's name follows the page in front.
+    let win = window.clone();
+    browser.watch(move |b, e| {
+        if matches!(e, Event::Active | Event::Tab(_, crate::tab::Change::Title)) {
+            match b.active() {
+                Some(t) => window_title::set(&win, t.name.borrow().as_deref(), &t.title(), t.shy),
+                None => window_title::set(&win, None, "", false),
+            }
+        }
+    });
+
+    browser.restore_session();
+    let b = browser.clone();
+    window.connect_close_request(move |_| {
+        b.save_now();
+        crate::store::settings().flush();
+        crate::store::Disk::drain();
+        glib::Propagation::Proceed
+    });
+    window.present();
+    w
+}
+
+/// Every page this window builds: links that ask for a new window open as
+/// tabs, downloads go to the downloads folder, a title is written to history.
+fn hook_pages(w: &Rc<Window>) {
+    let browser = Rc::downgrade(&w.browser);
+    let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
+        let b = browser.clone();
+        view.connect_create(move |_, action| {
+            let b = b.upgrade()?;
+            let uri = action.request().and_then(|r| r.uri()).map(|u| u.to_string())?;
+            let behind = prefs::with(|p| !p.front_links_beside());
+            let tab = b.open(Some(&uri), behind && false);
+            Some(tab.web().upcast())
+        });
+        let t = Rc::downgrade(tab);
+        view.connect_load_changed(move |v, e| {
+            if e == webkit6::LoadEvent::Finished {
+                if let (Some(uri), Some(t)) = (v.uri(), t.upgrade()) {
+                    if !t.shy {
+                        crate::history::with(|h| h.record(&uri, &t.title()));
+                    }
+                }
+            }
+        });
+        let t = Rc::downgrade(tab);
+        view.connect_title_notify(move |v| {
+            if let (Some(uri), Some(title), Some(t)) = (v.uri(), v.title(), t.upgrade()) {
+                if !t.shy {
+                    crate::history::with(|h| h.retitle(&uri, &title));
+                }
+            }
+        });
+        view.connect_decide_policy(|_, decision, kind| {
+            if kind == webkit6::PolicyDecisionType::Response {
+                if let Some(r) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>() {
+                    if !r.is_mime_type_supported() && r.is_main_frame_main_resource() {
+                        decision.download();
+                        return true;
+                    }
+                }
+            }
+            false
+        });
+        if let Some(session) = view.network_session() {
+            crate::fetching::attach(&session);
+        }
+    };
+    let hook = Rc::new(hook);
+    let tabs_hooked = Rc::new(std::cell::RefCell::new(std::collections::HashSet::<String>::new()));
+    let b2 = w.browser.clone();
+    let h = hook.clone();
+    w.browser.watch(move |_, e| {
+        if matches!(e, Event::Tabs) {
+            for t in b2.tabs.borrow().iter() {
+                if tabs_hooked.borrow_mut().insert(t.id.clone()) {
+                    let h = h.clone();
+                    *t.on_build.borrow_mut() = Some(Box::new(move |tab, view| h(tab, view)));
+                }
+            }
+        }
+    });
+}
+
+fn add(w: &gtk::ApplicationWindow, name: &str, f: impl Fn() + 'static) {
+    let a = gio::SimpleAction::new(name, None);
+    a.connect_activate(move |_, _| f());
+    w.add_action(&a);
+}
+
+fn add_id(w: &gtk::ApplicationWindow, name: &str, f: impl Fn(&str) + 'static) {
+    let a = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+    a.connect_activate(move |_, v| {
+        if let Some(id) = v.and_then(|v| v.get::<String>()) {
+            f(&id);
+        }
+    });
+    w.add_action(&a);
+}
+
+fn actions(w: &Rc<Window>) {
+    let win = &w.window;
+    let b = w.browser.clone();
+    let page = {
+        let b = b.clone();
+        move || b.active().and_then(|t| t.built())
+    };
+
+    let b1 = b.clone();
+    add(win, "new-tab", move || b1.new_tab());
+    let b1 = b.clone();
+    add(win, "open-address", move || b1.edit_address());
+    let b1 = b.clone();
+    add(win, "close-tab", move || {
+        if b1.editing.get() {
+            b1.end_editing();
+        } else if let Some(t) = b1.active() {
+            b1.close(&t.id);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "reopen", move || b1.reopen());
+    let p = page.clone();
+    add(win, "back", move || {
+        if let Some(v) = p() {
+            v.go_back();
+        }
+    });
+    let p = page.clone();
+    add(win, "forward", move || {
+        if let Some(v) = p() {
+            v.go_forward();
+        }
+    });
+    let p = page.clone();
+    add(win, "reload", move || {
+        if let Some(v) = p() {
+            v.reload();
+        }
+    });
+    let p = page.clone();
+    add(win, "reload-hard", move || {
+        if let Some(v) = p() {
+            v.reload_bypass_cache();
+        }
+    });
+    let p = page.clone();
+    add(win, "zoom-in", move || {
+        if let Some(v) = p() {
+            v.set_zoom_level((v.zoom_level() * 1.1).min(3.0));
+        }
+    });
+    let p = page.clone();
+    add(win, "zoom-out", move || {
+        if let Some(v) = p() {
+            v.set_zoom_level((v.zoom_level() / 1.1).max(0.3));
+        }
+    });
+    let p = page.clone();
+    add(win, "zoom-reset", move || {
+        if let Some(v) = p() {
+            v.set_zoom_level(1.0);
+        }
+    });
+    let p = page.clone();
+    add(win, "inspect", move || {
+        if let Some(v) = p() {
+            if let Some(i) = v.inspector() {
+                i.show();
+            }
+        }
+    });
+    let b1 = b.clone();
+    add(win, "copy-address", move || {
+        if let Some(a) = b1.active().and_then(|t| t.address()) {
+            if let Some(d) = gdk::Display::default() {
+                d.clipboard().set_text(&a);
+            }
+        }
+    });
+    let side = w.side.root.clone();
+    add(win, "toggle-sidebar", move || {
+        let on = !side.is_visible();
+        side.set_visible(on);
+    });
+    let b1 = b.clone();
+    add(win, "next-tab", move || b1.step(1));
+    let b1 = b.clone();
+    add(win, "previous-tab", move || b1.step(-1));
+    for n in 1..=9 {
+        let b1 = b.clone();
+        add(win, &format!("tab-{n}"), move || b1.select_number(n));
+    }
+    let f = w.find.clone();
+    add(win, "find", move || f.show());
+    let b1 = b.clone();
+    add(win, "settings", move || {
+        if let Some(t) = b1.tabs.borrow().iter().find(|t| t.address().is_some_and(|a| a.starts_with("search://settings"))).cloned() {
+            b1.select(&t.id);
+        } else {
+            b1.open(Some("search://settings"), false);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "history", move || {
+        b1.open(Some("search://history"), false);
+    });
+    let b1 = b.clone();
+    add(win, "downloads", move || {
+        b1.open(Some("search://downloads"), false);
+    });
+    let b1 = b.clone();
+    add(win, "mute", move || {
+        if let Some(t) = b1.active() {
+            t.set_muted(!t.muted.get());
+        }
+    });
+    let b1 = b.clone();
+    add(win, "pin", move || {
+        if let Some(t) = b1.active() {
+            b1.toggle_pin(&t.id);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "duplicate", move || {
+        if let Some(a) = b1.active().and_then(|t| t.address()) {
+            b1.open(Some(&a), false);
+        }
+    });
+
+    // The tab menu's commands, by tab id.
+    let b1 = b.clone();
+    add_id(win, "tab-pin", move |id| b1.toggle_pin(id));
+    let b1 = b.clone();
+    add_id(win, "tab-close", move |id| b1.close(id));
+    let b1 = b.clone();
+    add_id(win, "tab-mute", move |id| {
+        if let Some(t) = b1.tab(id) {
+            t.set_muted(!t.muted.get());
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-duplicate", move |id| {
+        if let Some(a) = b1.tab(id).and_then(|t| t.address()) {
+            b1.open(Some(&a), false);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-copy", move |id| {
+        if let (Some(a), Some(d)) = (b1.tab(id).and_then(|t| t.address()), gdk::Display::default()) {
+            d.clipboard().set_text(&a);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-close-others", move |id| {
+        let others: Vec<String> = b1.ordinary().iter().filter(|t| t.id != id).map(|t| t.id.clone()).collect();
+        for o in others {
+            b1.close(&o);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-close-below", move |id| {
+        let tabs = b1.ordinary();
+        if let Some(i) = tabs.iter().position(|t| t.id == id) {
+            for t in &tabs[i + 1..] {
+                b1.close(&t.id);
+            }
+        }
+    });
+    let b1 = b.clone();
+    let wref = win.clone();
+    add_id(win, "tab-rename", move |id| {
+        let Some(tab) = b1.tab(id) else { return };
+        crate::dialogs::ask_text(&wref, "Rename Tab", &tab.label(), move |name| tab.set_name(Some(name.to_string())));
+    });
+
+    let app = win.application().expect("app");
+    for (action, keys) in [
+        ("win.new-tab", vec!["<Control>t"]),
+        ("win.open-address", vec!["<Control>l", "<Alt>d", "F6"]),
+        ("win.close-tab", vec!["<Control>w"]),
+        ("win.reopen", vec!["<Control><Shift>t"]),
+        ("win.back", vec!["<Alt>Left", "<Control>bracketleft"]),
+        ("win.forward", vec!["<Alt>Right", "<Control>bracketright"]),
+        ("win.reload", vec!["<Control>r", "F5"]),
+        ("win.reload-hard", vec!["<Control><Shift>r"]),
+        ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
+        ("win.zoom-out", vec!["<Control>minus"]),
+        ("win.zoom-reset", vec!["<Control>0"]),
+        ("win.inspect", vec!["<Control><Alt>i", "F12"]),
+        ("win.copy-address", vec!["<Control><Shift>c"]),
+        ("win.toggle-sidebar", vec!["<Control>s"]),
+        ("win.next-tab", vec!["<Control>Tab", "<Control>Page_Down"]),
+        ("win.previous-tab", vec!["<Control><Shift>Tab", "<Control>Page_Up", "<Control><Shift>ISO_Left_Tab"]),
+        ("win.find", vec!["<Control>f"]),
+        ("win.settings", vec!["<Control>comma"]),
+        ("win.history", vec!["<Control>y"]),
+        ("win.downloads", vec!["<Control><Shift>j"]),
+        ("win.mute", vec!["<Control><Shift>m"]),
+        ("win.pin", vec!["<Control><Shift>d"]),
+    ] {
+        app.set_accels_for_action(action, &keys);
+    }
+    for n in 1..=9 {
+        app.set_accels_for_action(&format!("win.tab-{n}"), &[&format!("<Control>{n}")]);
+    }
+}

@@ -157,6 +157,20 @@ macro_rules! bools {
                 pub fn $name(&self) -> bool { self.store.bool_or($key, $def) }
                 pub fn $set(&self, v: bool) { self.put($key, v.into()); }
             )+
+            /// The default of a switch, by its key; none for a key that isn't one.
+            pub fn bool_default(key: &str) -> Option<bool> {
+                $( if key == $key { return Some($def); } )+
+                None
+            }
+            /// A switch by its key, for Settings' rows.
+            pub fn bool_by_key(&self, key: &str) -> Option<bool> {
+                Self::bool_default(key).map(|d| self.store.bool_or(key, d))
+            }
+            pub fn set_bool_by_key(&self, key: &str, v: bool) -> bool {
+                if Self::bool_default(key).is_none() { return false; }
+                self.put(key, v.into());
+                true
+            }
         }
     };
 }

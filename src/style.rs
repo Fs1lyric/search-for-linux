@@ -1,0 +1,115 @@
+//! The look: Design.swift's colours and measures as one GTK stylesheet per
+//! appearance, swapped when the look changes (Look.apply).
+
+use crate::design::{self, Look};
+use crate::prefs;
+use gtk::prelude::*;
+use std::cell::RefCell;
+
+const SHEET: &str = r#"
+window.search { background: @search_frame; color: @search_ink; }
+window.search.edge { background: @search_ground; }
+.side { background: transparent; padding: 0 10px 0 10px; }
+.side-band { min-height: 52px; }
+.side-foot { padding: 6px 0 10px 0; }
+.door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
+.door:hover { background: @greys_frame_hover; color: @search_ink; }
+.door:active { background: @greys_frame_wash; }
+.pins { padding: 0 0 2px 0; margin-bottom: 8px; }
+.pins > flowboxchild { padding: 0; min-width: 34px; }
+.pin { min-width: 34px; min-height: 34px; padding: 0; border-radius: 9px; background: @greys_frame_tile; border: none; box-shadow: none; }
+.pin:hover { background: @greys_frame_hover; }
+.pin.live { background: @greys_frame_pin_live; }
+.pin-letter { font-size: 12px; font-weight: 500; color: @greys_frame_muted; }
+.pin.live .pin-letter { color: @search_ink; }
+.tab-row { padding: 0 6px 0 10px; border-radius: 9px; }
+.tab-row:hover { background: @greys_frame_hover; }
+.tab-row.live { background: @greys_frame_wash; }
+.tab-row.dim { opacity: 0.45; }
+.tab-title { font-size: 12.5px; color: @greys_frame_muted; }
+.tab-row.live .tab-title { color: @search_ink; }
+.new-tab .tab-title, .new-tab .plus { color: @greys_frame_faint; }
+.new-tab:hover .tab-title, .new-tab:hover .plus { color: @greys_frame_muted; }
+.plus { font-size: 14px; }
+.tab-close { min-width: 15px; min-height: 15px; padding: 0; border-radius: 4px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 10px; opacity: 0; }
+.tab-row:hover .tab-close { opacity: 1; }
+.tab-close:hover { background: @greys_frame_wash; color: @search_ink; }
+.mark-letter { border-radius: 3px; background: alpha(@search_ink, 0.06); color: @greys_frame_muted; }
+.mark-icon { border-radius: 3px; }
+.stage { background: transparent; }
+.card { background: @search_ground; }
+.card.on { border-radius: 10px; box-shadow: 0 1px 6px alpha(black, 0.07), 0 0 0 1px alpha(@search_ink, 0.08); }
+.blank { background: @search_ground; }
+.loading-line, .loading-line trough, .loading-line progress { min-height: 2px; background: none; border: none; box-shadow: none; padding: 0; }
+.loading-line progress { background: @search_muted; border-radius: 0; }
+.failure { padding: 40px; }
+.failure-head { font-size: 15px; font-weight: 500; color: @search_ink; }
+.failure-text { font-size: 13px; color: @search_muted; }
+.plain-button { padding: 6px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; border: none; box-shadow: none; font-size: 13px; }
+.omnibox .field { padding: 14px 22px; min-height: 22px; border-radius: 14px; background: @search_ground; box-shadow: 0 8px 24px alpha(black, 0.06), inset 0 0 0 1px @search_hairline; }
+.omnibox .field.refused { box-shadow: 0 8px 24px alpha(black, 0.06), inset 0 0 0 1px alpha(red, 0.35); }
+.field-entry { background: none; border: none; box-shadow: none; outline: none; padding: 0; min-height: 22px; font-size: 15.5px; color: @search_ink; caret-color: @search_ink; }
+.field-entry > text > placeholder { color: @search_faint; }
+.field-entry > text > selection { background: alpha(@search_ink, 0.12); color: @search_ink; }
+.offers { padding: 6px; border-radius: 14px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.07), inset 0 0 0 1px @search_hairline; }
+.offer-list { background: none; }
+.offer { padding: 9px 12px; border-radius: 9px; background: none; }
+.offer:hover { background: @search_hover; }
+.offer.picked { background: @search_wash; }
+.offer-mark { font-size: 10px; font-weight: 500; border-radius: 3px; background: alpha(@search_ink, 0.06); color: @search_muted; }
+.offer-title { font-size: 13px; color: @search_ink; }
+.offer-address { font-size: 12px; color: @search_muted; }
+.offer-tag { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.grip { min-width: 9px; background: none; }
+paned.search-paned > separator { min-width: 0; background: none; border: none; box-shadow: none; }
+popover.menu contents { border-radius: 10px; }
+.findbar { padding: 6px 10px; border-radius: 10px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.08), inset 0 0 0 1px @search_hairline; margin: 14px; }
+.findbar entry { background: none; border: none; box-shadow: none; min-height: 22px; font-size: 13px; color: @search_ink; }
+.findbar label { font-size: 12px; color: @search_muted; }
+.toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
+"#;
+
+thread_local! {
+    static PROVIDER: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+}
+
+/// Whether the desktop asks for dark (the portal's colour scheme, through GTK).
+pub fn system_dark() -> bool {
+    gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
+        || std::env::var("GTK_THEME").is_ok_and(|t| t.to_lowercase().contains("dark"))
+        || gtk::gio::SettingsSchemaSource::default()
+            .and_then(|src| src.lookup("org.gnome.desktop.interface", true))
+            .is_some_and(|_| gtk::gio::Settings::new("org.gnome.desktop.interface").string("color-scheme") == "prefer-dark")
+}
+
+pub fn dark() -> bool {
+    prefs::with(|p| p.look()).is_dark(system_dark())
+}
+
+/// Loads the stylesheet for the look now in force, above the user's own
+/// gtk.css so the app keeps its own face.
+pub fn apply() {
+    let Some(display) = gtk::gdk::Display::default() else { return };
+    let css = format!("{}{}", design::css(dark()), SHEET);
+    PROVIDER.with(|p| {
+        let mut p = p.borrow_mut();
+        let provider = p.get_or_insert_with(|| {
+            let provider = gtk::CssProvider::new();
+            gtk::style_context_add_provider_for_display(&display, &provider, gtk::STYLE_PROVIDER_PRIORITY_USER + 1);
+            provider
+        });
+        provider.load_from_string(&css);
+    });
+    if let Some(s) = gtk::Settings::default() {
+        s.set_gtk_application_prefer_dark_theme(dark());
+    }
+}
+
+pub fn watch_look() {
+    prefs::watch(|k| {
+        if k == "look" {
+            apply();
+        }
+    });
+    let _ = Look::ALL;
+}

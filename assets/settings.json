@@ -1,0 +1,2208 @@
+{
+ "pages": [
+  "general",
+  "appearance",
+  "themes",
+  "tabs",
+  "browsing",
+  "spaces",
+  "passwords",
+  "privacy",
+  "ai",
+  "extensions",
+  "keyboard",
+  "about"
+ ],
+ "groups": [
+  {
+   "id": "browser",
+   "page": "general",
+   "title": "Your browser",
+   "icon": "globe.desk"
+  },
+  {
+   "id": "devices",
+   "page": "general",
+   "title": "Sync and other devices",
+   "icon": "icloud"
+  },
+  {
+   "id": "downloads",
+   "page": "general",
+   "title": "Downloads",
+   "icon": "arrow.down.circle"
+  },
+  {
+   "id": "theme",
+   "page": "appearance",
+   "title": "Light and dark",
+   "icon": "circle.lefthalf.filled"
+  },
+  {
+   "id": "window",
+   "page": "appearance",
+   "title": "Window",
+   "icon": "macwindow"
+  },
+  {
+   "id": "tablook",
+   "page": "appearance",
+   "title": "Tabs",
+   "icon": "textformat.size"
+  },
+  {
+   "id": "motion",
+   "page": "appearance",
+   "title": "Motion",
+   "icon": "wind"
+  },
+  {
+   "id": "themes",
+   "page": "themes",
+   "title": "Home background",
+   "icon": "photo.artframe"
+  },
+  {
+   "id": "newtabs",
+   "page": "tabs",
+   "title": "New tabs",
+   "icon": "plus.square"
+  },
+  {
+   "id": "closing",
+   "page": "tabs",
+   "title": "Closing and switching",
+   "icon": "xmark.square"
+  },
+  {
+   "id": "memory",
+   "page": "tabs",
+   "title": "Memory",
+   "icon": "moon.zzz"
+  },
+  {
+   "id": "tabbar",
+   "page": "tabs",
+   "title": "In the tab bar",
+   "icon": "number"
+  },
+  {
+   "id": "tabwindows",
+   "page": "tabs",
+   "title": "Windows",
+   "icon": "macwindow.on.rectangle"
+  },
+  {
+   "id": "search",
+   "page": "browsing",
+   "title": "Searching",
+   "icon": "magnifyingglass"
+  },
+  {
+   "id": "links",
+   "page": "browsing",
+   "title": "Links",
+   "icon": "link"
+  },
+  {
+   "id": "reading",
+   "page": "browsing",
+   "title": "Reading mode",
+   "icon": "doc.plaintext"
+  },
+  {
+   "id": "video",
+   "page": "browsing",
+   "title": "Video",
+   "icon": "play.rectangle"
+  },
+  {
+   "id": "pages",
+   "page": "browsing",
+   "title": "Pages",
+   "icon": "doc.richtext"
+  },
+  {
+   "id": "arc",
+   "page": "spaces",
+   "title": "Coming from Arc?",
+   "icon": "arrow.down.forward.square"
+  },
+  {
+   "id": "spaces",
+   "page": "spaces",
+   "title": "Spaces and profiles",
+   "icon": "rectangle.3.group"
+  },
+  {
+   "id": "pins",
+   "page": "spaces",
+   "title": "Pins",
+   "icon": "pin"
+  },
+  {
+   "id": "opening",
+   "page": "spaces",
+   "title": "Opening and starting",
+   "icon": "command"
+  },
+  {
+   "id": "passwords",
+   "page": "passwords",
+   "title": "Your passwords",
+   "icon": "key"
+  },
+  {
+   "id": "apple",
+   "page": "passwords",
+   "title": "Apple Passwords",
+   "icon": "lock.rectangle.stack"
+  },
+  {
+   "id": "forms",
+   "page": "passwords",
+   "title": "Filling in forms",
+   "icon": "character.cursor.ibeam"
+  },
+  {
+   "id": "blocking",
+   "page": "privacy",
+   "title": "Blocking",
+   "icon": "shield"
+  },
+  {
+   "id": "permissions",
+   "page": "privacy",
+   "title": "Site permissions",
+   "icon": "checkmark.shield"
+  },
+  {
+   "id": "clear",
+   "page": "privacy",
+   "title": "Clear",
+   "icon": "trash"
+  },
+  {
+   "id": "mouse",
+   "page": "keyboard",
+   "title": "Mouse and trackpad",
+   "icon": "computermouse"
+  },
+  {
+   "id": "anywhere",
+   "page": "keyboard",
+   "title": "From any app",
+   "icon": "macwindow.on.rectangle"
+  },
+  {
+   "id": "updates",
+   "page": "about",
+   "title": "Updates",
+   "icon": "arrow.triangle.2.circlepath"
+  },
+  {
+   "id": "news",
+   "page": "about",
+   "title": "News by email",
+   "icon": "envelope.open"
+  },
+  {
+   "id": "developer",
+   "page": "about",
+   "title": "Developer",
+   "icon": "hammer"
+  },
+  {
+   "id": "extensions",
+   "page": "extensions",
+   "title": "Installed",
+   "icon": "puzzlepiece.extension"
+  }
+ ],
+ "items": [
+  {
+   "id": "general.default",
+   "group": "browser",
+   "title": "Open links from other apps",
+   "detail": "Make Search the browser Mail, Slack and the rest send links to",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "mail.webmail",
+   "group": "browser",
+   "title": "Email links open in",
+   "detail": "Write in Gmail or another webmail, in a tab, instead of your mail app",
+   "keys": [
+    "mail.webmail"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "mail.default",
+   "group": "browser",
+   "title": "Make Search open email links",
+   "detail": "So links from other apps open your webmail too",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "general.import",
+   "group": "browser",
+   "title": "Bring things over",
+   "detail": "Bookmarks, history, passwords and extensions from another browser",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "general.exportSpaces",
+   "group": "browser",
+   "title": "Export spaces",
+   "detail": "Every space, its pins, folders and open tabs, to a file",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "icloud",
+   "group": "devices",
+   "title": "Sync with iCloud",
+   "detail": "With your iPhone and other Macs: open tabs, pins, spaces, bookmarks, a few settings",
+   "keys": [
+    "icloud.sync"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "icloud.erase",
+   "group": "devices",
+   "title": "Delete Search's data from iCloud",
+   "detail": "For every device. What is on each one stays, and sync turns off here",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "handoff",
+   "group": "devices",
+   "title": "Handoff to your iPhone and iPad",
+   "detail": "The page in front comes up in their app switcher, as Safari's does",
+   "keys": [
+    "handoff"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "handoff"
+  },
+  {
+   "id": "sync",
+   "group": "devices",
+   "title": "Sync Macs through a folder",
+   "detail": "Macs only: spaces, pins, bookmarks and settings, as files in a folder you pick",
+   "keys": [
+    "sync.folder"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "quit.confirm",
+   "group": "browser",
+   "title": "Confirm before quitting",
+   "detail": "Ask before \u2318Q or Quit Search closes the browser",
+   "keys": [
+    "quit.confirm"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "confirmsQuit"
+  },
+  {
+   "id": "downloads.folder",
+   "group": "downloads",
+   "title": "Save to",
+   "detail": "",
+   "keys": [
+    "downloads"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "downloads.ask",
+   "group": "downloads",
+   "title": "Ask where to save each file",
+   "detail": "A save sheet for every download",
+   "keys": [
+    "downloads.ask"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "asksWhereToSave"
+  },
+  {
+   "id": "downloads.button",
+   "group": "downloads",
+   "title": "Always show the downloads button",
+   "detail": "Off, it shows only while a file comes in",
+   "keys": [
+    "downloads.button"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "alwaysShowsDownloads"
+  },
+  {
+   "id": "downloads.screenshots",
+   "group": "downloads",
+   "title": "Show screenshots in Downloads",
+   "detail": "Screenshots you take with \u21e7\u23183, \u21e7\u23184 or \u21e7\u23185 appear in the list, ready to drag onto a page",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "downloads.open",
+   "group": "downloads",
+   "title": "Open Downloads",
+   "detail": "From its button, \u21e7\u2318J and History \u203a Downloads",
+   "keys": [
+    "downloads.open"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "home.theme",
+   "group": "themes",
+   "title": "Home background",
+   "detail": "Paint the blank tab: a wall, stickers, a colour, a gradient or your own picture",
+   "keys": [
+    "home.theme",
+    "home.theme.image",
+    "home.tuning",
+    "home.shuffle"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "look",
+   "group": "theme",
+   "title": "Appearance",
+   "detail": "Light, dark, or whatever the Mac is doing. Pages follow it too",
+   "keys": [
+    "look"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "pages.dusk",
+   "group": "theme",
+   "title": "Darken pages that stay light",
+   "detail": "Pages with no dark look of their own are darkened too",
+   "keys": [
+    "pages.dusk"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "darkensPages"
+  },
+  {
+   "id": "inspector.chrome",
+   "group": "theme",
+   "title": "Chrome's colors in the Web Inspector",
+   "detail": "A flat tab strip, and DevTools' colors for the row and the code",
+   "keys": [
+    "inspector.chrome"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "inspectorChrome"
+  },
+  {
+   "id": "inspector.dark",
+   "group": "theme",
+   "title": "Keep the Web Inspector dark",
+   "detail": "The tools stay dark while Search is light",
+   "keys": [
+    "inspector.dark"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "inspectorDark"
+  },
+  {
+   "id": "tabs.layout",
+   "group": "window",
+   "title": "Tabs",
+   "detail": "Across the top of the window, down a side as a column, or as icons only",
+   "keys": [
+    "sidebar",
+    "sidebar.position",
+    "sidebar.icons"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "sidebar.hides",
+   "group": "window",
+   "title": "Hide the column until the pointer reaches the edge",
+   "detail": "The page takes the whole window; \u2318S keeps the tabs out",
+   "keys": [
+    "sidebar.hides"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "sideHides"
+  },
+  {
+   "id": "sidebar.slides",
+   "group": "window",
+   "title": "Slide the column in and out",
+   "detail": "A gentler slide when \u2318S or the window's edge brings the column out or puts it away",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "slidesColumn"
+  },
+  {
+   "id": "sidebar.foldIcons",
+   "group": "window",
+   "title": "\u2318S makes the column icons only",
+   "detail": "The tabs stay in sight as a narrow column of icons; \u2318S again brings the titles back",
+   "keys": [
+    "sidebar.foldIcons"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "foldsToIcons"
+  },
+  {
+   "id": "fold.loadingLine",
+   "group": "window",
+   "title": "A loading line with the tabs hidden",
+   "detail": "Folded away with \u2318S, a thin line along the page's top while it loads",
+   "keys": [
+    "fold.loadingLine"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsLoadingLine"
+  },
+  {
+   "id": "layout.cards",
+   "group": "window",
+   "title": "The page as a card",
+   "detail": "A little room around the page, with rounded corners",
+   "keys": [
+    "layout.cards"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "layout.cardsFullScreen",
+   "group": "window",
+   "title": "Keep the card in full screen",
+   "detail": "Off, the page goes edge to edge when the window fills the screen",
+   "keys": [
+    "layout.cardsFullScreen"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "cardsInFullScreen"
+  },
+  {
+   "id": "toolbar.left",
+   "group": "window",
+   "title": "Back, forward and reload on the left",
+   "detail": "Beside the window's buttons, before the tabs",
+   "keys": [
+    "toolbar.left"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "navigationLeft"
+  },
+  {
+   "id": "tabs.compact",
+   "group": "window",
+   "title": "Shorter tab bar",
+   "detail": "Only a few points above and below the tabs, for more of the page",
+   "keys": [
+    "tabs.compact"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "address.shown",
+   "group": "window",
+   "title": "Always show the address bar",
+   "detail": "The page's full address, to type in",
+   "keys": [
+    "address.shown"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "addressLine"
+  },
+  {
+   "id": "address.width",
+   "group": "window",
+   "title": "Address width",
+   "detail": "Before the tabs across the top",
+   "keys": [
+    "address.width"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "scrollbars.fade",
+   "group": "window",
+   "title": "Fade scroll bars when scrolling stops",
+   "detail": "Thin bars over the page that come up only as it scrolls, even with a mouse",
+   "keys": [
+    "scrollbars.fade"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "scrollbarsFade"
+  },
+  {
+   "id": "window.glass",
+   "group": "window",
+   "title": "Glass",
+   "detail": "What is behind the window shows through the tabs and the frame, blurred",
+   "keys": [
+    "window.glass"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "glass"
+  },
+  {
+   "id": "window.glass.style",
+   "group": "window",
+   "title": "Glass style",
+   "detail": "Frosted, or the Mac's Liquid Glass",
+   "keys": [
+    "window.glass.style"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "window.glass.clear",
+   "group": "window",
+   "title": "Transparency",
+   "detail": "From the space's colour on the glass to clear glass",
+   "keys": [
+    "window.glass.clear"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "window.glass.grain",
+   "group": "window",
+   "title": "Grain",
+   "detail": "A still noise over the glass",
+   "keys": [
+    "window.glass.grain"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.liquid",
+   "group": "tablook",
+   "title": "Liquid Glass tab",
+   "detail": "The tab you're on under a pane of Liquid Glass that glides, stretches and settles",
+   "keys": [
+    "tabs.liquid"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "liquidTabs"
+  },
+  {
+   "id": "sidebar.roomy",
+   "group": "tablook",
+   "title": "Roomier tabs",
+   "detail": "Taller rows and larger titles in the column",
+   "keys": [
+    "sidebar.roomy"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "sidebar.doorsUp",
+   "group": "tablook",
+   "title": "Buttons at the top",
+   "detail": "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
+   "keys": [
+    "sidebar.doorsUp"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "helm.shown",
+   "group": "tablook",
+   "title": "Back, forward and reload",
+   "detail": "Untick any you reach with the keys: the tabs get the room",
+   "keys": [
+    "helm.back.hidden",
+    "helm.forward.hidden",
+    "helm.reload.hidden"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "foot.shown",
+   "group": "tablook",
+   "title": "Buttons under the column",
+   "detail": "Untick extensions, bookmarks or your profile to hide its button",
+   "keys": [
+    "foot.extensions.hidden",
+    "foot.bookmarks.hidden",
+    "foot.profile.hidden"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "sidebar.foldButton",
+   "group": "tablook",
+   "title": "Sidebar button",
+   "detail": "Beside the window's buttons, to hide the sidebar as \u2318S does",
+   "keys": [
+    "sidebar.foldButton"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "foldButton"
+  },
+  {
+   "id": "sidebar.narrowIcons",
+   "group": "tablook",
+   "title": "Narrow to icons",
+   "detail": "Pulled narrower than 200 points, the sidebar becomes a strip of site icons and its buttons",
+   "keys": [
+    "sidebar.narrowIcons"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "sidebar.player",
+   "group": "tablook",
+   "title": "What's playing in other tabs",
+   "detail": "At the foot of the sidebar, to pause it, play it again or go to it",
+   "keys": [
+    "sidebar.player"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsPlayer"
+  },
+  {
+   "id": "glyph",
+   "group": "tablook",
+   "title": "Tabs show",
+   "detail": "A letter or the site's icon",
+   "keys": [
+    "glyph"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.highContrast",
+   "group": "tablook",
+   "title": "High contrast text",
+   "detail": "Tab titles in black or white, instead of soft grey",
+   "keys": [
+    "tabs.highContrast"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "highContrastText"
+  },
+  {
+   "id": "tabs.reading",
+   "group": "tablook",
+   "title": "Show how far you've read",
+   "detail": "The tab you're on fills with grey as you scroll down",
+   "keys": [
+    "tabs.reading"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsReading"
+  },
+  {
+   "id": "tabs.pinCounts",
+   "group": "tablook",
+   "title": "Show counts on pins",
+   "detail": "A pinned page's unread count, from its title, as a badge on its icon",
+   "keys": [
+    "tabs.pinCounts"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsPinCounts"
+  },
+  {
+   "id": "tabs.give",
+   "group": "tablook",
+   "title": "Tabs give when pressed",
+   "detail": "A tab sinks a little under the pointer, as in Arc",
+   "keys": [
+    "tabs.give"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "tabsGive"
+  },
+  {
+   "id": "bookmarks.bar",
+   "group": "tablook",
+   "title": "Show the bookmarks bar",
+   "detail": "Your bookmarks in a row above the page",
+   "keys": [
+    "bookmarks.bar"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "bookmarksBar"
+  },
+  {
+   "id": "bookmarks.side",
+   "group": "tablook",
+   "title": "Show the bookmarks bar in the sidebar",
+   "detail": "At the top of the sidebar in every space, instead of above the page",
+   "keys": [
+    "bookmarks.side"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "bookmarks.iconsOnly",
+   "group": "tablook",
+   "title": "Show icons only on the bookmarks bar",
+   "detail": "Each bookmark as its site's icon, its name on hover",
+   "keys": [
+    "bookmarks.iconsOnly"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "bookmarksIconsOnly"
+  },
+  {
+   "id": "bookmarks.newTabOnly",
+   "group": "tablook",
+   "title": "Show the bookmarks bar only on new tabs",
+   "detail": "Hidden while a page is open, as Chrome and Edge can",
+   "keys": [
+    "bookmarks.newTabOnly"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "bookmarksNewTabOnly"
+  },
+  {
+   "id": "motion.light",
+   "group": "motion",
+   "title": "Save power in Low Power Mode",
+   "detail": "Simpler motion while saving power or running hot; idle tabs sleep sooner in Low Power Mode",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "lightMotion"
+  },
+  {
+   "id": "motion.instant",
+   "group": "motion",
+   "title": "Reduce animations",
+   "detail": "Switching tabs, spaces and panels happens at once, without sliding or fading",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "instantMotion"
+  },
+  {
+   "id": "tabs.newPlace",
+   "group": "newtabs",
+   "title": "New tab position",
+   "detail": "Where a link or \u2318T's new tab goes in the row",
+   "keys": [
+    "tabs.newPlace"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.frontBeside",
+   "group": "newtabs",
+   "title": "Links opened in front go beside their page",
+   "detail": "A link that opens a new tab lands right after the tab it came from",
+   "keys": [
+    "tabs.frontBeside"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "frontLinksBeside"
+  },
+  {
+   "id": "tabs.newAfterLast",
+   "group": "closing",
+   "title": "Leave a new tab when the last tab closes",
+   "detail": "Otherwise you land on a pinned tab",
+   "keys": [
+    "tabs.newAfterLast"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "newTabAfterLast"
+  },
+  {
+   "id": "tabs.keepWindow",
+   "group": "closing",
+   "title": "Keep the window when its last tab closes",
+   "detail": "\u2318W on the last, empty tab leaves it; \u21e7\u2318W closes the window",
+   "keys": [
+    "tabs.keepWindow"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "keepWindowAfterLast"
+  },
+  {
+   "id": "tabs.closeGoesBack",
+   "group": "closing",
+   "title": "Closing a tab goes back to the one before",
+   "detail": "Otherwise you land on the tab beside it",
+   "keys": [
+    "tabs.closeGoesBack"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "closeGoesBack"
+  },
+  {
+   "id": "tabs.swipeBackCloses",
+   "group": "closing",
+   "title": "Swipe back closes a tab a link opened",
+   "detail": "Back to the tab you were on, as Safari and Arc do",
+   "keys": [
+    "tabs.swipeBackCloses"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "swipeBackCloses"
+  },
+  {
+   "id": "home.grid",
+   "group": "newtabs",
+   "title": "Show the Home bookmarks on a new tab",
+   "detail": "The sites of your bookmark folder called Home, under the address field",
+   "keys": [
+    "home.grid"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "homeGrid"
+  },
+  {
+   "id": "tabs.undoReopens",
+   "group": "closing",
+   "title": "\u2318Z reopens a closed tab",
+   "detail": "Right after closing it, as \u21e7\u2318T would; tabs just moved into a folder or group go back too",
+   "keys": [
+    "tabs.undoReopens"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "undoReopensTab"
+  },
+  {
+   "id": "tabs.switcherBehindFirst",
+   "group": "closing",
+   "title": "\u2303Tab goes to a link opened behind",
+   "detail": "Otherwise a quick \u2303Tab goes back to the tab you were on before",
+   "keys": [
+    "tabs.switcherBehindFirst"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "switcherBehindFirst"
+  },
+  {
+   "id": "tabs.switcherLeavesOutPins",
+   "group": "closing",
+   "title": "The \u2303Tab switcher leaves out pinned tabs",
+   "detail": "Otherwise pinned tabs appear alongside regular tabs",
+   "keys": [
+    "tabs.switcherLeavesOutPins"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "switcherLeavesOutPins"
+  },
+  {
+   "id": "tabs.lazy",
+   "group": "newtabs",
+   "title": "Load background tabs when you go to them",
+   "detail": "A link opened behind the page waits until you go to its tab",
+   "keys": [
+    "tabs.lazy"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "lazyTabs"
+  },
+  {
+   "id": "tabs.popupWindows",
+   "group": "newtabs",
+   "title": "Open sized pop-ups in small windows",
+   "detail": "A site asking for a window at its own size gets one, not a tab",
+   "keys": [
+    "tabs.popupWindows"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "popupWindows"
+  },
+  {
+   "id": "tabs.sleep",
+   "group": "memory",
+   "title": "Sleep tabs you aren't using",
+   "detail": "A resting tab lets its page go and comes back where you left it",
+   "keys": [
+    "tabs.sleep"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.sleep.dim",
+   "group": "memory",
+   "title": "Dim sleeping tabs",
+   "detail": "A resting tab's title and icon fade until you go to it",
+   "keys": [
+    "tabs.sleep.dim"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "dimsSleepingTabs"
+  },
+  {
+   "id": "tabs.close.after",
+   "group": "memory",
+   "title": "Close tabs you leave alone",
+   "detail": "Pinned, named and grouped tabs stay. \u21e7\u2318T brings one back",
+   "keys": [
+    "tabs.close.after"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.shortcuts",
+   "group": "tabbar",
+   "title": "Show tab numbers while \u2318 is held",
+   "detail": "Which tab each \u23181\u20139 selects",
+   "keys": [
+    "tabs.shortcuts"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsTabShortcuts"
+  },
+  {
+   "id": "tabs.address",
+   "group": "tabbar",
+   "title": "Show the address on the tab you're on",
+   "detail": "Its site in place of its title; the title comes back under the pointer",
+   "keys": [
+    "tabs.address"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "tabs.clickAddressOnly",
+   "group": "tabbar",
+   "title": "Clicking the tab you're on edits its address only",
+   "detail": "Without the site card under it",
+   "keys": [
+    "tabs.clickAddressOnly"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "tabClickAddressOnly"
+  },
+  {
+   "id": "tabs.clickKeepsName",
+   "group": "tabbar",
+   "title": "Clicking the tab you're on keeps its name",
+   "detail": "Its address is edited in the address bar above, or with \u2318L",
+   "keys": [
+    "tabs.clickKeepsName"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "tabClickKeepsName"
+  },
+  {
+   "id": "tabs.clickRenames",
+   "group": "tabbar",
+   "title": "Double click to rename",
+   "detail": "A click on the tab you're on opens its name to type over, not its address",
+   "keys": [
+    "tabs.clickRenames"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "tabClickRenames"
+  },
+  {
+   "id": "tabs.mirror",
+   "group": "tabwindows",
+   "title": "Same tabs in every window",
+   "detail": "Each window lists the same open tabs in a space, as it lists the same pins",
+   "keys": [
+    "tabs.mirror"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "mirrorsTabs"
+  },
+  {
+   "id": "search.engine",
+   "group": "search",
+   "title": "Search with",
+   "detail": "Where words that aren't an address go",
+   "keys": [
+    "search.engine",
+    "search.custom",
+    "search.customSuggest"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "search.shift",
+   "group": "search",
+   "title": "Shift-Return searches with",
+   "detail": "Off: Shift-Return does what Return does",
+   "keys": [
+    "search.shift",
+    "search.shiftCustom"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "search.suggest",
+   "group": "search",
+   "title": "Suggestions from your search engine",
+   "detail": "What you type is sent to your engine as you type",
+   "keys": [
+    "search.suggest"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "engineSuggests"
+  },
+  {
+   "id": "field.top",
+   "group": "search",
+   "title": "Return takes the top suggestion",
+   "detail": "Return goes to the place on top of the list, not a search for what you typed",
+   "keys": [
+    "field.top"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "returnTakesTop"
+  },
+  {
+   "id": "search.keywords",
+   "group": "search",
+   "title": "Site shortcuts",
+   "detail": "A word before your search sends it to that site: \"yt cats\"",
+   "keys": [
+    "search.keywords"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "links.little",
+   "group": "links",
+   "title": "Open links from other apps in a small window",
+   "detail": "To read and close, or keep with Open in Search (\u2318O); a tab's menu opens one too",
+   "keys": [
+    "links.little"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "littleLinks"
+  },
+  {
+   "id": "links.little.tabs",
+   "group": "links",
+   "title": "Go to a tab that has the page",
+   "detail": "A link from another app switches to that tab instead of opening the page again",
+   "keys": [
+    "links.little.tabs"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "linksFindTabs"
+  },
+  {
+   "id": "reader.twins",
+   "group": "reading",
+   "title": "Read the site's own Markdown",
+   "detail": "When a page has a Markdown copy, reading mode shows that",
+   "keys": [
+    "reader.twins"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "readsTwins"
+  },
+  {
+   "id": "reader.follows",
+   "group": "reading",
+   "title": "Reading mode follows light and dark",
+   "detail": "In a dark window the article is light on dark",
+   "keys": [
+    "reader.follows"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "readerFollowsLook"
+  },
+  {
+   "id": "float.style",
+   "group": "video",
+   "title": "The floating video",
+   "detail": "Search's own window, or macOS's picture in picture",
+   "keys": [
+    "float.style"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "float.own",
+   "group": "video",
+   "title": "Float the video on its own",
+   "detail": "A playing video comes out when you leave its tab, or Search",
+   "keys": [
+    "float.leave",
+    "float.away"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "float.minimize",
+   "group": "video",
+   "title": "Minimize the floating video",
+   "detail": "A button tucks the floating video small. The same button brings it back",
+   "keys": [
+    "float.minimize"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "floatMinimizes"
+  },
+  {
+   "id": "media.click",
+   "group": "video",
+   "title": "Videos wait for a click",
+   "detail": "Videos don't start by themselves, even without sound",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "waitsForPlay"
+  },
+  {
+   "id": "video.keys",
+   "group": "video",
+   "title": "Space and arrow keys control videos",
+   "detail": "Space plays or pauses a clicked video, and \u2190 \u2192 skip five seconds, as in Chrome",
+   "keys": [
+    "video.keys"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "videoKeys"
+  },
+  {
+   "id": "fullscreen.escapeTwice",
+   "group": "video",
+   "title": "Press Esc twice to leave full screen",
+   "detail": "The first press shows a reminder, as in Arc",
+   "keys": [
+    "fullscreen.escapeTwice"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "escapeTwice"
+  },
+  {
+   "id": "fullscreen.keepsWindow",
+   "group": "video",
+   "title": "Keep the window in use during full screen",
+   "detail": "Its tabs stay in reach on its own desktop while a video plays on another",
+   "keys": [
+    "fullscreen.keepsWindow"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "keepsWindow"
+  },
+  {
+   "id": "translate.target",
+   "group": "pages",
+   "title": "Translation language",
+   "detail": "Pages are translated on this Mac",
+   "keys": [
+    "translate.target"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "pageZoom",
+   "group": "pages",
+   "title": "Page zoom",
+   "detail": "Where every site starts. \u2318+ and \u2318\u2212 are kept for each site",
+   "keys": [
+    "pageZoom"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "pages.capture",
+   "group": "pages",
+   "title": "Capture pages",
+   "detail": "Capture\u2026 in the View menu copies an area, an element or the whole page",
+   "keys": [
+    "pages.capture"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "capturesPages"
+  },
+  {
+   "id": "pages.capture.copyOnly",
+   "group": "pages",
+   "title": "Copy captures only",
+   "detail": "The picture goes on the clipboard, with no PNG saved in your downloads folder",
+   "keys": [
+    "pages.capture.copyOnly"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "copiesCapturesOnly"
+  },
+  {
+   "id": "sites.styles",
+   "group": "pages",
+   "title": "Your own style for a site",
+   "detail": "Edit Site Style\u2026 in the View menu puts CSS of yours on the site you're on",
+   "keys": [
+    "sites.styles"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "pages.120",
+   "group": "pages",
+   "title": "Pages at 120 Hz",
+   "detail": "Smoother scrolling on screens that can. On power spares the battery",
+   "keys": [
+    "pages.120.mode",
+    "pages.120"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "arc.setup",
+   "group": "arc",
+   "title": "Set Up Like Arc",
+   "detail": "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "arc.import",
+   "group": "arc",
+   "title": "Bring Arc's spaces and pins over",
+   "detail": "Your spaces, pinned tabs and folders, read from Arc on this Mac",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "spaces",
+   "group": "spaces",
+   "title": "Spaces",
+   "detail": "Separate sets of tabs, switched with \u23031\u2013\u23039 or a swipe",
+   "keys": [
+    "spaces"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "usesSpaces"
+  },
+  {
+   "id": "spaces.commandNumbers",
+   "group": "spaces",
+   "title": "\u23181\u2013\u23189 switch spaces",
+   "detail": "Tabs move to \u23031\u2013\u23039, as in Arc",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "spacesOnCommand"
+  },
+  {
+   "id": "spaces.buttons",
+   "group": "spaces",
+   "title": "One button per space",
+   "detail": "Every space beside the bookmarks, one click away",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "spaceButtons"
+  },
+  {
+   "id": "profiles",
+   "group": "spaces",
+   "title": "Profiles",
+   "detail": "Spaces with their own sign-ins, history and bookmarks",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "profiles.oneWindow",
+   "group": "spaces",
+   "title": "Profiles in one window",
+   "detail": "Every profile's spaces in one window, switched in place",
+   "keys": [
+    "profiles.oneWindow"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "profilesInOneWindow"
+  },
+  {
+   "id": "spaces.links",
+   "group": "spaces",
+   "title": "Send links to a space",
+   "detail": "Links to sites you choose open in their space, with its sign-ins",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "sendsLinksToSpaces"
+  },
+  {
+   "id": "links.ask",
+   "group": "spaces",
+   "title": "Ask which space for links from other apps",
+   "detail": "Choose the space a link from another app opens in, before it loads",
+   "keys": [
+    "links.ask",
+    "links.ask.last"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "asksSpaceForLinks"
+  },
+  {
+   "id": "pins.keep",
+   "group": "pins",
+   "title": "Pins keep their site",
+   "detail": "Links elsewhere open over the pin, and \u2318W takes it back home",
+   "keys": [
+    "pins.home",
+    "pins.peek"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "pinsKeepSite"
+  },
+  {
+   "id": "pins.list",
+   "group": "pins",
+   "title": "Pinned rows",
+   "detail": "Pins as rows under the squares, and Clear over the rest",
+   "keys": [
+    "pins.list"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "listsPins"
+  },
+  {
+   "id": "pins.preview",
+   "group": "pins",
+   "title": "Preview pins on hover",
+   "detail": "Rest the pointer on a pin for a picture of its page and its unread count",
+   "keys": [
+    "pins.preview"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "pinPreviews"
+  },
+  {
+   "id": "pins.folders",
+   "group": "pins",
+   "title": "Folders in pinned rows",
+   "detail": "Pinned rows in folders, folders in folders, as in Arc",
+   "keys": [
+    "pins.folders"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "pinFolders"
+  },
+  {
+   "id": "pins.commandNewTab",
+   "group": "pins",
+   "title": "\u2318-click on a pin opens a new tab",
+   "detail": "Opens a tab at the pin's site, or moves a wandered page to loose tabs",
+   "keys": [
+    "pins.commandNewTab"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "pinCommandOpensTab"
+  },
+  {
+   "id": "pins.linksNewTab",
+   "group": "pins",
+   "title": "Links from pinned tabs open in a new tab",
+   "detail": "A link clicked in a pin opens beside the loose tabs, and the pin stays on its page",
+   "keys": [
+    "pins.linksNewTab"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "pinLinksOpenTabs"
+  },
+  {
+   "id": "newtab.floating",
+   "group": "opening",
+   "title": "New tab in a floating field",
+   "detail": "\u2318T raises the address field over the page, as in Arc",
+   "keys": [
+    "newtab.floating"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "floatingNewTab"
+  },
+  {
+   "id": "field.window",
+   "group": "opening",
+   "title": "The field in the middle of the window",
+   "detail": "\u2318T's and \u2318L's field over a page, centred on the window and higher up",
+   "keys": [
+    "field.window"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "fieldOnWindow"
+  },
+  {
+   "id": "field.hidesPage",
+   "group": "opening",
+   "title": "Hide the page behind the field",
+   "detail": "\u2318T's and \u2318L's field over a plain ground, the page out of sight",
+   "keys": [
+    "field.hidesPage"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "fieldHidesPage"
+  },
+  {
+   "id": "newtab.recent",
+   "group": "opening",
+   "title": "Recent places in the new tab",
+   "detail": "Before you type, \u2318T's field lists the last three places you went",
+   "keys": [
+    "newtab.recent"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "recentInNewTab"
+  },
+  {
+   "id": "newtab.arc",
+   "group": "opening",
+   "title": "\u2318T finds your open tabs",
+   "detail": "As you type, an open tab or a pin that matches is picked, and Return goes to it",
+   "keys": [
+    "newtab.arc"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "arcTabPopup"
+  },
+  {
+   "id": "commandbar",
+   "group": "opening",
+   "title": "Address bar commands",
+   "detail": "\"settings\" or \"new tab\" alone in the address field goes there",
+   "keys": [
+    "commandbar"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "commandBar"
+  },
+  {
+   "id": "start.fresh",
+   "group": "opening",
+   "title": "Start with a fresh window",
+   "detail": "Pins, groups and named tabs come back; last time's others don't",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "startsFresh"
+  },
+  {
+   "id": "passwords.open",
+   "group": "passwords",
+   "title": "Your passwords",
+   "detail": "In the macOS keychain, shown with Touch ID",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "passwords.save",
+   "group": "passwords",
+   "title": "Offer to save passwords",
+   "detail": "Asked once per site, never again for a site you refuse",
+   "keys": [
+    "passwords.save"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "savesPasswords"
+  },
+  {
+   "id": "passwords.fill",
+   "group": "passwords",
+   "title": "Fill in sign-ins",
+   "detail": "Click a sign-in box and your accounts for the site hang from it",
+   "keys": [
+    "passwords.fill"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "fillsPasswords"
+  },
+  {
+   "id": "passwords.fill.prove",
+   "group": "passwords",
+   "title": "Ask for Touch ID before filling",
+   "detail": "Or your Mac's password, before a saved password goes into a page",
+   "keys": [
+    "passwords.fill.prove"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "asksBeforeFilling"
+  },
+  {
+   "id": "passkeys",
+   "group": "passwords",
+   "title": "Offer passkeys",
+   "detail": "Touch ID or an iCloud passkey, on sites that offer one",
+   "keys": [
+    "passkeys"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "passkeys"
+  },
+  {
+   "id": "passwords.apple",
+   "group": "apple",
+   "title": "Passwords from Apple's Passwords app",
+   "detail": "Your Passwords app's accounts and verification codes under their box. Unofficial",
+   "keys": [
+    "passwords.apple"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "applePasswords"
+  },
+  {
+   "id": "contacts.fill",
+   "group": "forms",
+   "title": "Fill in your contact details",
+   "detail": "Your card in Contacts under name, email, phone and address boxes",
+   "keys": [
+    "contacts.fill"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "shield",
+   "group": "blocking",
+   "title": "Block ads and trackers",
+   "detail": "Third parties whose only job is to watch, and YouTube's ads",
+   "keys": [
+    "shield"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "shielded"
+  },
+  {
+   "id": "sites.keep",
+   "group": "blocking",
+   "title": "Prevent cross-site tracking",
+   "detail": "As in Safari. Private tabs keep it on",
+   "keys": [
+    "sites.keep"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "privacy.clickIDs",
+   "group": "blocking",
+   "title": "Remove click trackers from links",
+   "detail": "gclid, fbclid and the like go before the page loads. Private tabs always",
+   "keys": [
+    "privacy.clickIDs"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "removesClickIDs"
+  },
+  {
+   "id": "privacy.gpc",
+   "group": "blocking",
+   "title": "Tell sites not to sell or share your data",
+   "detail": "Global Privacy Control, with every request. Private tabs always",
+   "keys": [
+    "privacy.gpc"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "sendsPrivacySignal"
+  },
+  {
+   "id": "privacy.httpsFirst",
+   "group": "blocking",
+   "title": "Try HTTPS first",
+   "detail": "An http:// page loads over HTTPS where the site has it",
+   "keys": [
+    "privacy.httpsFirst"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "triesHTTPSFirst"
+  },
+  {
+   "id": "notifications.ask",
+   "group": "permissions",
+   "title": "Let sites ask to send notifications",
+   "detail": "Only a site you allow reaches your Mac's notifications",
+   "keys": [
+    "notifications.ask"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "siteNotifications"
+  },
+  {
+   "id": "privacy.forget",
+   "group": "permissions",
+   "title": "Camera, microphone, location and notifications",
+   "detail": "What each site was allowed or refused",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "clear.history",
+   "group": "clear",
+   "title": "History",
+   "detail": "Every address you have been to",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "clear.cookies",
+   "group": "clear",
+   "title": "Cookies and sign-ins",
+   "detail": "Signs you out of every site",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "clear.cache",
+   "group": "clear",
+   "title": "Cache",
+   "detail": "Only what was fetched to draw pages",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "links.peek",
+   "group": "mouse",
+   "title": "Peek at a link",
+   "detail": "Its page opens in a panel over the one you're reading",
+   "keys": [
+    "links.peek",
+    "links.peekClick"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "links.peek.stays",
+   "group": "mouse",
+   "title": "Peek stays with its tab",
+   "detail": "Another tab hides it, with its video and sound paused, and coming back shows it",
+   "keys": [
+    "links.peek.stays"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "peekStays"
+  },
+  {
+   "id": "links.optionSplit",
+   "group": "mouse",
+   "title": "\u2325-click a link opens it in Split View",
+   "detail": "Its page beside the one you're reading, as Open Link in Split View",
+   "keys": [
+    "links.optionSplit"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "optionClickSplits"
+  },
+  {
+   "id": "keys.backspaceBack",
+   "group": "mouse",
+   "title": "Backspace goes back",
+   "detail": "\u232b goes back a page and \u21e7\u232b forward, as older browsers did",
+   "keys": [
+    "keys.backspaceBack"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "backspaceGoesBack"
+  },
+  {
+   "id": "autoscroll",
+   "group": "mouse",
+   "title": "Scroll with the middle button",
+   "detail": "Click the wheel, then move the mouse to scroll, as on Windows",
+   "keys": [
+    "autoscroll"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "autoScroll"
+  },
+  {
+   "id": "wheel.smooth",
+   "group": "mouse",
+   "title": "Smooth scrolling with a mouse wheel",
+   "detail": "Each notch of the wheel glides over a few frames, as in Chrome, instead of jumping",
+   "keys": [
+    "wheel.smooth"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "wheelGlides"
+  },
+  {
+   "id": "pages.bounce",
+   "group": "mouse",
+   "title": "Bounce at the top and bottom",
+   "detail": "A page stretches a little past its ends and springs back, as in Safari",
+   "keys": [
+    "pages.bounce"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "bounces"
+  },
+  {
+   "id": "swipe.history",
+   "group": "mouse",
+   "title": "Hold a swipe to pick from history",
+   "detail": "Keep your fingers down after a swipe back to pick a page",
+   "keys": [
+    "swipe.history"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "holdsHistory"
+  },
+  {
+   "id": "launcher.on",
+   "group": "anywhere",
+   "title": "Open the address field from any app",
+   "detail": "A key of your own raises it over the app you're in, as Spotlight does",
+   "keys": [
+    "launcher.on",
+    "launcher.key"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "launcher"
+  },
+  {
+   "id": "launcher.key",
+   "group": "anywhere",
+   "title": "Key",
+   "detail": "Press it in any app to bring the address field up",
+   "keys": [
+    "launcher.key"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "launcher.little",
+   "group": "anywhere",
+   "title": "Open in a small window",
+   "detail": "Return opens the page in a small window over the app you're in, not in Search's window",
+   "keys": [
+    "launcher.little"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "launcherLittle"
+  },
+  {
+   "id": "updates.version",
+   "group": "updates",
+   "title": "Updates",
+   "detail": "Checked every hour on its own",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "updates.auto",
+   "group": "updates",
+   "title": "Install updates on its own",
+   "detail": "Off, Search tells you and waits for Install",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "installsUpdates"
+  },
+  {
+   "id": "updates.notice",
+   "group": "updates",
+   "title": "Show when an update is ready",
+   "detail": "\"Update ready\" and Restart at the foot of the column, or a pill by the tabs",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "showsUpdateReady"
+  },
+  {
+   "id": "about.feedback",
+   "group": "updates",
+   "title": "Found something wrong?",
+   "detail": "Opens a draft with the version already in it",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "about.notes",
+   "group": "updates",
+   "title": "What's new",
+   "detail": "Every version's notes, newest first",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "news.updates",
+   "group": "news",
+   "title": "News by email",
+   "detail": "Rare emails: useful new features and big updates, nothing else",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "news.iphone",
+   "group": "news",
+   "title": "Search for iPhone beta",
+   "detail": "Ask for the iPhone beta, sent to your email",
+   "keys": [],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "devtools",
+   "group": "developer",
+   "title": "Developer Tools",
+   "detail": "Optional downloads beside Web Inspector: Lite, or Chrome-style Full",
+   "keys": [
+    "devtools.primary"
+   ],
+   "findOnly": false,
+   "note": false
+  },
+  {
+   "id": "developer.local",
+   "group": "developer",
+   "title": "Developer Mode for local sites",
+   "detail": "localhost, 127.0.0.1 and .test pages show their whole address and a bar of tools",
+   "keys": [],
+   "findOnly": false,
+   "note": false,
+   "switch": "developerLocal"
+  },
+  {
+   "id": "bench",
+   "group": "developer",
+   "title": "Let a script drive Search",
+   "detail": "A local socket for testing; its tabs never take over",
+   "keys": [
+    "bench"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "bench"
+  },
+  {
+   "id": "agents",
+   "group": "developer",
+   "title": "Let coding agents use Search",
+   "detail": "Claude Code or Codex can ask to browse in tabs of its own, while you watch",
+   "keys": [
+    "agents"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "agents"
+  },
+  {
+   "id": "autocorrect",
+   "group": "pages",
+   "title": "Correct spelling as you type",
+   "detail": "Now in Edit \u203a Spelling and Grammar, as in Safari",
+   "keys": [
+    "autocorrect"
+   ],
+   "findOnly": true,
+   "note": false,
+   "switch": "autocorrect"
+  },
+  {
+   "id": "inlinePredictions",
+   "group": "pages",
+   "title": "Show inline predictions",
+   "detail": "The grey rest of a word as you type; in Edit \u203a Spelling and Grammar",
+   "keys": [
+    "inlinePredictions"
+   ],
+   "findOnly": true,
+   "note": false,
+   "switch": "inlinePredictions"
+  },
+  {
+   "id": "note.split",
+   "group": "window",
+   "title": "Split View",
+   "detail": "Always there: \u2325-click a tab, drag a tab onto a page, or press \u2325\u2318N",
+   "keys": [
+    "splitView"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.groups",
+   "group": "newtabs",
+   "title": "Tab groups",
+   "detail": "Always there: right-click a tab \u203a Add to New Group",
+   "keys": [
+    "tabs.groups"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.panel",
+   "group": "links",
+   "title": "Websites in the side panel",
+   "detail": "Always there: View \u203a Side Panel, or right-click a tab",
+   "keys": [
+    "panel.sites"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.translate",
+   "group": "pages",
+   "title": "Translate pages on this Mac",
+   "detail": "Always there: right-click a page \u203a Translate Page",
+   "keys": [
+    "translate.pages"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "extensions.sites",
+   "group": "extensions",
+   "title": "Where an extension runs",
+   "detail": "Each extension's Runs on: all sites, sites you name, or on click",
+   "keys": [
+    "extensions.sites"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "extensions.safariApps",
+   "group": "extensions",
+   "title": "From Safari apps",
+   "detail": "Off unless you turn it on, at the foot of Settings \u203a Extensions",
+   "keys": [],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.awake",
+   "group": "memory",
+   "title": "Keep selected sites awake",
+   "detail": "Always there: Keep This Site Awake, on the site's card",
+   "keys": [
+    "tabs.keepAwake"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.sitesearch",
+   "group": "search",
+   "title": "Search a site from the address field",
+   "detail": "Always there: type red, then Tab, and search Reddit",
+   "keys": [
+    "search.sites"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.spaceGradient",
+   "group": "spaces",
+   "title": "A space's colour or gradient",
+   "detail": "Always there with Spaces: the space's menu \u203a Colour\u2026, one colour or a gradient",
+   "keys": [
+    "spaces.gradient"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.sharedpins",
+   "group": "pins",
+   "title": "Pins in every space",
+   "detail": "Always there with Spaces: right-click a pin \u203a Keep in Every Space",
+   "keys": [
+    "pins.shared"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.pinback",
+   "group": "pins",
+   "title": "A pin's number again goes back",
+   "detail": "Always there: press a pin's \u2318 number again to go back",
+   "keys": [
+    "pins.numberBack"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.switcher",
+   "group": "mouse",
+   "title": "Keys in the tab switcher",
+   "detail": "Always there: \u2303W, \u2303R, \u2303M and \u2303O while \u2303Tab is up",
+   "keys": [
+    "switcher.keys"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.links",
+   "group": "links",
+   "title": "Show where links go",
+   "detail": "Always there: a link's address at the bottom of the page",
+   "keys": [
+    "links.show"
+   ],
+   "findOnly": true,
+   "note": true
+  },
+  {
+   "id": "note.flick",
+   "group": "video",
+   "title": "Flick the floating video to a corner",
+   "detail": "Always there: two fingers send it to the corner they point at",
+   "keys": [
+    "float.flicks"
+   ],
+   "findOnly": true,
+   "note": true
+  }
+ ]
+}
