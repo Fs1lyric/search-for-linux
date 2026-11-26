@@ -55,21 +55,21 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B03 Sidebar + tab bar — 29 files, 14,080 lines
 
-- [ ] `BrowserPinFolders.swift` (193)
-- [ ] `ColumnMenu.swift` (67)
+- [x] `BrowserPinFolders.swift` (193)
+- [x] `ColumnMenu.swift` (67)
 - [x] `Curtain.swift` (685)
-- [ ] `Fold.swift` (1,231)
+- [x] `Fold.swift` (1,231)
 - [ ] `FoldFrames.swift` (350)
-- [ ] `Glass.swift` (163)
-- [ ] `Lights.swift` (182)
+- [x] `Glass.swift` (163)
+- [x] `Lights.swift` (182)
 - [ ] `LiquidTab.swift` (291)
 - [ ] `MovePicked.swift` (132)
 - [ ] `PinDrop.swift` (141)
-- [ ] `PinFolderViews.swift` (267)
-- [ ] `PinFolders.swift` (457)
-- [ ] `PinIconHome.swift` (113)
+- [x] `PinFolderViews.swift` (267)
+- [x] `PinFolders.swift` (457)
+- [x] `PinIconHome.swift` (113)
 - [ ] `PinPreview.swift` (247)
-- [ ] `Pins.swift` (228)
+- [x] `Pins.swift` (228)
 - [x] `Plate.swift` (275)
 - [x] `Side.swift` (2,961)
 - [ ] `SideIcons.swift` (348)
@@ -77,13 +77,13 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `StatusLine.swift` (157)
 - [x] `TabBar.swift` (2,692)
 - [ ] `TabDrag.swift` (448)
-- [ ] `TabGroup.swift` (34)
+- [x] `TabGroup.swift` (34)
 - [ ] `TabGroups.swift` (413)
-- [ ] `TabLift.swift` (114)
+- [x] `TabLift.swift` (114)
 - [ ] `TabOffers.swift` (146)
-- [ ] `TabShortcutHint.swift` (26)
-- [ ] `TabSwitcher.swift` (677)
-- [ ] `UnreadBadge.swift` (90)
+- [x] `TabShortcutHint.swift` (26)
+- [x] `TabSwitcher.swift` (677)
+- [x] `UnreadBadge.swift` (90)
 
 ## B04 Spaces + profiles — 8 files, 4,997 lines
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 63 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 4.**
+**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 4.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

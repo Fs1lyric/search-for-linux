@@ -78,8 +78,14 @@ impl Side {
         let band = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         band.add_css_class("side-band");
         band.set_size_request(-1, crate::design::metrics::strip(false, true) as i32);
+        // The window's buttons in the column's corner (Lights.swift).
+        band.append(&crate::lights::controls());
         let helm = crate::stage::helm(browser);
         band.append(&helm);
+        let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        room.set_hexpand(true);
+        band.append(&room);
+        band.append(&crate::lights::end_controls());
         let handle = gtk::WindowHandle::new();
         handle.set_child(Some(&band));
         root.append(&handle);
