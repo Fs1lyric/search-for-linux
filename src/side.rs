@@ -1,4 +1,4 @@
-//! Port of Side.swift (the column of tabs down the side), with the pin
+//! Port of Side.swift and SideIcons.swift (the column of tabs down the side), with the pin
 //! squares from Pins.swift and the row's mark from Icons.swift (`Mark`).
 
 use crate::browser::{BrowserRef, Event};

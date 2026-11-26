@@ -64,23 +64,23 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Lights.swift` (182)
 - [-] `LiquidTab.swift` (291)
 - [x] `MovePicked.swift` (132)
-- [ ] `PinDrop.swift` (141)
+- [x] `PinDrop.swift` (141)
 - [x] `PinFolderViews.swift` (267)
 - [x] `PinFolders.swift` (457)
 - [x] `PinIconHome.swift` (113)
-- [ ] `PinPreview.swift` (247)
+- [x] `PinPreview.swift` (247)
 - [x] `Pins.swift` (228)
 - [x] `Plate.swift` (275)
 - [x] `Side.swift` (2,961)
-- [ ] `SideIcons.swift` (348)
-- [ ] `SidePanel.swift` (952)
+- [x] `SideIcons.swift` (348)
+- [x] `SidePanel.swift` (952)
 - [x] `StatusLine.swift` (157)
 - [x] `TabBar.swift` (2,692)
-- [ ] `TabDrag.swift` (448)
+- [x] `TabDrag.swift` (448)
 - [x] `TabGroup.swift` (34)
 - [x] `TabGroups.swift` (413)
 - [x] `TabLift.swift` (114)
-- [ ] `TabOffers.swift` (146)
+- [x] `TabOffers.swift` (146)
 - [x] `TabShortcutHint.swift` (26)
 - [x] `TabSwitcher.swift` (677)
 - [x] `UnreadBadge.swift` (90)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 79 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
+**Ported: 85 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
