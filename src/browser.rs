@@ -663,43 +663,165 @@ impl Browser {
         self.save_now();
     }
 
+    /// Pin Tab / Unpin Tab, as the menu has them.
     pub fn toggle_pin(&self, id: &str) {
         let Some(tab) = self.tab(id) else { return };
-        let i = self.index(id).unwrap_or(0);
-        let mut tabs = self.tabs.borrow_mut();
-        let t = tabs.remove(i);
-        let pinned = t.pin.borrow().is_some();
-        if pinned {
-            // A pin every space showed goes from all of them.
-            if t.everywhere.replace(false)
-                && let Some(pid) = t.pin_id.borrow().clone()
-            {
-                let left: Vec<_> = crate::pins::shared(crate::pins::PERSONAL)
-                    .into_iter()
-                    .filter(|p| p.id != pid)
-                    .collect();
-                crate::pins::set_shared(crate::pins::PERSONAL, left);
-            }
-            *t.pin.borrow_mut() = None;
-            *t.home.borrow_mut() = None;
-            *t.pin_id.borrow_mut() = None;
-            let at = tabs
-                .iter()
-                .position(|x| x.pin.borrow().is_none())
-                .unwrap_or(tabs.len());
-            tabs.insert(at, t);
+        if tab.pin.borrow().is_some() {
+            self.unpin(&tab, false);
         } else {
-            *t.pin.borrow_mut() = Some(tab.monogram());
-            *t.home.borrow_mut() = tab.address();
-            *t.pin_id.borrow_mut() = Some(crate::ids::uuid());
-            let at = tabs
+            self.pin(&tab, false);
+        }
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_some()).count()
+    }
+
+    /// `listed`: as a row under the squares rather than as a square. A page
+    /// in Split View brings the rest of its split along, pinned together and
+    /// always as rows, which draw a split as one (a square has room for one
+    /// page), when every page of it can be a pin; otherwise it leaves the
+    /// split and is pinned alone.
+    pub fn pin(&self, tab: &TabRef, listed: bool) {
+        if tab.pin.borrow().is_none()
+            && let Some(members) = self.pinnable_split(tab)
+        {
+            for member in &members {
+                self.pin_keeping(member, true, true);
+            }
+            self.tell(Event::Tabs);
+            return;
+        }
+        self.pin_keeping(tab, listed, false);
+        self.tell(Event::Tabs);
+    }
+
+    /// `keeping_split`: still in its Split View, for a split pinned whole.
+    fn pin_keeping(&self, tab: &TabRef, listed: bool, keeping_split: bool) {
+        // Pins are the space's, kept on disk and shown in every window: a
+        // private tab can't be one, or its page would outlive it there. An
+        // already-pinned tab stays as it is: pinned with its pair, it stays
+        // in the pair.
+        if tab.shy || tab.page().is_some() || tab.pin.borrow().is_some() {
+            return;
+        }
+        if !keeping_split {
+            self.leave_split(&tab.id);
+        }
+        let previous_group = tab.group_id.borrow_mut().take();
+        self.remove_empty_group(previous_group.as_deref());
+        *tab.pin.borrow_mut() = Some(tab.monogram());
+        *tab.home.borrow_mut() = tab.pending().or_else(|| tab.address());
+        *tab.pin_id.borrow_mut() = Some(crate::ids::uuid());
+        // Pinned tabs live at the head of the row, in the order they were
+        // pinned, so their letters never move under your hand: a square
+        // after the squares, a row after the rows.
+        tab.listed.set(listed.then_some(true));
+        self.settle_pin(tab, false);
+        self.save_now();
+    }
+
+    /// The pages of the tab's Split View, when every one of them could be a
+    /// pin: web pages, none private, none pinned yet.
+    pub fn pinnable_split(&self, tab: &TabRef) -> Option<Vec<TabRef>> {
+        let pair = self.split_for(&tab.id)?;
+        let members: Vec<TabRef> = pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
+        (members.len() == pair.tabs.len()
+            && members
                 .iter()
-                .position(|x| x.pin.borrow().is_none())
-                .unwrap_or(tabs.len());
+                .all(|m| m.pin.borrow().is_none() && m.is_web() && !m.shy && m.page().is_none()))
+        .then_some(members)
+    }
+
+    /// The Split View a pin is in with other pins alone (see pin).
+    pub fn pinned_pair(&self, tab: &TabRef) -> Option<crate::split::TabSplit> {
+        if tab.pin.borrow().is_none() {
+            return None;
+        }
+        let pair = self.splits.borrow().iter().find(|s| s.contains(&tab.id)).cloned()?;
+        let members: Vec<TabRef> = pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
+        (members.len() == pair.tabs.len() && members.iter().all(|m| m.pin.borrow().is_some()))
+            .then_some(pair)
+    }
+
+    /// A pin put where its kind goes: a square after the squares, a row
+    /// after the rows (`first`: at the top of the rows).
+    fn settle_pin(&self, tab: &TabRef, first: bool) {
+        let mut row = self.tabs.borrow().clone();
+        let Some(here) = row.iter().position(|t| t.id == tab.id) else { return };
+        row.remove(here);
+        let squares = row
+            .iter()
+            .filter(|t| t.pin.borrow().is_some() && t.listed.get() != Some(true))
+            .count();
+        let pins = row.iter().filter(|t| t.pin.borrow().is_some()).count();
+        let at = if tab.listed.get() == Some(true) {
+            if first { squares } else { pins }
+        } else {
+            squares
+        };
+        row.insert(at, tab.clone());
+        *self.tabs.borrow_mut() = row;
+    }
+
+    /// `keeping_split`: still in its Split View, for a pinned split carried
+    /// out among the tabs whole (see unpin_dropped).
+    pub fn unpin(&self, tab: &TabRef, keeping_split: bool) {
+        // Pinned with a pair: both pages come out of the pins, still a Split
+        // View among the tabs (the pair acts as a group).
+        if !keeping_split && let Some(pair) = self.pinned_pair(tab) {
+            let members: Vec<TabRef> = pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
+            for member in &members {
+                self.clear_pin(member);
+            }
+            // The pair stays side by side where the pins were; move it as
+            // one to the head of the loose tabs, in its order.
+            let mut row: Vec<TabRef> = self
+                .tabs
+                .borrow()
+                .iter()
+                .filter(|t| !pair.contains(&t.id))
+                .cloned()
+                .collect();
+            let at = row.iter().position(|t| t.pin.borrow().is_none()).unwrap_or(row.len());
+            row.splice(at..at, members);
+            *self.tabs.borrow_mut() = row;
+            self.tell(Event::Tabs);
+            self.save_now();
+            return;
+        }
+        self.clear_pin(tab);
+        // Back out of the pinned block, to the head of the loose tabs.
+        if let Some(here) = self.index(&tab.id) {
+            let home = self.pinned_count();
+            let mut tabs = self.tabs.borrow_mut();
+            let t = tabs.remove(here);
+            let at = home.min(tabs.len());
             tabs.insert(at, t);
         }
-        drop(tabs);
         self.tell(Event::Tabs);
+        self.save_now();
+    }
+
+    /// A tab's pin bits dropped; it stays where it is in the row, so a pair
+    /// taken out together keeps its order (see unpin).
+    fn clear_pin(&self, tab: &TabRef) {
+        // One every space shows: out of them all, as unpinning in one window
+        // is out of every window.
+        if tab.everywhere.replace(false)
+            && let Some(pid) = tab.pin_id.borrow().clone()
+        {
+            let left: Vec<_> = crate::pins::shared(crate::pins::PERSONAL)
+                .into_iter()
+                .filter(|p| p.id != pid)
+                .collect();
+            crate::pins::set_shared(crate::pins::PERSONAL, left);
+        }
+        *tab.pin.borrow_mut() = None;
+        tab.listed.set(None);
+        *tab.pin_folder.borrow_mut() = None;
+        *tab.home.borrow_mut() = None;
+        *tab.pin_id.borrow_mut() = None;
     }
 
     /// A pin brought over from another browser: asleep at its page until

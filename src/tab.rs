@@ -331,6 +331,10 @@ impl Tab {
     pub fn is_blank(&self) -> bool {
         self.address.borrow().is_none()
     }
+    /// Where an asleep tab will go when woken (Tab.pending).
+    pub fn pending(&self) -> Option<String> {
+        self.pending.borrow().clone()
+    }
     pub fn asleep(&self) -> bool {
         self.pending.borrow().is_some()
     }

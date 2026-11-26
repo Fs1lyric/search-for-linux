@@ -307,7 +307,7 @@ impl Browser {
 
     /// Browser.joins: a pin row and a pin square don't swap kinds, unless the
     /// column shows no rows.
-    fn joins(&self, tab: &crate::tab::TabRef, anchor: &crate::tab::TabRef) -> bool {
+    pub(crate) fn joins(&self, tab: &crate::tab::TabRef, anchor: &crate::tab::TabRef) -> bool {
         if tab.pin.borrow().is_none()
             || anchor.pin.borrow().is_none()
             || tab.listed.get() == anchor.listed.get()
