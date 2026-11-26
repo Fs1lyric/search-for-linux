@@ -94,8 +94,16 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     paned.set_resize_start_child(false);
     paned.set_start_child(Some(&side.root));
     paned.set_end_child(Some(&stage.root));
-    paned.set_position(prefs::with(|p| p.side_width()) as i32);
+    paned.set_position(prefs::with(|p| p.column_width()) as i32);
     paned.connect_position_notify(|p| {
+        // Icons only: a fixed width; the one pulled is kept, not used.
+        if crate::browser_tab_edit::icon_column() {
+            let w = crate::design::metrics::ICON_COLUMN as i32;
+            if p.position() != w {
+                p.set_position(w);
+            }
+            return;
+        }
         let w = (p.position() as f64).clamp(
             crate::design::metrics::SIDE_MIN,
             crate::design::metrics::SIDE_MAX,
@@ -124,9 +132,18 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         }
     };
     place();
+    let (pd, sd) = (paned.downgrade(), Rc::downgrade(&side));
     prefs::watch(move |k| {
         if k == "sidebar" {
             place();
+        }
+        if k == "sidebar" || k == "sidebar.icons" {
+            if let Some(p) = pd.upgrade() {
+                p.set_position(prefs::with(|p| p.column_width()) as i32);
+            }
+            if let Some(s) = sd.upgrade() {
+                s.lay_out();
+            }
         }
     });
     std::mem::forget(bar);
