@@ -155,6 +155,10 @@ impl Side {
             let Ok(moved) = v.get::<String>() else {
                 return false;
             };
+            if crate::pin_drop::land(&b, &moved) {
+                crate::tab_drag::shared().call_off(&moved);
+                return true;
+            }
             let (source, d, _) = crate::tab_drag::shared().finish(&b, &moved);
             match d {
                 crate::tab_drag::Drop::Strip(before) => {
@@ -178,6 +182,7 @@ impl Side {
                 w.set_opacity(if staying { 0.35 } else { 1.0 });
             }
         });
+        side.pin_carry();
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -271,6 +276,7 @@ impl Side {
     }
 
     fn rebuild(&self) {
+        crate::pin_drop::set_crossing(None);
         while let Some(c) = self.pins.first_child() {
             self.pins.remove(&c);
         }
@@ -298,24 +304,24 @@ impl Side {
         let lines = self.browser.pin_row_lines();
         for line in &lines {
             match line {
-                PinRowLine::Folder(f, d) => self.list.append(&crate::pin_folder_views::heading(
-                    &self.browser,
-                    f,
-                    *d,
-                    row_height(),
-                )),
+                PinRowLine::Folder(f, d) => {
+                    let w = crate::pin_folder_views::heading(&self.browser, f, *d, row_height());
+                    w.add_css_class("pin-line");
+                    self.list.append(&w);
+                }
                 PinRowLine::Pin(t, d) => {
                     let w = self.row(t, active.as_deref() == Some(t.id.as_str()));
                     w.set_margin_start(*d as i32 * crate::pin_folder_views::INDENT);
+                    w.add_css_class("pin-line");
+                    w.add_css_class("pin-row");
                     self.list.append(&w);
                     rows.push((t.id.clone(), w));
                 }
-                PinRowLine::Item(it, _, d) => self.list.append(&crate::pin_folder_views::post(
-                    &self.browser,
-                    it,
-                    *d,
-                    row_height(),
-                )),
+                PinRowLine::Item(it, _, d) => {
+                    let w = crate::pin_folder_views::post(&self.browser, it, *d, row_height());
+                    w.add_css_class("pin-line");
+                    self.list.append(&w);
+                }
             }
         }
         if !lines.is_empty() {
@@ -344,6 +350,7 @@ impl Side {
             if std::mem::take(&mut air) {
                 w.set_margin_top(crate::tab_groups::AIR);
             }
+            w.add_css_class("loose-row");
             self.list.append(&w);
             rows.push((t.id.clone(), w));
         }
@@ -419,7 +426,320 @@ impl Side {
         });
         b.add_controller(twice);
         self.menu(&b, tab);
+        self.carry_square(b.upcast_ref(), tab);
         b.upcast()
+    }
+
+    /// PinCarried: a square picked up and carried out among the rows, or
+    /// along the grid.
+    fn carry_square(&self, w: &gtk::Widget, tab: &TabRef) {
+        let source = gtk::DragSource::new();
+        source.set_actions(gdk::DragAction::MOVE);
+        let id = tab.id.clone();
+        source
+            .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
+        crate::tab_lift::carry(&source, tab);
+        let id = tab.id.clone();
+        source.connect_drag_begin(move |_, _| crate::pin_drop::carry(Some(&id)));
+        source.connect_drag_cancel(|_, _, _| {
+            crate::pin_drop::carry(None);
+            false
+        });
+        source.connect_drag_end(|_, _, _| crate::pin_drop::carry(None));
+        w.add_controller(source);
+        // A square let go on another: it takes that one's place.
+        let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
+        let (browser, onto) = (self.browser.clone(), tab.id.clone());
+        target.connect_drop(move |_, v, _, _| {
+            let Ok(moved) = v.get::<String>() else { return false };
+            if crate::pin_drop::land(&browser, &moved) {
+                return true;
+            }
+            if moved == onto {
+                return false;
+            }
+            let (Some(m), Some(to)) = (browser.tab(&moved), browser.index(&onto)) else {
+                return false;
+            };
+            if m.pin.borrow().is_some() {
+                browser.move_tab(&moved, to);
+                browser.save_soon();
+            }
+            true
+        });
+        w.add_controller(target);
+    }
+
+    /// The carry across the line between the pins and the tabs
+    /// (Side.swift's cross, target and land, PinDrop.swift): the column
+    /// watches where the hand is during a drag, and a drop where nothing
+    /// else takes it — the grid, the band above it — lands there.
+    fn pin_carry(self: &Rc<Self>) {
+        let motion = gtk::DropControllerMotion::new();
+        let weak = Rc::downgrade(self);
+        motion.connect_motion(move |_, x, y| {
+            if let Some(s) = weak.upgrade() {
+                s.cross(x, y);
+            }
+        });
+        motion.connect_leave(|_| crate::pin_drop::set_crossing(None));
+        self.root.add_controller(motion);
+        let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
+        let b = self.browser.clone();
+        target.connect_drop(move |_, v, _, _| {
+            let Ok(moved) = v.get::<String>() else { return false };
+            if crate::pin_drop::land(&b, &moved) {
+                crate::tab_drag::shared().call_off(&moved);
+                return true;
+            }
+            false
+        });
+        self.root.add_controller(target);
+    }
+
+    fn bounds(&self, w: &impl IsA<gtk::Widget>) -> Option<crate::pin_drop::Rect> {
+        w.compute_bounds(&self.root).map(|r| {
+            crate::pin_drop::Rect::new(r.x() as f64, r.y() as f64, r.width() as f64, r.height() as f64)
+        })
+    }
+
+    /// The hand moved: the block it is over shows where the tab would land.
+    fn cross(&self, x: f64, y: f64) {
+        use crate::pin_drop::{self, Crossing};
+        let Some(id) = pin_drop::carried() else { return };
+        let Some(tab) = self.browser.tab(&id) else { return };
+        let now = self.target(&tab, x, y).map(|target| Crossing { tab: id.clone(), target });
+        if now == pin_drop::crossing() {
+            return;
+        }
+        pin_drop::set_crossing(now.clone());
+        if let Some(c) = now {
+            self.open_ghost(&tab, &c.target);
+        }
+    }
+
+    /// The column's children of `class`, the ghost left out, with where
+    /// each is.
+    fn lines(&self, class: &str) -> Vec<(gtk::Widget, crate::pin_drop::Rect)> {
+        let mut out = vec![];
+        let mut c = self.list.first_child();
+        while let Some(w) = c {
+            if w.has_css_class(class)
+                && let Some(r) = self.bounds(&w)
+            {
+                out.push((w.clone(), r));
+            }
+            c = w.next_sibling();
+        }
+        out
+    }
+
+    /// Where `tab` would land with the hand at (x, y) (the column's
+    /// space): None over its own block, where it moves as it always did,
+    /// or over one that won't take it — a pair, a private tab.
+    fn target(&self, tab: &TabRef, x: f64, y: f64) -> Option<crate::pin_drop::Target> {
+        use crate::pin_drop::{self, Rect, Target, Zone};
+        let crossing = pin_drop::crossing().map(|c| c.target);
+        let ghost = pin_drop::ghost();
+        let ghost_cell = ghost.as_ref().and_then(|g| g.parent());
+        let carried_cell = self
+            .rows
+            .borrow()
+            .iter()
+            .find(|(i, _)| *i == tab.id)
+            .and_then(|(_, w)| w.parent());
+        // The squares, as the grid has them, the carried one left out.
+        let grid = self.bounds(&self.pins).filter(|_| self.pins.is_visible());
+        let mut cells: Vec<Rect> = vec![];
+        let mut c = self.pins.first_child();
+        while let Some(w) = c {
+            let skip = Some(&w) == carried_cell.as_ref();
+            if !skip
+                && let (Some(r), Some(g)) = (self.bounds(&w), grid)
+            {
+                cells.push(Rect::new(r.x - g.x, r.y - g.y, r.width, r.height));
+            }
+            c = w.next_sibling();
+        }
+        let has_ghost_square = matches!(crossing, Some(Target::Squares(_)));
+        let squares = cells.len() - usize::from(has_ghost_square && ghost_cell.is_some());
+        let grid_shown = grid.is_some() && (squares > 0 || has_ghost_square);
+        let rows_on = crate::browser_pin_folders::shows_pin_rows();
+        let listed_lines = self.lines("pin-line");
+        let listed_ghost = matches!(crossing, Some(Target::Listed(_)));
+        let mut listed: Option<Rect> = None;
+        for (w, r) in &listed_lines {
+            let _ = w;
+            listed = Some(match listed {
+                None => *r,
+                Some(l) => Rect::new(l.x, l.y, l.width, r.max_y() - l.y),
+            });
+        }
+        if listed_ghost
+            && let Some(g) = ghost.as_ref().and_then(|g| self.bounds(g))
+        {
+            listed = Some(match listed {
+                None => g,
+                Some(l) => {
+                    let top = l.y.min(g.y);
+                    Rect::new(l.x, top, l.width, l.max_y().max(g.max_y()) - top)
+                }
+            });
+        }
+        let list = self.bounds(&self.list)?;
+        // No grid: its block is above the rows' start.
+        let grid_bottom = if grid_shown {
+            grid.map(|g| g.max_y())
+        } else {
+            let top = self
+                .list
+                .ancestor(gtk::ScrolledWindow::static_type())
+                .and_then(|s| self.bounds(&s))
+                .map(|r| r.y)
+                .unwrap_or(list.y);
+            Some(top - pin_drop::GRID_SLACK - GAP as f64)
+        };
+        let point = (x - list.x, y);
+        let zone = pin_drop::zone(
+            point,
+            list.width,
+            grid_bottom,
+            if rows_on && (listed.is_some() || listed_ghost) { listed } else { None },
+        );
+        let pinned = tab.pin.borrow().is_some();
+        let is_listed = tab.listed.get() == Some(true);
+        match zone {
+            Zone::None => None,
+            Zone::Squares => {
+                // A split, pinned or not, goes among the rows only.
+                let takes = if pinned { rows_on && is_listed } else { self.browser.pins_by_drag(tab) }
+                    && self.browser.split_for(&tab.id).is_none();
+                if !takes {
+                    return None;
+                }
+                let origin = grid.filter(|_| grid_shown).unwrap_or_default();
+                // Room for one more: the place after the last square.
+                if !has_ghost_square || ghost_cell.is_none() {
+                    let next = match cells.last() {
+                        None => Rect::new(0.0, 0.0, PIN_TILE as f64, PIN_TILE as f64),
+                        Some(l) if l.x + 2.0 * l.width + 10.0 <= origin.width.max(list.width) => {
+                            Rect::new(l.x + l.width + 10.0, l.y, l.width, l.height)
+                        }
+                        Some(l) => Rect::new(0.0, l.max_y() + 10.0, l.width, l.height),
+                    };
+                    cells.push(next);
+                }
+                let slot = pin_drop::grid_slot((x - origin.x, y - origin.y), &cells);
+                Some(Target::Squares(self.browser.pin_slot(tab, false, slot)))
+            }
+            Zone::Listed => {
+                let takes = if pinned { !is_listed } else { self.browser.pins_by_drag(tab) };
+                let l = listed?;
+                if !takes {
+                    return None;
+                }
+                let rows = self.lines("pin-row").len();
+                let ghost_at = match crossing {
+                    Some(Target::Listed(at)) => Some((at, row_height() as f64)),
+                    _ => None,
+                };
+                let heights = vec![row_height() as f64; rows];
+                let slot = pin_drop::row_slot(y - l.y, &heights, GAP as f64, ghost_at);
+                Some(Target::Listed(self.browser.pin_slot(tab, true, slot)))
+            }
+            Zone::Loose => {
+                if !pinned {
+                    return None;
+                }
+                // Over a group's heading or its tabs: into the group.
+                if crate::browser_tab_groups::uses_tab_groups() {
+                    let mut group: Option<(String, Rect)> = None;
+                    let mut found = None;
+                    let mut c = self.list.first_child();
+                    while let Some(w) = c {
+                        let name = w.widget_name();
+                        if let Some(id) = name.strip_prefix("group:") {
+                            group = self.bounds(&w).map(|r| (id.to_string(), r));
+                        } else if !w.has_css_class("in-group") {
+                            group = None;
+                        }
+                        if let (Some((id, _)), Some(r)) = (&group, self.bounds(&w))
+                            && y >= r.y
+                            && y < r.max_y()
+                        {
+                            found = Some(id.clone());
+                        }
+                        c = w.next_sibling();
+                    }
+                    if let Some(id) = found {
+                        return Some(Target::Group(id));
+                    }
+                }
+                let loose = self.lines("loose-row");
+                if loose.is_empty() {
+                    return Some(Target::Loose(0));
+                }
+                let ghost_at = match crossing {
+                    Some(Target::Loose(at)) => Some((at, row_height() as f64)),
+                    _ => None,
+                };
+                let mut top = loose[0].1.y;
+                if ghost_at.is_some_and(|(at, _)| at == 0)
+                    && let Some(g) = ghost.as_ref().and_then(|g| self.bounds(g))
+                {
+                    top = top.min(g.y);
+                }
+                let heights: Vec<f64> = loose.iter().map(|(_, r)| r.height).collect();
+                Some(Target::Loose(pin_drop::row_slot(y - top, &heights, GAP as f64, ghost_at)))
+            }
+        }
+    }
+
+    /// The place opened where the carried tab would land.
+    fn open_ghost(&self, tab: &TabRef, target: &crate::pin_drop::Target) {
+        use crate::pin_drop::{self, Target};
+        let after = |lines: &[(gtk::Widget, crate::pin_drop::Rect)], at: usize| -> Option<gtk::Widget> {
+            if at == 0 {
+                lines.first().and_then(|(w, _)| w.prev_sibling())
+            } else {
+                lines.get(at - 1).or(lines.last()).map(|(w, _)| w.clone())
+            }
+        };
+        match target {
+            Target::Squares(at) => {
+                let g = pin_drop::pin_ghost(tab, PIN_TILE, PIN_TILE);
+                self.pins.set_visible(true);
+                self.pins.insert(&g, *at as i32);
+                pin_drop::set_ghost(&g);
+            }
+            Target::Listed(at) => {
+                let g = pin_drop::row_ghost(tab, row_height());
+                let rows: Vec<_> = self
+                    .lines("pin-row")
+                    .into_iter()
+                    .filter(|(w, _)| !self.rows.borrow().iter().any(|(i, r)| *i == tab.id && r == w))
+                    .collect();
+                let sibling = if rows.is_empty() {
+                    self.lines("pin-line").last().map(|(w, _)| w.clone())
+                } else {
+                    after(&rows, *at)
+                };
+                self.list.insert_child_after(&g, sibling.as_ref());
+                pin_drop::set_ghost(&g);
+            }
+            Target::Loose(at) => {
+                let g = pin_drop::row_ghost(tab, row_height());
+                let loose = self.lines("loose-row");
+                let sibling = if loose.is_empty() {
+                    self.list.last_child().and_then(|w| w.prev_sibling())
+                } else {
+                    after(&loose, *at)
+                };
+                self.list.insert_child_after(&g, sibling.as_ref());
+                pin_drop::set_ghost(&g);
+            }
+            Target::Group(_) => {}
+        }
     }
 
     fn row(&self, tab: &TabRef, live: bool) -> gtk::Widget {
@@ -724,14 +1044,19 @@ impl Side {
                 .map(|p| (p.x() as f64, p.y() as f64))
                 .unwrap_or((x, y));
             crate::tab_drag::shared().start(&b, &id, origin);
+            crate::pin_drop::carry(Some(&id));
         });
         let id = tab.id.clone();
         source.connect_drag_cancel(move |_, _, _| {
             crate::tab_drag::shared().call_off(&id);
+            crate::pin_drop::carry(None);
             false
         });
         let id = tab.id.clone();
-        source.connect_drag_end(move |_, _, _| crate::tab_drag::shared().call_off(&id));
+        source.connect_drag_end(move |_, _, _| {
+            crate::tab_drag::shared().call_off(&id);
+            crate::pin_drop::carry(None);
+        });
         w.add_controller(source);
         let id = tab.id.clone();
         crate::tab_drag::shared().register_widget(
@@ -747,6 +1072,11 @@ impl Side {
             let Ok(moved) = v.get::<String>() else {
                 return false;
             };
+            // Across the line between the pins and the tabs (PinDrop).
+            if crate::pin_drop::land(&browser, &moved) {
+                crate::tab_drag::shared().call_off(&moved);
+                return true;
+            }
             // A carried pair's half shown coming apart here: it leaves
             // the pair, in front of this tab (TabBar's onEnded, .strip).
             let (source, d, _) = crate::tab_drag::shared().finish(&browser, &moved);

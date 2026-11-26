@@ -12,6 +12,7 @@
 
 use crate::browser::{Browser, Event};
 use crate::tab::TabRef;
+use gtk::prelude::*;
 use std::cell::RefCell;
 
 /// Where a carried tab would land.
@@ -375,6 +376,117 @@ impl Browser {
     }
 }
 
+// MARK: - the carry, as the column sees it
+
+thread_local! {
+    /// The tab being carried in the column (its row's or square's drag).
+    static CARRIED: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// Where it would land, while over a block that would take it.
+    static CROSSING: RefCell<Option<Crossing>> = const { RefCell::new(None) };
+    /// The place opened for it: a PinGhost in the grid or a RowGhost.
+    static GHOST: RefCell<Option<gtk::Widget>> = const { RefCell::new(None) };
+}
+
+/// A row or square picked up (Some) or put down (None).
+pub fn carry(tab: Option<&str>) {
+    CARRIED.with(|c| *c.borrow_mut() = tab.map(str::to_string));
+    if tab.is_none() {
+        set_crossing(None);
+    }
+}
+
+pub fn carried() -> Option<String> {
+    CARRIED.with(|c| c.borrow().clone())
+}
+
+pub fn crossing() -> Option<Crossing> {
+    CROSSING.with(|c| c.borrow().clone())
+}
+
+pub fn ghost() -> Option<gtk::Widget> {
+    GHOST.with(|g| g.borrow().clone())
+}
+
+/// The crossing shown (or none), the place opened before by its ghost
+/// taken away; the caller opens the new one (Side.cross).
+pub fn set_crossing(now: Option<Crossing>) {
+    CROSSING.with(|c| *c.borrow_mut() = now);
+    if let Some(g) = GHOST.with(|g| g.borrow_mut().take())
+        && let Some(parent) = g.parent()
+    {
+        if let Some(flow) = parent.parent().and_downcast::<gtk::FlowBox>() {
+            flow.remove(&parent);
+        } else if let Some(b) = parent.downcast_ref::<gtk::Box>() {
+            b.remove(&g);
+        }
+    }
+}
+
+pub fn set_ghost(w: &gtk::Widget) {
+    GHOST.with(|g| *g.borrow_mut() = Some(w.clone()));
+}
+
+/// Let go (Side.land): where it was shown it would land is where it lands;
+/// true when that was across the line.
+pub fn land(browser: &Browser, tab: &str) -> bool {
+    let shown = crossing().filter(|c| c.tab == tab).map(|c| c.target);
+    set_crossing(None);
+    let (Some(shown), Some(t)) = (shown, browser.tab(tab)) else {
+        return false;
+    };
+    match shown {
+        Target::Squares(at) => {
+            browser.pin_dropped(&t, false, at);
+        }
+        Target::Listed(at) => {
+            if browser.pin_dropped(&t, true, at) && crate::browser_pin_folders::shows_pin_folders() {
+                browser.arrange_pin_folders();
+            }
+        }
+        Target::Loose(at) => {
+            browser.unpin_dropped(&t, at, None);
+        }
+        Target::Group(id) => {
+            browser.unpin_dropped(&t, 0, Some(&id));
+        }
+    }
+    browser.tell(Event::Tabs);
+    true
+}
+
+/// PinGhost: the place opened in the grid for a tab carried there: its
+/// mark, faint, on the hover grey.
+pub fn pin_ghost(tab: &TabRef, width: i32, height: i32) -> gtk::Widget {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("pin-ghost");
+    b.set_size_request(width, height);
+    b.set_can_target(false);
+    let scale = width.min(height);
+    let mark = crate::side::mark(tab, scale * 16 / 34);
+    mark.set_opacity(0.55);
+    mark.set_hexpand(true);
+    mark.set_halign(gtk::Align::Center);
+    mark.set_valign(gtk::Align::Center);
+    b.append(&mark);
+    b.upcast()
+}
+
+/// RowGhost: the line opened among the rows for a tab carried there: its
+/// mark and name, faint, on the hover grey.
+pub fn row_ghost(tab: &TabRef, height: i32) -> gtk::Widget {
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    b.add_css_class("row-ghost");
+    b.set_size_request(-1, height);
+    b.set_can_target(false);
+    b.append(&crate::side::mark(tab, 15));
+    let name = gtk::Label::new(Some(&tab.label()));
+    name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    name.set_xalign(0.0);
+    b.append(&name);
+    b.set_opacity(0.6);
+    b.upcast()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -455,11 +567,14 @@ mod tests {
             b.pin(&t[1], false);
             t[0].everywhere.set(true);
             // Upstream's sharesPins is always on here (Browser.shows_shared_pins).
+            let had = crate::prefs::with(|p| p.uses_spaces());
             crate::prefs::with(|p| p.set_uses_spaces(true));
             assert_eq!(b.pin_slot(&t[2], false, 0), 1, "after the one every space shows");
             assert_eq!(b.pin_slot(&t[2], false, 9), 2);
             crate::prefs::with(|p| p.set_uses_spaces(false));
-            assert_eq!(b.pin_slot(&t[2], false, 0), 0);
+            let off = b.pin_slot(&t[2], false, 0);
+            crate::prefs::with(|p| p.set_uses_spaces(had));
+            assert_eq!(off, 0);
         });
     }
 
