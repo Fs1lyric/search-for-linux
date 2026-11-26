@@ -19,11 +19,15 @@ thread_local! {
 /// The store for a space: cookies, sign-ins and caches kept under the data
 /// folder (a test world has its own folder, so its own store).
 pub fn session(space: &str) -> webkit6::NetworkSession {
+    // Only a space signed out of the others has a store of its own; every
+    // other space shares the first's.
+    let own = crate::spaces::read().iter().any(|s| s.id == space && s.owns_store());
+    let key = if own { space.to_string() } else { "shared".to_string() };
     SESSIONS.with(|s| {
         s.borrow_mut()
-            .entry(space.to_string())
+            .entry(key)
             .or_insert_with(|| {
-                let (data, cache) = if space == crate::session::FIRST_SPACE {
+                let (data, cache) = if !own {
                     (store::websites_folder(), store::cache_folder().join("WebKit"))
                 } else {
                     (store::websites_folder().join(space), store::cache_folder().join("WebKit").join(space))
@@ -31,10 +35,7 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
                 let session = webkit6::NetworkSession::new(Some(&data.to_string_lossy()), Some(&cache.to_string_lossy()));
                 session.set_itp_enabled(!crate::prefs::with(|p| p.keeps_sign_ins()));
                 if let Some(cookies) = session.cookie_manager() {
-                    cookies.set_persistent_storage(
-                        &data.join("cookies.sqlite").to_string_lossy(),
-                        webkit6::CookiePersistentStorage::Sqlite,
-                    );
+                    cookies.set_persistent_storage(&data.join("cookies.sqlite").to_string_lossy(), webkit6::CookiePersistentStorage::Sqlite);
                     cookies.set_accept_policy(webkit6::CookieAcceptPolicy::NoThirdParty);
                 }
                 session

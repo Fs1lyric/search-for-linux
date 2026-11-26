@@ -23,7 +23,8 @@ pub struct Window {
 }
 
 pub fn open(app: &gtk::Application) -> Rc<Window> {
-    let browser = Browser::new(crate::session::FIRST_SPACE);
+    let current = crate::store::settings().string("space.current").filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
+    let browser = Browser::new(current.as_deref().unwrap_or(crate::session::FIRST_SPACE));
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("Search")
@@ -411,6 +412,45 @@ fn actions(w: &Rc<Window>) {
         crate::dialogs::ask_text(&wref, "Rename Tab", &tab.label(), move |name| tab.set_name(Some(name.to_string())));
     });
 
+    let b1 = b.clone();
+    let wref = win.clone();
+    add(win, "new-space", move || {
+        let b2 = b1.clone();
+        crate::dialogs::ask_text(&wref, "New Space", "", move |name| {
+            let name = name.trim();
+            b2.add_space(if name.is_empty() { "Space" } else { name }, true);
+        });
+    });
+    let b1 = b.clone();
+    let wref = win.clone();
+    add_id(win, "space-rename", move |id| {
+        let now = b1.spaces().into_iter().find(|s| s.id == id).map(|s| s.name).unwrap_or_default();
+        let (b2, id) = (b1.clone(), id.to_string());
+        crate::dialogs::ask_text(&wref, "Rename Space", &now, move |name| b2.rename_space(&id, name.trim()));
+    });
+    let b1 = b.clone();
+    add_id(win, "space-colour", move |arg| {
+        if let Some((id, c)) = arg.split_once('|') {
+            b1.set_space_colour(id, c.parse().unwrap_or(0));
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "space-icon", move |arg| {
+        if let Some((id, icon)) = arg.split_once('|') {
+            b1.set_space_icon(id, icon);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "space-delete", move |id| b1.delete_space(id));
+    let b1 = b.clone();
+    add(win, "next-space", move || b1.step_space(1));
+    let b1 = b.clone();
+    add(win, "previous-space", move || b1.step_space(-1));
+    for n in 1..=9 {
+        let b1 = b.clone();
+        add(win, &format!("space-{n}"), move || b1.switch_space_index(n - 1));
+    }
+
     let app = win.application().expect("app");
     for (action, keys) in [
         ("win.new-tab", vec!["<Control>t"]),
@@ -445,5 +485,8 @@ fn actions(w: &Rc<Window>) {
     }
     for n in 1..=9 {
         app.set_accels_for_action(&format!("win.tab-{n}"), &[&format!("<Control>{n}")]);
+        app.set_accels_for_action(&format!("win.space-{n}"), &[&format!("<Control><Alt>{n}")]);
     }
+    app.set_accels_for_action("win.next-space", &["<Control><Alt>Right"]);
+    app.set_accels_for_action("win.previous-space", &["<Control><Alt>Left"]);
 }

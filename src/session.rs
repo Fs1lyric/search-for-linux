@@ -13,7 +13,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 /// The first space's id: its session is the plain `session.json`.
-pub const FIRST_SPACE: &str = "00000000-0000-0000-0000-000000000000";
+pub const FIRST_SPACE: &str = "00000000-0000-0000-0000-000000000001";
 
 /// Seconds between 1970 and 2001, Foundation's reference date.
 pub const REFERENCE: f64 = 978_307_200.0;

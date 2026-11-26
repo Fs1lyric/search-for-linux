@@ -71,6 +71,13 @@ popover.menu contents { border-radius: 10px; }
 .question-keep { padding: 5px 11px; border-radius: 999px; background: @search_ink; color: @search_ground; border: none; box-shadow: none; font-size: 12px; min-height: 0; }
 .question-quiet { padding: 0; background: none; border: none; box-shadow: none; color: @search_muted; font-size: 12px; min-height: 0; }
 .question-quiet:hover { color: @search_ink; }
+.door.live { background: @greys_frame_wash; color: @search_ink; }
+.space-buttons .door { -gtk-icon-size: 13px; }
+.side.wash-1 { background: alpha(rgb(66,132,244), 0.07); border-radius: 0; }
+.side.wash-2 { background: alpha(rgb(51,168,114), 0.07); border-radius: 0; }
+.side.wash-3 { background: alpha(rgb(244,158,51), 0.07); border-radius: 0; }
+.side.wash-4 { background: alpha(rgb(229,84,102), 0.07); border-radius: 0; }
+.side.wash-5 { background: alpha(rgb(158,102,229), 0.07); border-radius: 0; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 

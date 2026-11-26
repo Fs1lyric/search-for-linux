@@ -58,6 +58,7 @@ pub struct Side {
     list: gtk::Box,
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
+    space_row: gtk::Box,
 }
 
 impl Side {
@@ -95,27 +96,102 @@ impl Side {
         scroller.set_child(Some(&list));
         root.append(&scroller);
 
-        // The foot: Settings.
+        // The foot: Settings, and the spaces' buttons with + for a new one.
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         foot.add_css_class("side-foot");
         let settings = crate::stage::door("emblem-system-symbolic", "Settings");
         settings.set_action_name(Some("win.settings"));
         foot.append(&settings);
+        let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        room.set_hexpand(true);
+        foot.append(&room);
+        let space_row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+        space_row.add_css_class("space-buttons");
+        foot.append(&space_row);
+        let plus = crate::stage::door("list-add-symbolic", "New Space");
+        plus.set_action_name(Some("win.new-space"));
+        foot.append(&plus);
         root.append(&foot);
 
-        let side = Rc::new(Side { root, pins, list, browser: browser.clone(), rows: RefCell::new(vec![]) });
+        let side = Rc::new(Side { root, pins, list, browser: browser.clone(), rows: RefCell::new(vec![]), space_row });
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
             match e {
                 Event::Tabs | Event::Active => s.rebuild(),
+                Event::Space => {
+                    s.rebuild();
+                    s.spaces();
+                }
                 Event::Tab(id, Change::Title | Change::Icon | Change::Pin | Change::Address | Change::Built) => s.refresh(id),
                 Event::Tab(id, Change::Loading) if s.spinning(id) => s.refresh(id),
                 _ => {}
             }
         });
         side.rebuild();
+        side.spaces();
         side
+    }
+
+    /// A button for each space, the one in front lit; its menu renames it,
+    /// gives it an icon or a colour, or deletes it.
+    fn spaces(&self) {
+        while let Some(c) = self.space_row.first_child() {
+            self.space_row.remove(&c);
+        }
+        let spaces = self.browser.spaces();
+        self.space_row.set_visible(spaces.len() > 1);
+        let here = self.browser.space.borrow().clone();
+        let root = self.root.clone();
+        for s in spaces {
+            let b = crate::stage::door(crate::spaces::gtk_icon(s.symbol()), &s.name);
+            if s.id == here {
+                b.add_css_class("live");
+            }
+            let browser = self.browser.clone();
+            let id = s.id.clone();
+            b.connect_clicked(move |_| browser.switch_space(&id));
+            let click = gtk::GestureClick::new();
+            click.set_button(3);
+            let id = s.id.clone();
+            let first = s.is_first();
+            let b2 = b.clone();
+            click.connect_pressed(move |_, _, _, _| {
+                let menu = gtk::gio::Menu::new();
+                menu.append(Some("Rename Space…"), Some(&format!("win.space-rename::{id}")));
+                let colours = gtk::gio::Menu::new();
+                for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
+                    colours.append(Some(name), Some(&format!("win.space-colour::{id}|{i}")));
+                }
+                menu.append_submenu(Some("Colour"), &colours);
+                let icons = gtk::gio::Menu::new();
+                for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
+                    icons.append(Some(name), Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])));
+                }
+                menu.append_submenu(Some("Icon"), &icons);
+                if !first {
+                    menu.append(Some("Delete Space"), Some(&format!("win.space-delete::{id}")));
+                }
+                let pop = gtk::PopoverMenu::from_model(Some(&menu));
+                pop.set_parent(&b2);
+                pop.set_has_arrow(false);
+                pop.connect_closed(|p| {
+                    let p = p.clone();
+                    glib::idle_add_local_once(move || p.unparent());
+                });
+                pop.popup();
+            });
+            b.add_controller(click);
+            self.space_row.append(&b);
+        }
+        // The column wears the space's colour, faintly (Spaces.wash).
+        let space = self.browser.space();
+        for i in 1..6 {
+            root.remove_css_class(&format!("wash-{i}"));
+        }
+        if crate::spaces::wash(space.colour, crate::style::dark()).is_some() {
+            root.add_css_class(&format!("wash-{}", space.colour));
+        }
     }
 
     fn rebuild(&self) {
