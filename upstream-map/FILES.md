@@ -24,7 +24,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B01 Address + omnibox — 14 files, 4,062 lines
 
 - [x] `Address.swift` (157)
-- [ ] `AddressCommands.swift` (201)
+- [x] `AddressCommands.swift` (201)
 - [ ] `AddressLine.swift` (157)
 - [x] `EmailTypo.swift` (100)
 - [x] `Engine.swift` (91)
@@ -210,7 +210,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `OptIn.swift` (507)
 - [x] `Settings.swift` (1,874)
 - [x] `SettingsIndex.swift` (1,203)
-- [ ] `Shortcuts.swift` (669)
+- [x] `Shortcuts.swift` (669)
 - [ ] `ShortcutsPage.swift` (256)
 - [ ] `ThemesPage.swift` (325)
 - [ ] `Welcome.swift` (603)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 56 of 220 files.**
+**Ported: 58 of 220 files.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

@@ -169,6 +169,16 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   engine_suggest ← EngineSuggest (engine's words under the field, libsoup), site_search ← SiteSearch.
   Whole tree formatted with cargo fmt. FILES.md now ticks itself from each module's "Port of" line.
 
-Next, in order: B01 rest (AddressCommands, Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
+- 2026-11-26 (3): shortcuts ← Shortcuts (KeyCombo, Command.all with upstream's ids/titles/keys/order,
+  ShortcutStore under "shortcuts"; the window's accelerators come from it now, and follow changes).
+  platform/keys.rs puts ⌘⌥⇧⌃ on a PC keyboard (⌘→Ctrl, ⌥→Alt, ⌃→Ctrl+Alt, ⌃Tab→Ctrl+Tab) plus the
+  usual Linux extras (F5, F6, Alt+arrows, Ctrl+PgUp/PgDn, F12); `said()` rewrites upstream's ⌘ words.
+  address_commands ← AddressCommands (words, near misses, menu commands + Settings pages in the field,
+  Return runs a command on top). Commands whose action isn't ported (Run::NotYet) aren't offered.
+  Owed: tabs.recent steps to the next tab until TabSwitcher is ported; private tabs (newPrivateTab);
+  Settings › Shortcuts editor (ShortcutsPage); upstream's texts still say ⌘ (run them through `said`).
+  tools/xin.py `key Control_L+t` presses combos in headless checks.
+
+Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
