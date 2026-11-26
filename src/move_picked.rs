@@ -190,7 +190,8 @@ pub(crate) mod tests {
     /// WebKit ties its main run loop to the first thread that touches it,
     /// and a page made on any other thread waits on that loop forever. So
     /// every test that makes tabs runs on one long-lived thread, one at a
-    /// time, its panic handed back to the test's own thread.
+    /// time, its panic handed back to the test's own thread. Run them under
+    /// tools/headless.sh, so GTK has a display to set up on.
     pub(crate) fn on_webkit(test: impl FnOnce() + Send + 'static) {
         type Job = (
             Box<dyn FnOnce() + Send>,
@@ -203,6 +204,9 @@ pub(crate) mod tests {
             std::thread::Builder::new()
                 .name("webkit-tests".into())
                 .spawn(move || {
+                    // A test that brings a tab to the front builds its page,
+                    // a GTK widget: GTK set up here, the thread it lives on.
+                    let _ = gtk::init();
                     for (job, done) in rx {
                         let _ = done.send(std::panic::catch_unwind(
                             std::panic::AssertUnwindSafe(job),
