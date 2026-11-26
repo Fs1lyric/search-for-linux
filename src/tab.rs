@@ -22,6 +22,8 @@ pub enum Change {
     Pin,
     Built,
     Picking,
+    Offer,
+    Field,
 }
 
 pub struct Tab {
@@ -58,6 +60,12 @@ pub struct Tab {
     pub on_build: RefCell<Option<Box<dyn Fn(&TabRef, &webkit6::WebView)>>>,
     me: RefCell<Weak<Tab>>,
     armed: RefCell<Option<String>>,
+    named: RefCell<Option<(String, String, f64)>>,
+    sent: RefCell<Option<(String, String, String, bool, f64)>>,
+    /// The save offer waiting for an answer.
+    pub credentials: RefCell<Option<crate::forms::Offer>>,
+    /// The sign-in box with the caret, on the page.
+    pub field: RefCell<Option<(f64, f64, f64, f64)>>,
     pub reader: Cell<bool>,
     pub picking: Cell<bool>,
 }
@@ -67,6 +75,7 @@ impl Tab {
         let content = webkit6::UserContentManager::new();
         crate::shield::protect(&content);
         content.register_script_message_handler("officeVeil", Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::forms::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -95,12 +104,17 @@ impl Tab {
             on_build: RefCell::new(None),
             me: RefCell::new(Weak::new()),
             armed: RefCell::new(None),
+            named: RefCell::new(None),
+            sent: RefCell::new(None),
+            credentials: RefCell::new(None),
+            field: RefCell::new(None),
             reader: Cell::new(false),
             picking: Cell::new(false),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
         tab.arm(None);
         tab.hear_veils();
+        tab.hear_forms();
         tab
     }
 
@@ -183,8 +197,12 @@ impl Tab {
         }});
         view.connect_load_changed({ let me = me.clone(); move |v, e| {
             if let Some(t) = me.upgrade() {
+                if e == webkit6::LoadEvent::Finished {
+                    t.settle_sign_in(true);
+                }
                 if e == webkit6::LoadEvent::Committed {
                     t.reader.set(false);
+                    *t.field.borrow_mut() = None;
                     *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                     *t.failure.borrow_mut() = None;
                 }
@@ -352,6 +370,21 @@ impl Tab {
             )
         };
         c.add_script(&search(&crate::curtain::picker(), true));
+        c.add_script(&webkit6::UserScript::for_world(
+            crate::forms::SCRIPT,
+            webkit6::UserContentInjectedFrames::AllFrames,
+            webkit6::UserScriptInjectionTime::End,
+            crate::web::WORLD,
+            &[],
+            &[],
+        ));
+        c.add_script(&webkit6::UserScript::new(
+            crate::forms::WITHOUT_PASSKEYS,
+            webkit6::UserContentInjectedFrames::AllFrames,
+            webkit6::UserScriptInjectionTime::Start,
+            &[],
+            &[],
+        ));
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
             c.add_script(&s);
         }
@@ -376,6 +409,109 @@ impl Tab {
                 Some(crate::curtain::Said::Trouble(_)) | None => {}
             }
         });
+    }
+
+    fn hear_forms(&self) {
+        let me = self.me.borrow().clone();
+        self.content.connect_script_message_received(Some(crate::forms::NAME), move |_, value| {
+            let Some(t) = me.upgrade() else { return };
+            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
+            if std::env::var_os("SEARCH_TRACE").is_some() {
+                eprintln!("forms: {body}");
+            }
+            match crate::forms::read(&body) {
+                Some(crate::forms::Said::Submit { user, password }) => t.sent_sign_in(&user, &password),
+                Some(crate::forms::Said::Name(user)) => t.gave_name(&user),
+                Some(crate::forms::Said::Settled) => t.settle_sign_in(false),
+                Some(crate::forms::Said::Focus { rect, passwords, .. }) => {
+                    *t.field.borrow_mut() = rect.filter(|_| passwords);
+                    t.tell(Change::Field);
+                }
+                _ => {}
+            }
+        });
+    }
+
+    fn gave_name(&self, user: &str) {
+        let Some(host) = self.page_host() else { return };
+        if user.is_empty() || user.chars().count() > 256 {
+            return;
+        }
+        *self.named.borrow_mut() = Some((crate::vault::registrable(&host), user.to_string(), crate::session::now()));
+    }
+
+    fn given_name(&self) -> Option<String> {
+        let (site, user, at) = self.named.borrow().clone()?;
+        let host = self.page_host()?;
+        (crate::session::now() - at < 300.0 && crate::vault::registrable(&host) == site).then_some(user)
+    }
+
+    pub fn page_host(&self) -> Option<String> {
+        url::Url::parse(&self.page_address()?).ok()?.host_str().map(|h| h.to_lowercase())
+    }
+
+    fn sent_sign_in(&self, user: &str, password: &str) {
+        let Some(host) = self.page_host() else { return };
+        let bare = host.strip_prefix("www.").unwrap_or(&host).to_string();
+        let user = if user.is_empty() { self.given_name().unwrap_or_default() } else { user.to_string() };
+        let clear = self.page_address().is_some_and(|a| a.starts_with("http:"));
+        *self.sent.borrow_mut() = Some((bare, user, password.to_string(), clear, crate::session::now()));
+    }
+
+    /// A sign-in that was sent, offered for saving once it has worked: the
+    /// page moved on and has no password box any more.
+    pub fn settle_sign_in(&self, navigated: bool) {
+        let Some(sent) = self.sent.borrow().clone() else { return };
+        if crate::session::now() - sent.4 >= 45.0 {
+            *self.sent.borrow_mut() = None;
+            return;
+        }
+        if !navigated {
+            let me = self.me.borrow().clone();
+            let stamp = sent.4;
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
+                if let Some(t) = me.upgrade() {
+                    if t.sent.borrow().as_ref().is_some_and(|s| s.4 == stamp) {
+                        t.settle_sign_in(true);
+                    }
+                }
+            });
+            return;
+        }
+        let Some(view) = self.built() else { return };
+        let me = self.me.borrow().clone();
+        view.evaluate_javascript(
+            "!!(window.__officeForms && window.__officeForms.hasPassword())",
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| {
+                let Some(t) = me.upgrade() else { return };
+                if r.ok().is_some_and(|v| v.to_boolean()) {
+                    return;
+                }
+                let Some((host, user, password, clear, _)) = t.sent.borrow_mut().take() else { return };
+                *t.named.borrow_mut() = None;
+                *t.credentials.borrow_mut() = crate::forms::offer_for(&host, &user, &password, clear);
+                t.tell(Change::Offer);
+            },
+        );
+    }
+
+    /// Fills a saved account into the page's sign-in box.
+    pub fn fill(&self, user: &str, password: &str) {
+        let Some(view) = self.built() else { return };
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("user", user);
+        args.insert("password", password);
+        view.call_async_javascript_function(
+            "return window.__officeForms ? window.__officeForms.fill(user, password) : false",
+            Some(&args.end()),
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            |_| {},
+        );
     }
 
     /// What is hidden on this site, put on the page now.

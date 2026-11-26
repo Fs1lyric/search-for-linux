@@ -48,7 +48,8 @@ pub fn run() {
 
 /// Steps for a headless run (SEARCH_OPEN="url:…;wait:2;cmd:new-tab;type:…;shot:path;quit").
 pub fn script(w: &std::rc::Rc<crate::windows::Window>, steps: &str) {
-    let steps: Vec<String> = steps.split(';').map(String::from).collect();
+    let sep = if steps.contains('\n') { '\n' } else { ';' };
+    let steps: Vec<String> = steps.split(sep).map(String::from).filter(|s| !s.is_empty()).collect();
     run_steps(w.clone(), steps, 0);
 }
 
@@ -69,6 +70,18 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             w.browser.tell(crate::browser::Event::Field);
         }
         "go" => w.browser.commit(&arg),
+        "x" => {
+            // Real clicks and keys through XTEST (tools/xin.py), for tests.
+            let tool = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/xin.py");
+            let args: Vec<&str> = arg.splitn(3, ' ').collect();
+            let _ = std::process::Command::new("python3").arg(tool).args(&args).status();
+        }
+        "js" => {
+            if let Some(v) = w.browser.active().and_then(|t| t.built()) {
+                use webkit6::prelude::*;
+                v.evaluate_javascript(&arg, None, None, gtk::gio::Cancellable::NONE, |_| {});
+            }
+        }
         "shot" => crate::app::shot(&w.window, &arg),
         "quit" => {
             w.browser.save_now();

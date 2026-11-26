@@ -109,7 +109,8 @@ impl Side {
             let Some(s) = weak.upgrade() else { return };
             match e {
                 Event::Tabs | Event::Active => s.rebuild(),
-                Event::Tab(id, Change::Title | Change::Icon | Change::Pin | Change::Address) => s.refresh(id),
+                Event::Tab(id, Change::Title | Change::Icon | Change::Pin | Change::Address | Change::Built) => s.refresh(id),
+                Event::Tab(id, Change::Loading) if s.spinning(id) => s.refresh(id),
                 _ => {}
             }
         });
@@ -140,6 +141,23 @@ impl Side {
         }
         self.list.append(&self.new_tab_row());
         *self.rows.borrow_mut() = rows;
+    }
+
+    /// Whether a row's spinner no longer says what the tab is doing.
+    fn spinning(&self, id: &str) -> bool {
+        let Some(t) = self.browser.tab(id) else { return false };
+        let shown = self.rows.borrow().iter().find(|(r, _)| r == id).map(|(_, w)| {
+            let mut c = w.first_child();
+            let mut spinning = false;
+            while let Some(x) = c {
+                if x.is::<gtk::Spinner>() {
+                    spinning = true;
+                }
+                c = x.next_sibling();
+            }
+            spinning
+        });
+        shown.is_some_and(|s| s != t.loading.get())
     }
 
     fn refresh(&self, _id: &str) {

@@ -62,6 +62,9 @@ pub fn settings(shy: bool) -> webkit6::Settings {
     s.set_enable_media_stream(true);
     s.set_enable_encrypted_media(true);
     crate::privacy::apply(&s, shy);
+    if crate::store::testing() {
+        s.set_enable_write_console_messages_to_stdout(true);
+    }
     s
 }
 

@@ -43,6 +43,10 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::page_find::PageFind::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let questions = crate::page_questions::Questions::new(&browser);
+    stage.root.add_overlay(&questions.bar);
+    stage.root.add_overlay(&questions.accounts);
+    std::mem::forget(questions);
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
