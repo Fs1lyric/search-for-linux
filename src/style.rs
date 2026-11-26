@@ -102,6 +102,12 @@ popover.menu contents { border-radius: 10px; }
 .icon-tile .tile-close { min-width: 15px; min-height: 15px; padding: 0; border-radius: 999px; background: alpha(@search_ink, 0.07); color: @search_muted; -gtk-icon-size: 8px; }
 .icon-tile .corner-speaker { min-width: 13px; min-height: 13px; padding: 0; margin: -3px; border-radius: 999px; background: @search_ground; box-shadow: inset 0 0 0 1px @search_hairline; color: @search_muted; -gtk-icon-size: 7px; }
 .group-heading.compact { font-size: 10px; font-weight: 600; color: @search_muted; border-radius: 6px; }
+.side-panel { background: @search_ground; border-radius: 10px; box-shadow: inset 0 0 0 1px @search_hairline; margin: 8px 8px 8px 0; }
+.side-panel-line { padding: 8px 12px; }
+.side-panel-name { font-size: 12.5px; font-weight: 600; color: @search_ink; }
+.side-panel-edge { min-width: 8px; }
+.side-panel-edge .edge-grip { min-width: 3px; min-height: 28px; border-radius: 999px; background: transparent; }
+.side-panel-edge:hover .edge-grip { background: alpha(@search_ink, 0.2); }
 .pin-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); }
 .row-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); padding-left: 10px; color: @search_muted; }
 popover.pin-preview > contents { background: none; border: none; box-shadow: none; padding: 6px; }

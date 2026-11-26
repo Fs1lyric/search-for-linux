@@ -57,6 +57,7 @@ mod settings;
 mod shield;
 mod shortcuts;
 mod side;
+mod side_panel;
 mod site_search;
 mod sleep;
 mod spaces;
