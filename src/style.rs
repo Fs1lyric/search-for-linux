@@ -57,6 +57,7 @@ window.search.edge { background: @search_ground; }
 .offer:hover { background: @search_hover; }
 .offer.picked { background: @search_wash; }
 .offer-mark { font-size: 10px; font-weight: 500; border-radius: 3px; background: alpha(@search_ink, 0.06); color: @search_muted; }
+.offer-glass { color: @search_muted; -gtk-icon-size: 12px; }
 .offer-title { font-size: 13px; color: @search_ink; }
 .offer-address { font-size: 12px; color: @search_muted; }
 .offer-tag { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }

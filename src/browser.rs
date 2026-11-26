@@ -500,6 +500,29 @@ impl Browser {
         engine::url(text, &self.engine().template(&custom))
     }
 
+    /// Where the field asks the engine about what is typed, if anywhere
+    /// (EngineSuggest.swift): only with the switch on, never from a private
+    /// tab, never for a keyword's words, and only for words that may leave.
+    pub fn engine_question(&self, typed: &str) -> Option<String> {
+        if !prefs::with(|p| p.engine_suggests())
+            || self.switching.get()
+            || self.active().is_some_and(|t| t.shy)
+            || !crate::engine_suggest::sendable(typed)
+        {
+            return None;
+        }
+        if Keyword::find(typed, &self.keywords()).is_some() {
+            return None;
+        }
+        let custom = prefs::with(|p| p.custom_suggest());
+        crate::engine_suggest::url(
+            typed.trim(),
+            self.engine(),
+            &custom,
+            crate::engine_suggest::test_endpoint().as_deref(),
+        )
+    }
+
     pub fn keywords(&self) -> Vec<Keyword> {
         prefs::with(|p| p.store().get("search.keywords").unwrap_or_default())
     }

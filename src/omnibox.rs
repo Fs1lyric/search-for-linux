@@ -25,6 +25,10 @@ pub struct Omnibox {
     ending: RefCell<Option<String>>,
     syncing: Cell<bool>,
     deleting: Cell<bool>,
+    /// The engine's words (EngineSuggest.swift), one question at a time.
+    suggester: Rc<crate::engine_suggest::EngineSuggester>,
+    engine_words: RefCell<(String, Vec<String>)>,
+    me: RefCell<std::rc::Weak<Omnibox>>,
 }
 
 /// The words the empty field shows.
@@ -79,7 +83,11 @@ impl Omnibox {
             ending: RefCell::new(None),
             syncing: Cell::new(false),
             deleting: Cell::new(false),
+            suggester: Rc::new(Default::default()),
+            engine_words: RefCell::new((String::new(), vec![])),
+            me: RefCell::new(std::rc::Weak::new()),
         });
+        *o.me.borrow_mut() = Rc::downgrade(&o);
         o.wire();
         o.sync();
         o
@@ -292,11 +300,109 @@ impl Omnibox {
         while let Some(r) = self.list.first_child() {
             self.list.remove(&r);
         }
-        for s in &offers {
+        *self.offers.borrow_mut() = offers;
+        self.ask_engine(typed);
+        self.draw_offers();
+    }
+
+    fn draw_offers(&self) {
+        while let Some(r) = self.list.first_child() {
+            self.list.remove(&r);
+        }
+        let offers = self.offers.borrow();
+        for s in offers.iter() {
             self.list.append(&row(s));
         }
         self.list_card.set_visible(!offers.is_empty());
-        *self.offers.borrow_mut() = offers;
+    }
+
+    /// Browser.askEngine: the engine's words under the field's own rows; until
+    /// the answer, last time's words that still begin with these.
+    fn ask_engine(&self, typed: &str) {
+        let Some(question) = self.browser.engine_question(typed) else {
+            self.suggester.stop();
+            *self.engine_words.borrow_mut() = (String::new(), vec![]);
+            return;
+        };
+        let words = typed.trim().to_string();
+        let lower = words.to_lowercase();
+        let places: std::collections::HashSet<String> = self
+            .offers
+            .borrow()
+            .iter()
+            .map(|o| o.key.to_lowercase())
+            .collect();
+        let still: Vec<String> = self
+            .engine_words
+            .borrow()
+            .1
+            .iter()
+            .filter(|w| {
+                let l = w.to_lowercase();
+                l.starts_with(&lower) && l != lower && !places.contains(&l)
+            })
+            .cloned()
+            .collect();
+        if !still.is_empty() {
+            let more = self.engine_offers(&still);
+            self.offers.borrow_mut().extend(more);
+        }
+        let me = self.me.borrow().clone();
+        let asked = words.clone();
+        self.suggester.ask(&question, &asked, move |answer| {
+            let Some(o) = me.upgrade() else { return };
+            // Typed on since, or the field gone: nothing to answer.
+            if o.browser.typed.borrow().trim() != words
+                || !o.root.is_visible()
+                || o.browser
+                    .engine_question(&o.browser.typed.borrow())
+                    .is_none()
+            {
+                return;
+            }
+            let mine: Vec<Suggestion> = o
+                .offers
+                .borrow()
+                .iter()
+                .filter(|s| s.kind != Kind::Suggested)
+                .cloned()
+                .collect();
+            // A row of the engine's that the arrow keys are on stays put.
+            if o.picked.get() >= 0 && o.picked.get() as usize >= mine.len() {
+                return;
+            }
+            *o.engine_words.borrow_mut() = (words.clone(), answer.clone());
+            let places: std::collections::HashSet<String> =
+                mine.iter().map(|s| s.key.to_lowercase()).collect();
+            let fresh: Vec<String> = answer
+                .into_iter()
+                .filter(|w| !places.contains(&w.to_lowercase()))
+                .collect();
+            let picked = o.picked.get();
+            *o.offers.borrow_mut() = mine.into_iter().chain(o.engine_offers(&fresh)).collect();
+            o.draw_offers();
+            // The row the arrow keys were on, still picked.
+            if picked >= 0 {
+                o.picked.set(-1);
+                o.pick(picked + 1);
+            }
+        });
+    }
+
+    fn engine_offers(&self, words: &[String]) -> Vec<Suggestion> {
+        words
+            .iter()
+            .take(crate::engine_suggest::MOST)
+            .filter_map(|w| {
+                self.browser.search_url(w).map(|url| Suggestion {
+                    key: w.clone(),
+                    title: String::new(),
+                    url,
+                    kind: Kind::Suggested,
+                    tab: None,
+                })
+            })
+            .collect()
     }
 
     fn pick(&self, by: i32) {
@@ -348,10 +454,18 @@ fn row(s: &Suggestion) -> gtk::ListBoxRow {
     let r = gtk::ListBoxRow::new();
     r.add_css_class("offer");
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    let letter = gtk::Label::new(Some(&crate::tab::monogram_for(Some(&s.url))));
-    letter.add_css_class("offer-mark");
-    letter.set_size_request(14, 14);
-    b.append(&letter);
+    if s.kind == Kind::Suggested {
+        let glass = gtk::Image::from_icon_name("system-search-symbolic");
+        glass.add_css_class("offer-glass");
+        glass.set_pixel_size(12);
+        glass.set_size_request(14, 14);
+        b.append(&glass);
+    } else {
+        let letter = gtk::Label::new(Some(&crate::tab::monogram_for(Some(&s.url))));
+        letter.add_css_class("offer-mark");
+        letter.set_size_request(14, 14);
+        b.append(&letter);
+    }
     let title = if s.title.is_empty() {
         s.key.clone()
     } else {

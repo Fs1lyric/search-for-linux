@@ -12,6 +12,7 @@ mod dialogs;
 mod dusk;
 mod email_typo;
 mod engine;
+mod engine_suggest;
 mod fetching;
 mod float;
 mod forms;
