@@ -1,6 +1,13 @@
+mod address;
+mod app;
 mod design;
+mod engine;
+mod ids;
+mod internal_pages;
+mod keyword;
 mod local_text;
 mod prefs;
+mod registrable;
 mod store;
 mod window_title;
 
@@ -8,7 +15,7 @@ use gtk::prelude::*;
 use webkit6::prelude::*;
 
 fn main() {
-    let app = gtk::Application::builder().application_id("app.searchbrowser.Search").build();
+    let app = gtk::Application::builder().application_id(app::APP_ID).build();
     app.connect_activate(|app| {
         let web = webkit6::WebView::new();
         web.load_uri("data:text/html,<h1>Search</h1>");
