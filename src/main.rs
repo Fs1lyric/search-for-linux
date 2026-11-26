@@ -7,6 +7,7 @@ mod clean_link;
 mod curtain;
 mod design;
 mod dialogs;
+mod dusk;
 mod email_typo;
 mod engine;
 mod fetching;

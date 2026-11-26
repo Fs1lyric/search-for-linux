@@ -104,7 +104,7 @@ thread_local! {
 
 /// Whether the desktop asks for dark (the portal's colour scheme, through GTK).
 pub fn system_dark() -> bool {
-    gtk::is_initialized_main_thread() && gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
+    std::env::var("SEARCH_SYSTEM_DARK").is_ok()
         || std::env::var("GTK_THEME").is_ok_and(|t| t.to_lowercase().contains("dark"))
         || gtk::is_initialized_main_thread() && gtk::gio::SettingsSchemaSource::default()
             .and_then(|src| src.lookup("org.gnome.desktop.interface", true))
@@ -129,8 +129,14 @@ pub fn apply() {
         });
         provider.load_from_string(&css);
     });
+    // Pages follow the frame: prefers-color-scheme comes from here.
     if let Some(s) = gtk::Settings::default() {
-        s.set_gtk_application_prefer_dark_theme(dark());
+        let look = prefs::with(|p| p.look());
+        s.set_gtk_interface_color_scheme(match look {
+            Look::Light => gtk::InterfaceColorScheme::Light,
+            Look::Dark => gtk::InterfaceColorScheme::Dark,
+            Look::System => gtk::InterfaceColorScheme::Default,
+        });
     }
 }
 

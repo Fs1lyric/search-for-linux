@@ -30,16 +30,20 @@ for name in sys.argv[2:]:
         line = src[i]
         m = re.search(r"(?:static |private |nonisolated |fileprivate )*(?:let|var|func) (\w+)", line)
         if m: owner = m.group(1)
+        raw = line.rstrip().endswith('#"""')
         if line.rstrip().endswith('"""') and line.count('"""') == 1:
             j = i + 1
             while not src[j].strip().startswith('"""'): j += 1
             indent = len(src[j]) - len(src[j].lstrip())
             body = "\n".join(l[indent:] for l in src[i + 1:j])
-            body = re.sub(r"\\\n", "", body)
+            if not raw:
+                body = re.sub(r"\\\n", "", body)
             n += 1
             path = f"assets/js/{name}.{owner}.js"
             if os.path.exists(path) and n > 1: path = f"assets/js/{name}.{owner}.{n}.js"
-            open(path, "w").write(unescape(body) + "\n")
+            # A raw string (#"""…"""#) is as written; only \#(expr) is a hole.
+            text = re.sub(r"\\#\(([^()]*)\)", r"{{\1}}", body) if raw else unescape(body)
+            open(path, "w").write(text + "\n")
             print(path, j - i - 1, "lines")
             i = j
         i += 1

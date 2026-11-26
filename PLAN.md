@@ -125,8 +125,13 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   Ctrl+Shift+R reader, Ctrl+Shift+P float, Ctrl+Shift+H hide, Ctrl+Alt+N split, Ctrl+Y history,
   Ctrl+Shift+J downloads, Ctrl+Alt+L passwords, Ctrl+Alt+I inspector, Ctrl+Alt+1…9 / Ctrl+Alt+←→ spaces.
 
+- B12: dusk ← Dusk + DuskColours (Ctrl+Shift+D, dusk.sites). PARTLY WORKING: the script runs without
+  errors and recolours links, but a white background stayed white in the headless check. Look again.
+- Pages follow Search's look through gtk-interface-color-scheme (GTK 4.20+).
+
 Page scripts: `python3 upstream-map/js_extract.py ../search-upstream <File>` copies a file's Swift string
-scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust).
+scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust; raw
+#""" strings are copied as written).
 Headless input: SEARCH_OPEN steps `x:click X Y`, `x:type TEXT` (tools/xin.py), `js:CODE` (page),
 newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages.
 
