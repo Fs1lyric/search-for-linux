@@ -33,6 +33,7 @@ mod omnibox;
 mod page_find;
 mod page_questions;
 mod peek;
+mod pin_folders;
 mod pin_icon_home;
 mod pins;
 mod plate;
