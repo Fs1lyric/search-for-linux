@@ -157,7 +157,11 @@ impl Browser {
     /// the rows, or the end of the squares).
     pub fn set_listed(&self, id: &str, listed: bool) {
         let Some(tab) = self.tab(id) else { return };
-        if tab.pin.borrow().is_none() || (tab.listed.get() == Some(true)) == listed {
+        // A split pinned whole stays rows (see pin).
+        if tab.pin.borrow().is_none()
+            || (tab.listed.get() == Some(true)) == listed
+            || self.pinned_pair(&tab).is_some()
+        {
             return;
         }
         tab.listed.set(listed.then_some(true));
