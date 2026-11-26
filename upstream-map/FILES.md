@@ -63,7 +63,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Glass.swift` (163)
 - [x] `Lights.swift` (182)
 - [-] `LiquidTab.swift` (291)
-- [ ] `MovePicked.swift` (132)
+- [x] `MovePicked.swift` (132)
 - [ ] `PinDrop.swift` (141)
 - [x] `PinFolderViews.swift` (267)
 - [x] `PinFolders.swift` (457)
@@ -78,7 +78,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `TabBar.swift` (2,692)
 - [ ] `TabDrag.swift` (448)
 - [x] `TabGroup.swift` (34)
-- [ ] `TabGroups.swift` (413)
+- [x] `TabGroups.swift` (413)
 - [x] `TabLift.swift` (114)
 - [ ] `TabOffers.swift` (146)
 - [x] `TabShortcutHint.swift` (26)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
+**Ported: 79 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
