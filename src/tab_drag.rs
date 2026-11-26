@@ -621,60 +621,64 @@ mod tests {
 
     #[test]
     fn over_the_middle_the_zones_show_and_nothing_splits() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        zones(&drag, &b);
-        carry(&drag, &b, &t[2].id, 0.5);
-        wait(200);
-        assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
-        assert!(drag.preview.borrow().is_none(), "no split shown over the middle");
-        let (_, d, _) = drag.finish(&b, &t[2].id);
-        assert!(!matches!(d, Drop::Stage(..)), "nothing splits over the middle");
-        assert!(drag.over.borrow().is_none(), "gone once let go");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            zones(&drag, &b);
+            carry(&drag, &b, &t[2].id, 0.5);
+            wait(200);
+            assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
+            assert!(drag.preview.borrow().is_none(), "no split shown over the middle");
+            let (_, d, _) = drag.finish(&b, &t[2].id);
+            assert!(!matches!(d, Drop::Stage(..)), "nothing splits over the middle");
+            assert!(drag.over.borrow().is_none(), "gone once let go");
+        });
     }
 
     #[test]
     fn at_an_edge_the_split_takes_over() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        zones(&drag, &b);
-        carry(&drag, &b, &t[2].id, 0.95);
-        wait(200);
-        drag.test_pointer.set(Some((200.0 + 600.0 * 0.95, 200.0)));
-        drag.update(&b, &t[2].id, (0.0, 0.0));
-        assert_eq!(drag.preview.borrow().as_ref().map(|p| p.side), Some(Side::Right));
-        assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
-        let (source, d, _) = drag.finish(&b, &t[2].id);
-        assert_eq!(d, Drop::Stage(t[0].id.clone(), false));
-        b.pair(&source, &t[0].id, false);
-        let pair = b.split_for(&t[0].id).expect("paired");
-        assert_eq!(pair.tabs, vec![t[0].id.clone(), t[2].id.clone()]);
-        assert!(drag.over.borrow().is_none());
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            zones(&drag, &b);
+            carry(&drag, &b, &t[2].id, 0.95);
+            wait(200);
+            drag.test_pointer.set(Some((200.0 + 600.0 * 0.95, 200.0)));
+            drag.update(&b, &t[2].id, (0.0, 0.0));
+            assert_eq!(drag.preview.borrow().as_ref().map(|p| p.side), Some(Side::Right));
+            assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
+            let (source, d, _) = drag.finish(&b, &t[2].id);
+            assert_eq!(d, Drop::Stage(t[0].id.clone(), false));
+            b.pair(&source, &t[0].id, false);
+            let pair = b.split_for(&t[0].id).expect("paired");
+            assert_eq!(pair.tabs, vec![t[0].id.clone(), t[2].id.clone()]);
+            assert!(drag.over.borrow().is_none());
+        });
     }
 
     #[test]
     fn off_the_page_no_zones() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        zones(&drag, &b);
-        carry(&drag, &b, &t[2].id, 0.5);
-        assert!(drag.over.borrow().is_some());
-        drag.test_pointer.set(Some((40.0, 200.0)));
-        drag.update(&b, &t[2].id, (0.0, 0.0));
-        assert!(drag.over.borrow().is_none(), "gone off the page");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            zones(&drag, &b);
+            carry(&drag, &b, &t[2].id, 0.5);
+            assert!(drag.over.borrow().is_some());
+            drag.test_pointer.set(Some((40.0, 200.0)));
+            drag.update(&b, &t[2].id, (0.0, 0.0));
+            assert!(drag.over.borrow().is_none(), "gone off the page");
+        });
     }
 
     #[test]
     fn the_page_of_the_carried_tab_itself_shows_none() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        zones(&drag, &b);
-        carry(&drag, &b, &t[0].id, 0.5);
-        assert!(drag.over.borrow().is_none(), "a page can't be split with itself");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            zones(&drag, &b);
+            carry(&drag, &b, &t[0].id, 0.5);
+            assert!(drag.over.borrow().is_none(), "a page can't be split with itself");
+        });
     }
 
     /// The rows: one 0–28, two 30–58, three 58–86 (two + three a pair), four
@@ -707,51 +711,54 @@ mod tests {
 
     #[test]
     fn carried_on_without_stopping_stays_a_pair() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        column(&drag, &b, &t);
-        down(&drag, &b, &t[2].id, 82.0, 94.0);
-        assert!(drag.leaving.borrow().is_none(), "nothing shown");
-        let (_, d, _) = drag.finish(&b, &t[2].id);
-        assert_eq!(d, Drop::Outside, "let go as one");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            column(&drag, &b, &t);
+            down(&drag, &b, &t[2].id, 82.0, 94.0);
+            assert!(drag.leaving.borrow().is_none(), "nothing shown");
+            let (_, d, _) = drag.finish(&b, &t[2].id);
+            assert_eq!(d, Drop::Outside, "let go as one");
+        });
     }
 
     #[test]
     fn at_rest_over_another_tab_shows_it_then_separates() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        column(&drag, &b, &t);
-        down(&drag, &b, &t[2].id, 82.0, 94.0);
-        // The look again a hand at rest gets (no main loop in a test).
-        wait(320);
-        drag.look(&b, drag.pointer_in(&b));
-        assert_eq!(drag.leaving.borrow().clone(), Some(t[2].id.clone()), "the half held leaves");
-        let (source, d, _) = drag.finish(&b, &t[2].id);
-        assert_eq!(d, Drop::Strip(Some(t[3].id.clone())));
-        b.drop_tab_into_strip(&source, Some(&t[3].id));
-        assert!(b.split_for(&t[1].id).is_none(), "apart, as shown");
-        assert!(drag.leaving.borrow().is_none(), "nothing shown once let go");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            column(&drag, &b, &t);
+            down(&drag, &b, &t[2].id, 82.0, 94.0);
+            // The look again a hand at rest gets (no main loop in a test).
+            wait(320);
+            drag.look(&b, drag.pointer_in(&b));
+            assert_eq!(drag.leaving.borrow().clone(), Some(t[2].id.clone()), "the half held leaves");
+            let (source, d, _) = drag.finish(&b, &t[2].id);
+            assert_eq!(d, Drop::Strip(Some(t[3].id.clone())));
+            b.drop_tab_into_strip(&source, Some(&t[3].id));
+            assert!(b.split_for(&t[1].id).is_none(), "apart, as shown");
+            assert!(drag.leaving.borrow().is_none(), "nothing shown once let go");
+        });
     }
 
     #[test]
     fn back_over_its_own_place_takes_the_separation_back() {
-        let _turn = crate::move_picked::tests::turn();
-        let (b, t) = browser("test-tab-drag");
-        let drag = TabDrag::default();
-        column(&drag, &b, &t);
-        down(&drag, &b, &t[2].id, 82.0, 94.0);
-        // The look again a hand at rest gets (no main loop in a test).
-        wait(320);
-        drag.look(&b, drag.pointer_in(&b));
-        assert_eq!(drag.leaving.borrow().clone(), Some(t[2].id.clone()));
-        for y in [90.0, 86.0, 82.0, 78.0] {
-            drag.test_pointer.set(Some((100.0, y)));
-            drag.update(&b, &t[2].id, (0.0, 0.0));
-        }
-        assert!(drag.leaving.borrow().is_none(), "taken back");
-        let (_, d, _) = drag.finish(&b, &t[2].id);
-        assert_eq!(d, Drop::Outside, "still a pair");
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, t) = browser("test-tab-drag");
+            let drag = TabDrag::default();
+            column(&drag, &b, &t);
+            down(&drag, &b, &t[2].id, 82.0, 94.0);
+            // The look again a hand at rest gets (no main loop in a test).
+            wait(320);
+            drag.look(&b, drag.pointer_in(&b));
+            assert_eq!(drag.leaving.borrow().clone(), Some(t[2].id.clone()));
+            for y in [90.0, 86.0, 82.0, 78.0] {
+                drag.test_pointer.set(Some((100.0, y)));
+                drag.update(&b, &t[2].id, (0.0, 0.0));
+            }
+            assert!(drag.leaving.borrow().is_none(), "taken back");
+            let (_, d, _) = drag.finish(&b, &t[2].id);
+            assert_eq!(d, Drop::Outside, "still a pair");
+        });
     }
 }

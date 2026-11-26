@@ -187,11 +187,39 @@ pub(crate) mod tests {
     use crate::tab::TabRef;
     use crate::tab_groups::GroupDropTarget;
 
-    /// WebKit's objects can't be made on two threads at once: tests that
-    /// make tabs take turns.
-    static WEBKIT: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    pub(crate) fn turn() -> std::sync::MutexGuard<'static, ()> {
-        WEBKIT.lock().unwrap_or_else(|e| e.into_inner())
+    /// WebKit ties its main run loop to the first thread that touches it,
+    /// and a page made on any other thread waits on that loop forever. So
+    /// every test that makes tabs runs on one long-lived thread, one at a
+    /// time, its panic handed back to the test's own thread.
+    pub(crate) fn on_webkit(test: impl FnOnce() + Send + 'static) {
+        type Job = (
+            Box<dyn FnOnce() + Send>,
+            std::sync::mpsc::Sender<std::thread::Result<()>>,
+        );
+        static JOBS: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> =
+            std::sync::OnceLock::new();
+        let jobs = JOBS.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<Job>();
+            std::thread::Builder::new()
+                .name("webkit-tests".into())
+                .spawn(move || {
+                    for (job, done) in rx {
+                        let _ = done.send(std::panic::catch_unwind(
+                            std::panic::AssertUnwindSafe(job),
+                        ));
+                    }
+                })
+                .expect("webkit test thread");
+            std::sync::Mutex::new(tx)
+        });
+        let (done, result) = std::sync::mpsc::channel();
+        jobs.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .send((Box::new(test), done))
+            .expect("webkit test thread alive");
+        if let Err(panic) = result.recv().expect("webkit test finished") {
+            std::panic::resume_unwind(panic);
+        }
     }
 
     const CTRL: Held = Held {
@@ -256,130 +284,136 @@ pub(crate) mod tests {
 
     #[test]
     fn the_menu_moves_them_all_in_order_and_one_undo_brings_them_back() {
-        let _t = turn();
-        super::forget_move();
-        let (b, t, work, five) = set_up_picked();
-        let before = state(&b);
-        b.move_many_to_group(&b.picked_tabs(), Some(&work));
-        let mut want = vec![t[0].clone()];
-        want.extend(five);
-        assert_eq!(
-            ids(&b.tabs_in(Some(&work))),
-            ids(&want),
-            "after Work's own, in their order"
-        );
-        assert!(b.can_undo_move());
-        b.undo_move();
-        assert_eq!(state(&b), before, "every one back, in one step");
-        assert!(!b.can_undo_move(), "nothing more to undo");
+        on_webkit(|| {
+            super::forget_move();
+            let (b, t, work, five) = set_up_picked();
+            let before = state(&b);
+            b.move_many_to_group(&b.picked_tabs(), Some(&work));
+            let mut want = vec![t[0].clone()];
+            want.extend(five);
+            assert_eq!(
+                ids(&b.tabs_in(Some(&work))),
+                ids(&want),
+                "after Work's own, in their order"
+            );
+            assert!(b.can_undo_move());
+            b.undo_move();
+            assert_eq!(state(&b), before, "every one back, in one step");
+            assert!(!b.can_undo_move(), "nothing more to undo");
+        });
     }
 
     #[test]
     fn a_drag_of_one_takes_the_picked_with_it() {
-        let _t = turn();
-        super::forget_move();
-        let (b, t, work, five) = set_up_picked();
-        let before = state(&b);
-        b.move_to_target(
-            &t[5],
-            &GroupDropTarget {
-                group: work.clone(),
-                member: Some(t[0].id.clone()),
-                after: false,
-            },
-            false,
-        );
-        let mut want = five;
-        want.push(t[0].clone());
-        assert_eq!(
-            ids(&b.tabs_in(Some(&work))),
-            ids(&want),
-            "before Work's tab, in their order"
-        );
-        b.undo_move();
-        assert_eq!(state(&b), before);
+        on_webkit(|| {
+            super::forget_move();
+            let (b, t, work, five) = set_up_picked();
+            let before = state(&b);
+            b.move_to_target(
+                &t[5],
+                &GroupDropTarget {
+                    group: work.clone(),
+                    member: Some(t[0].id.clone()),
+                    after: false,
+                },
+                false,
+            );
+            let mut want = five;
+            want.push(t[0].clone());
+            assert_eq!(
+                ids(&b.tabs_in(Some(&work))),
+                ids(&want),
+                "before Work's tab, in their order"
+            );
+            b.undo_move();
+            assert_eq!(state(&b), before);
+        });
     }
 
     #[test]
     fn new_group_holds_them_in_order_and_undo_takes_it_away() {
-        let _t = turn();
-        super::forget_move();
-        let (b, _, work, five) = set_up_picked();
-        let before = state(&b);
-        let fresh = b
-            .add_tab_group_containing(&b.picked_tabs())
-            .expect("a group");
-        assert_eq!(ids(&b.tabs_in(Some(&fresh))), ids(&five));
-        let groups: Vec<String> = b.tab_groups.borrow().iter().map(|g| g.id.clone()).collect();
-        assert_eq!(groups, vec![work, fresh]);
-        b.undo_move();
-        assert_eq!(state(&b), before, "the new group goes, the five back");
+        on_webkit(|| {
+            super::forget_move();
+            let (b, _, work, five) = set_up_picked();
+            let before = state(&b);
+            let fresh = b
+                .add_tab_group_containing(&b.picked_tabs())
+                .expect("a group");
+            assert_eq!(ids(&b.tabs_in(Some(&fresh))), ids(&five));
+            let groups: Vec<String> = b.tab_groups.borrow().iter().map(|g| g.id.clone()).collect();
+            assert_eq!(groups, vec![work, fresh]);
+            b.undo_move();
+            assert_eq!(state(&b), before, "the new group goes, the five back");
+        });
     }
 
     #[test]
     fn a_change_since_the_move_keeps_it_from_being_undone() {
-        let _t = turn();
-        super::forget_move();
-        let (b, t, work, _) = set_up_picked();
-        b.move_many_to_group(&b.picked_tabs(), Some(&work));
-        b.move_to_group(&t[3], Some(&work));
-        assert!(!b.can_undo_move(), "the row isn't as the move left it");
-        let after = state(&b);
-        b.undo_move();
-        assert_eq!(state(&b), after, "nothing undone");
+        on_webkit(|| {
+            super::forget_move();
+            let (b, t, work, _) = set_up_picked();
+            b.move_many_to_group(&b.picked_tabs(), Some(&work));
+            b.move_to_group(&t[3], Some(&work));
+            assert!(!b.can_undo_move(), "the row isn't as the move left it");
+            let after = state(&b);
+            b.undo_move();
+            assert_eq!(state(&b), after, "nothing undone");
+        });
     }
 
     #[test]
     fn one_tab_not_picked_moves_alone() {
-        let _t = turn();
-        super::forget_move();
-        let (b, t) = browser();
-        let work = b.add_tab_group(&t[0]);
-        b.set_active_for_test(&t[2].id);
-        b.move_to_target(&t[4], &GroupDropTarget::group(&work), false);
-        assert_eq!(
-            ids(&b.tabs_in(Some(&work))),
-            ids(&[t[0].clone(), t[4].clone()])
-        );
-        assert_eq!(b.group_of(&t[3]), None);
+        on_webkit(|| {
+            super::forget_move();
+            let (b, t) = browser();
+            let work = b.add_tab_group(&t[0]);
+            b.set_active_for_test(&t[2].id);
+            b.move_to_target(&t[4], &GroupDropTarget::group(&work), false);
+            assert_eq!(
+                ids(&b.tabs_in(Some(&work))),
+                ids(&[t[0].clone(), t[4].clone()])
+            );
+            assert_eq!(b.group_of(&t[3]), None);
+        });
     }
 
     // TabSelectionTests.testCommandTogglesAndShiftSelectsVisibleRange
     #[test]
     fn command_toggles_and_shift_selects_visible_range() {
-        let _t = turn();
-        let b = Browser::new("test-selection");
-        for word in ["one", "two", "three", "four"] {
-            let t = crate::tab::Tab::new(false, "test-selection");
-            t.restore(&format!("https://{word}.example/"), word, None);
-            b.tabs.borrow_mut().push(t);
-        }
-        let tabs = b.shown_tabs();
-        assert_eq!(tabs.len(), 4);
-        b.set_active_for_test(&tabs[3].id);
-        b.extend_tab_selection(&tabs[0], CTRL);
-        b.extend_tab_selection(&tabs[2], CTRL);
-        let sel = |v: &[usize]| -> std::collections::HashSet<String> {
-            v.iter().map(|i| tabs[*i].id.clone()).collect()
-        };
-        assert_eq!(*b.selected.borrow(), sel(&[0, 2, 3]));
-        assert_eq!(
-            b.selected_tab_links(),
-            [
-                "https://one.example/",
-                "https://three.example/",
-                "https://four.example/"
-            ]
-        );
-        let shift = Held {
-            command: false,
-            shift: true,
-        };
-        b.extend_tab_selection(&tabs[1], shift);
-        assert_eq!(*b.selected.borrow(), sel(&[1, 2]));
-        b.extend_tab_selection(&tabs[2], CTRL);
-        assert_eq!(*b.selected.borrow(), sel(&[1]));
-        b.clear_tab_selection();
-        assert!(b.selected.borrow().is_empty());
+        on_webkit(|| {
+            let b = Browser::new("test-selection");
+            for word in ["one", "two", "three", "four"] {
+                let t = crate::tab::Tab::new(false, "test-selection");
+                t.restore(&format!("https://{word}.example/"), word, None);
+                b.tabs.borrow_mut().push(t);
+            }
+            let tabs = b.shown_tabs();
+            assert_eq!(tabs.len(), 4);
+            b.set_active_for_test(&tabs[3].id);
+            b.extend_tab_selection(&tabs[0], CTRL);
+            b.extend_tab_selection(&tabs[2], CTRL);
+            let sel = |v: &[usize]| -> std::collections::HashSet<String> {
+                v.iter().map(|i| tabs[*i].id.clone()).collect()
+            };
+            assert_eq!(*b.selected.borrow(), sel(&[0, 2, 3]));
+            assert_eq!(
+                b.selected_tab_links(),
+                [
+                    "https://one.example/",
+                    "https://three.example/",
+                    "https://four.example/"
+                ]
+            );
+            let shift = Held {
+                command: false,
+                shift: true,
+            };
+            b.extend_tab_selection(&tabs[1], shift);
+            assert_eq!(*b.selected.borrow(), sel(&[1, 2]));
+            b.extend_tab_selection(&tabs[2], CTRL);
+            assert_eq!(*b.selected.borrow(), sel(&[1]));
+            b.clear_tab_selection();
+            assert!(b.selected.borrow().is_empty());
+        });
     }
 }
