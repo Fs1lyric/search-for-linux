@@ -134,6 +134,12 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let over = gtk::Overlay::new();
     over.set_child(Some(&column));
     window.set_child(Some(&over));
+    // Where the hand is during a tab's drag, anywhere on the window
+    // (TabDrag's pointer; GTK's DnD motion stands in for the gesture's).
+    let motion = gtk::DropControllerMotion::new();
+    let b = browser.clone();
+    motion.connect_motion(move |_, x, y| crate::tab_drag::shared().moved(&b, x, y));
+    over.add_controller(motion);
     let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), &over);
     FOLD.with(|f| *f.borrow_mut() = Some(fold));
 
