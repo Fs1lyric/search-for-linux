@@ -105,6 +105,9 @@ impl Side {
         scroller.set_vexpand(true);
         scroller.set_child(Some(&list));
         root.append(&scroller);
+        // A right-click where nothing else answers it (ColumnMenu.swift).
+        crate::column_menu::attach(&scroller);
+        crate::column_menu::attach(&handle);
 
         // The foot: Settings, and the spaces' buttons with + for a new one.
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -286,7 +289,13 @@ impl Side {
         b.set_tooltip_text(Some(&tab.label()));
         let show_icons = prefs::with(|p| p.glyph()) == prefs::Glyph::Icons;
         if let (true, Some(_)) = (show_icons, tab.icon.borrow().as_ref()) {
-            b.set_child(Some(&mark(tab, 16)));
+            // The page's count hung from the icon (UnreadBadge.swift).
+            let icon = mark(tab, 16);
+            b.set_child(Some(&crate::unread_badge::hang(
+                &icon,
+                crate::unread_badge::unread(tab),
+                16,
+            )));
         } else {
             let l = gtk::Label::new(Some(
                 &tab.pin.borrow().clone().unwrap_or_else(|| tab.monogram()),

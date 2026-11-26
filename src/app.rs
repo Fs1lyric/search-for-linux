@@ -202,6 +202,12 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
             return;
         }
+        // The whole (Xvfb) screen, popovers and other windows included.
+        "screen" => {
+            let _ = std::process::Command::new("import")
+                .args(["-window", "root", &arg])
+                .status();
+        }
         "launcher" => {
             if let Some(app) = w.window.application() {
                 app.activate_action("launcher", None);
