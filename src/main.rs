@@ -6,6 +6,7 @@ mod archive;
 mod at_rest;
 mod bookmarks;
 mod browser;
+mod browser_tab_edit;
 mod browser_pin_folders;
 mod browser_tab_groups;
 mod capture_choices;

@@ -26,6 +26,10 @@ pub enum Event {
     Space,
     /// ⌃Tab's switcher came up, walked or went (TabSwitcher.swift).
     Switcher,
+    /// A tab's address or name began or stopped being edited in the tab.
+    TabEdit,
+    /// The tab's field's list, or the row picked in it (TabOffers.swift).
+    TabOffers,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -71,6 +75,8 @@ pub struct Browser {
     /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
     pub selected: RefCell<std::collections::HashSet<String>>,
     pub selection_anchor: RefCell<Option<String>>,
+    /// The address, in the tab itself (browser_tab_edit.rs).
+    pub tab_edit: RefCell<crate::browser_tab_edit::TabEdit>,
 }
 
 impl Browser {
@@ -98,6 +104,7 @@ impl Browser {
             editing_group: RefCell::new(None),
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),
+            tab_edit: RefCell::new(Default::default()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
