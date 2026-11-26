@@ -1,7 +1,9 @@
 mod address;
 mod app;
 mod design;
+mod email_typo;
 mod engine;
+mod fuzzy;
 mod ids;
 mod internal_pages;
 mod keyword;
