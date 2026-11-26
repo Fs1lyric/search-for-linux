@@ -100,6 +100,9 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .peek { border-radius: 12px; background: @search_ground; box-shadow: 0 10px 30px alpha(black, 0.25); }
 .peek-door { background: @search_ground; border-radius: 8px; box-shadow: inset 0 0 0 1px @search_hairline; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
+.at-rest-dim { font-size: 12.5px; color: @greys_frame_muted; }
+.at-rest-site { font-size: 12.5px; font-weight: 500; color: @search_ink; }
+.at-rest-name { font-size: 12.5px; color: @search_ink; }
 .plate { background: @search_ground; border-radius: 16px; box-shadow: 0 12px 34px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
 .plate-title { font-size: 17px; font-weight: 600; color: @search_ink; }
 .plate-page-title { font-size: 22px; font-weight: 600; color: @search_ink; }

@@ -324,7 +324,16 @@ impl Side {
         title.set_hexpand(true);
         title.set_ellipsize(gtk::pango::EllipsizeMode::End);
         title.add_css_class("tab-title");
-        row.append(&title);
+        // The tab you're on says where its page is (AtRest.swift).
+        let rest = if live && !self.browser.editing.get() {
+            crate::at_rest::AtRest::said(
+                tab.rest_address().as_deref(),
+                prefs::with(|p| p.shows_address()),
+            )
+        } else {
+            None
+        };
+        row.append(&crate::at_rest::title_at_rest(&title, rest, true, &row));
         if tab.loading.get() {
             let spin = gtk::Spinner::new();
             spin.set_spinning(true);

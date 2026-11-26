@@ -511,6 +511,100 @@ pub mod punycode {
     }
 }
 
+/// Port of AtRestLine.swift: the site, as the tab you're on says it at
+/// rest: the subdomain dim and first to give way, the registrable domain in
+/// ink, a port after it, and "Not secure" before a page that came over plain
+/// http. `compact` is across the top, where a tab is a few words wide: an
+/// open lock says "Not secure" in the room of one letter (the words are its
+/// tooltip), and the registrable domain alone stands for the host.
+pub fn line(rest: &AtRest, compact: bool) -> gtk::Box {
+    use gtk::prelude::*;
+    let b = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    b.add_css_class("at-rest");
+    let dim = |text: &str| {
+        let l = gtk::Label::new(Some(text));
+        l.add_css_class("at-rest-dim");
+        l
+    };
+    if rest.kind == Kind::NotSecure {
+        if compact {
+            let lock = gtk::Image::from_icon_name("changes-allow-symbolic");
+            lock.add_css_class("at-rest-dim");
+            lock.set_tooltip_text(Some("Not secure"));
+            b.append(&lock);
+            b.append(&dim(" "));
+        } else {
+            b.append(&dim("Not secure  "));
+        }
+    }
+    if !rest.lead.is_empty() && !compact {
+        let lead = dim(&rest.lead);
+        lead.set_ellipsize(gtk::pango::EllipsizeMode::Start);
+        lead.set_width_chars(1);
+        b.append(&lead);
+    }
+    let name = gtk::Label::new(Some(&rest.name));
+    name.add_css_class(if matches!(rest.kind, Kind::File | Kind::Other) {
+        "at-rest-name"
+    } else {
+        "at-rest-site"
+    });
+    name.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    b.append(&name);
+    if !rest.tail.is_empty() {
+        b.append(&dim(&rest.tail));
+    }
+    b.update_property(&[gtk::accessible::Property::Label(&rest.text())]);
+    b
+}
+
+/// Port of TitleAtRest: a tab's title — or, on the tab you're on with the
+/// setting on, where its page is, in the title's place. The title comes back
+/// under the pointer: the two swap in the same place, so the row doesn't move
+/// and nothing beside it does.
+pub fn title_at_rest(
+    title: &gtk::Label,
+    rest: Option<AtRest>,
+    roomy: bool,
+    hover_on: &impl gtk::prelude::IsA<gtk::Widget>,
+) -> gtk::Widget {
+    use gtk::prelude::*;
+    let Some(rest) = rest else {
+        return title.clone().upcast();
+    };
+    let stack = gtk::Stack::new();
+    stack.set_hhomogeneous(true);
+    stack.set_hexpand(true);
+    stack.set_transition_type(if crate::design::motion::reduced() {
+        gtk::StackTransitionType::None
+    } else {
+        gtk::StackTransitionType::Crossfade
+    });
+    stack.set_transition_duration(220);
+    stack.add_named(title, Some("title"));
+    let l = line(&rest, !roomy);
+    stack.add_named(&l, Some("rest"));
+    stack.set_visible_child_name("rest");
+    // The pointer brings the title back at once (no animation on hover).
+    let hover = gtk::EventControllerMotion::new();
+    hover.connect_enter({
+        let s = stack.clone();
+        move |_, _, _| {
+            s.set_transition_type(gtk::StackTransitionType::None);
+            s.set_visible_child_name("title");
+        }
+    });
+    hover.connect_leave({
+        let s = stack.clone();
+        move |_| {
+            s.set_transition_type(gtk::StackTransitionType::None);
+            s.set_visible_child_name("rest");
+        }
+    });
+    hover_on.add_controller(hover);
+    stack.upcast()
+}
+
 #[cfg(test)]
 mod tests {
     use super::hosts::{ascii, display};

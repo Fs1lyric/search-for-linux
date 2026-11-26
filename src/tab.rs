@@ -291,6 +291,18 @@ impl Tab {
         self.committed.borrow().clone().or_else(|| self.address())
     }
 
+    /// Where the tab's page comes from, as said at rest: the address while it
+    /// has no page, the page committed once it has.
+    pub fn rest_address(&self) -> Option<String> {
+        // A load that failed before arriving: where it was going (upstream's
+        // failedAt), which is still the address here.
+        if self.built().is_none() || self.failure.borrow().is_some() {
+            self.address()
+        } else {
+            self.committed.borrow().clone()
+        }
+    }
+
     /// The native page this tab shows, if it shows one.
     pub fn page(&self) -> Option<crate::internal_pages::InternalPage> {
         self.address()
