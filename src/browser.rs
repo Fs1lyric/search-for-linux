@@ -64,6 +64,13 @@ pub struct Browser {
     pub splits: RefCell<Vec<crate::split::TabSplit>>,
     /// Each other space's tabs, put aside as they were, and the one in front.
     pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
+    /// Named tab sections in this space, in display order (browser_tab_groups.rs).
+    pub tab_groups: RefCell<Vec<crate::tab_group::TabGroup>>,
+    /// The group whose name is being typed.
+    pub editing_group: RefCell<Option<String>>,
+    /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
+    pub selected: RefCell<std::collections::HashSet<String>>,
+    pub selection_anchor: RefCell<Option<String>>,
 }
 
 impl Browser {
@@ -87,6 +94,10 @@ impl Browser {
             page_hook: RefCell::new(None),
             splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
+            tab_groups: RefCell::new(Vec::new()),
+            editing_group: RefCell::new(None),
+            selected: RefCell::new(Default::default()),
+            selection_anchor: RefCell::new(None),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -160,6 +171,12 @@ impl Browser {
         });
     }
 
+    /// The tab in front, set without waking it (tests have no GTK).
+    #[cfg(test)]
+    pub fn set_active_for_test(&self, id: &str) {
+        *self.active_id.borrow_mut() = Some(id.to_string());
+    }
+
     pub fn clear_active(&self) {
         *self.active_id.borrow_mut() = None;
         self.tell(Event::Active);
@@ -168,15 +185,15 @@ impl Browser {
     /// Puts a tab in front, waking it if it slept.
     pub fn select(&self, id: &str) {
         let Some(tab) = self.tab(id) else { return };
-        if let Some(old) = self.active() {
-            if old.id != id {
-                old.touched.set(session::now());
-                // Left: first in ⌃Tab's order, pictured for its card.
-                let alive: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
-                self.switcher.borrow_mut().left(&old.id, &alive);
-                if let Some(me) = self.me.borrow().upgrade() {
-                    crate::tab_switcher::picture(&me, &old);
-                }
+        if let Some(old) = self.active()
+            && old.id != id
+        {
+            old.touched.set(session::now());
+            // Left: first in ⌃Tab's order, pictured for its card.
+            let alive: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            self.switcher.borrow_mut().left(&old.id, &alive);
+            if let Some(me) = self.me.borrow().upgrade() {
+                crate::tab_switcher::picture(&me, &old);
             }
         }
         *self.active_id.borrow_mut() = Some(id.to_string());
@@ -190,10 +207,10 @@ impl Browser {
         if let Some(mut pair) = in_split {
             pair.focused = Some(id.to_string());
             for t in pair.tabs.clone() {
-                if let Some(x) = self.tab(&t) {
-                    if !x.is_blank() {
-                        x.web();
-                    }
+                if let Some(x) = self.tab(&t)
+                    && !x.is_blank()
+                {
+                    x.web();
                 }
             }
             self.replace_split(pair);
@@ -360,6 +377,18 @@ impl Browser {
         }
         self.tabs.borrow_mut().remove(i);
         self.drop_from_splits(id);
+        self.prune_selection();
+        crate::move_picked::forget_move();
+        // A group lasts as long as its tabs.
+        if let Some(g) = tab.group_id.borrow().clone()
+            && !self
+                .tabs
+                .borrow()
+                .iter()
+                .any(|t| t.group_id.borrow().as_deref() == Some(g.as_str()))
+        {
+            self.tab_groups.borrow_mut().retain(|x| x.id != g);
+        }
         if let Some(v) = tab.built() {
             v.terminate_web_process();
         }
@@ -630,14 +659,14 @@ impl Browser {
         let pinned = t.pin.borrow().is_some();
         if pinned {
             // A pin every space showed goes from all of them.
-            if t.everywhere.replace(false) {
-                if let Some(pid) = t.pin_id.borrow().clone() {
-                    let left: Vec<_> = crate::pins::shared(crate::pins::PERSONAL)
-                        .into_iter()
-                        .filter(|p| p.id != pid)
-                        .collect();
-                    crate::pins::set_shared(crate::pins::PERSONAL, left);
-                }
+            if t.everywhere.replace(false)
+                && let Some(pid) = t.pin_id.borrow().clone()
+            {
+                let left: Vec<_> = crate::pins::shared(crate::pins::PERSONAL)
+                    .into_iter()
+                    .filter(|p| p.id != pid)
+                    .collect();
+                crate::pins::set_shared(crate::pins::PERSONAL, left);
             }
             *t.pin.borrow_mut() = None;
             *t.home.borrow_mut() = None;
@@ -834,10 +863,10 @@ impl Browser {
             return Some(address::reachable(&u).unwrap_or(u));
         }
         let keywords = self.keywords();
-        if let Some((k, rest)) = Keyword::find(typed, &keywords) {
-            if let Some(u) = engine::url(&rest, &k.template) {
-                return Some(u);
-            }
+        if let Some((k, rest)) = Keyword::find(typed, &keywords)
+            && let Some(u) = engine::url(&rest, &k.template)
+        {
+            return Some(u);
         }
         self.search_url(typed)
     }
@@ -883,6 +912,7 @@ impl Browser {
             .collect();
         let ids: Vec<String> = saved_tabs.iter().map(|t| t.id.clone()).collect();
         self.restore_splits(&saved.splits, &ids);
+        self.restore_groups(saved.groups.as_deref().unwrap_or_default());
         let front = if saved.tabs.is_empty() || saved.active < 0 {
             None
         } else {
@@ -919,7 +949,7 @@ impl Browser {
         Shape {
             tabs: entries,
             active,
-            groups: None,
+            groups: self.group_records(),
             splits: self.split_records(&kept_ids),
         }
     }

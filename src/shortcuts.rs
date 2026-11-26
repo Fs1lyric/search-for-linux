@@ -497,14 +497,14 @@ pub fn all() -> &'static [Command] {
                 "Fold All Groups",
                 S::View,
                 Some(KeyCombo::cmd("[").option()),
-                NotYet,
+                Do(|b| b.fold_all_groups(true)),
             ),
             c(
                 "view.unfoldGroups",
                 "Unfold All Groups",
                 S::View,
                 Some(KeyCombo::cmd("]").option()),
-                NotYet,
+                Do(|b| b.fold_all_groups(false)),
             ),
             c(
                 "view.reload",

@@ -40,6 +40,12 @@ window.search.edge { background: @search_ground; }
 .tab-row:hover { background: @greys_frame_hover; }
 .tab-row.live { background: @greys_frame_wash; }
 .tab-row.dim { opacity: 0.45; }
+.tab-row.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
+.group-heading { padding: 0 10px; border-radius: 9px; color: @search_muted; }
+.group-heading:hover { background: @greys_frame_hover; }
+.group-heading.high-contrast { color: @search_ink; }
+.group-heading .group-name { font-size: 12.5px; font-weight: 500; }
+.group-heading .group-chevron { -gtk-icon-size: 9px; }
 .tab-title { font-size: 12.5px; color: @greys_frame_muted; }
 .tab-row.live .tab-title { color: @search_ink; }
 .new-tab .tab-title, .new-tab .plus { color: @greys_frame_faint; }
