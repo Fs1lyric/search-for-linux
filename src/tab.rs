@@ -1,0 +1,395 @@
+//! Port of Tab.swift: one tab and its page.
+//!
+//! The page is built the first time anyone asks for it, not when the tab is —
+//! a session of twenty tabs coming back is twenty objects, not twenty web
+//! views and their processes fighting the first frame.
+
+use crate::{address, session, web};
+use gtk::glib;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use webkit6::prelude::*;
+
+pub type TabRef = Rc<Tab>;
+
+/// What changed on a tab, for whoever draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Change {
+    Title,
+    Address,
+    Icon,
+    Loading,
+    Pin,
+    Built,
+}
+
+pub struct Tab {
+    pub id: String,
+    pub shy: bool,
+    pub space: String,
+    built: RefCell<Option<webkit6::WebView>>,
+    content: webkit6::UserContentManager,
+    title: RefCell<String>,
+    address: RefCell<Option<String>>,
+    committed: RefCell<Option<String>>,
+    pub failure: RefCell<Option<String>>,
+    pub icon: RefCell<Option<gtk::gdk::Texture>>,
+    pub progress: Cell<f64>,
+    pub loading: Cell<bool>,
+    /// The letter a pinned tab wears; none for an ordinary tab.
+    pub pin: RefCell<Option<String>>,
+    pub pin_id: RefCell<Option<String>>,
+    /// A pin's own page, the one it was pinned at.
+    pub home: RefCell<Option<String>>,
+    pub listed: Cell<Option<bool>>,
+    /// The name you gave the tab.
+    pub name: RefCell<Option<String>>,
+    pub group_id: RefCell<Option<String>>,
+    pub muted: Cell<bool>,
+    /// Where the tab waits to load: set while it sleeps or is restored.
+    pending: RefCell<Option<String>>,
+    pub touched: Cell<f64>,
+    pub let_go: Cell<Option<f64>>,
+    /// The tab that opened this one, for closing back to it.
+    pub opener: RefCell<Option<String>>,
+    watchers: RefCell<Vec<Box<dyn Fn(&Tab, Change)>>>,
+    /// Called when the page is built, so the browser can hook its signals.
+    pub on_build: RefCell<Option<Box<dyn Fn(&TabRef, &webkit6::WebView)>>>,
+    me: RefCell<Weak<Tab>>,
+}
+
+impl Tab {
+    pub fn new(shy: bool, space: &str) -> TabRef {
+        let tab = Rc::new(Tab {
+            id: crate::ids::uuid(),
+            shy,
+            space: space.to_string(),
+            built: RefCell::new(None),
+            content: webkit6::UserContentManager::new(),
+            title: RefCell::new(String::new()),
+            address: RefCell::new(None),
+            committed: RefCell::new(None),
+            failure: RefCell::new(None),
+            icon: RefCell::new(None),
+            progress: Cell::new(0.0),
+            loading: Cell::new(false),
+            pin: RefCell::new(None),
+            pin_id: RefCell::new(None),
+            home: RefCell::new(None),
+            listed: Cell::new(None),
+            name: RefCell::new(None),
+            group_id: RefCell::new(None),
+            muted: Cell::new(false),
+            pending: RefCell::new(None),
+            touched: Cell::new(session::now()),
+            let_go: Cell::new(None),
+            opener: RefCell::new(None),
+            watchers: RefCell::new(Vec::new()),
+            on_build: RefCell::new(None),
+            me: RefCell::new(Weak::new()),
+        });
+        *tab.me.borrow_mut() = Rc::downgrade(&tab);
+        tab
+    }
+
+    pub fn me(&self) -> TabRef {
+        self.me.borrow().upgrade().expect("tab alive")
+    }
+
+    pub fn watch(&self, f: impl Fn(&Tab, Change) + 'static) {
+        self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    fn tell(&self, c: Change) {
+        for w in self.watchers.borrow().iter() {
+            w(self, c);
+        }
+    }
+
+    pub fn content(&self) -> &webkit6::UserContentManager {
+        &self.content
+    }
+
+    /// The web view if there is one yet, for callers that must not be the
+    /// reason there is.
+    pub fn built(&self) -> Option<webkit6::WebView> {
+        self.built.borrow().clone()
+    }
+
+    /// The page, built now if it wasn't.
+    pub fn web(&self) -> webkit6::WebView {
+        if let Some(v) = self.built() {
+            return v;
+        }
+        let view = web::view(self.shy, &self.space, &self.content);
+        self.hook(&view);
+        *self.built.borrow_mut() = Some(view.clone());
+        if let Some(f) = self.on_build.borrow().as_ref() {
+            f(&self.me(), &view);
+        }
+        if let Some(url) = self.pending.borrow_mut().take() {
+            view.load_uri(&url);
+        }
+        self.tell(Change::Built);
+        view
+    }
+
+    fn hook(&self, view: &webkit6::WebView) {
+        let me = self.me.borrow().clone();
+        view.connect_title_notify({ let me = me.clone(); move |v| {
+            if let Some(t) = me.upgrade() {
+                *t.title.borrow_mut() = v.title().map(|s| s.to_string()).unwrap_or_default();
+                t.tell(Change::Title);
+            }
+        }});
+        view.connect_uri_notify({ let me = me.clone(); move |v| {
+            if let Some(t) = me.upgrade() {
+                let uri = v.uri().map(|s| s.to_string());
+                if uri.as_deref().is_some_and(|u| !u.is_empty()) {
+                    *t.address.borrow_mut() = uri;
+                    t.tell(Change::Address);
+                }
+            }
+        }});
+        view.connect_favicon_notify({ let me = me.clone(); move |v| {
+            if let Some(t) = me.upgrade() {
+                *t.icon.borrow_mut() = v.favicon();
+                t.tell(Change::Icon);
+            }
+        }});
+        view.connect_estimated_load_progress_notify({ let me = me.clone(); move |v| {
+            if let Some(t) = me.upgrade() {
+                t.progress.set(v.estimated_load_progress());
+                t.tell(Change::Loading);
+            }
+        }});
+        view.connect_is_loading_notify({ let me = me.clone(); move |v| {
+            if let Some(t) = me.upgrade() {
+                t.loading.set(v.is_loading());
+                t.tell(Change::Loading);
+            }
+        }});
+        view.connect_load_changed({ let me = me.clone(); move |v, e| {
+            if let Some(t) = me.upgrade() {
+                if e == webkit6::LoadEvent::Committed {
+                    *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
+                    *t.failure.borrow_mut() = None;
+                }
+            }
+        }});
+        view.connect_load_failed({ let me = me.clone(); move |_, _, uri, err| {
+            if let Some(t) = me.upgrade() {
+                if !err.matches(webkit6::NetworkError::Cancelled) {
+                    *t.failure.borrow_mut() = Some(err.message().to_string());
+                    *t.address.borrow_mut() = Some(uri.to_string());
+                    t.tell(Change::Address);
+                }
+            }
+            false
+        }});
+        view.set_is_muted(self.muted.get());
+    }
+
+    pub fn title(&self) -> String {
+        self.title.borrow().clone()
+    }
+    pub fn address(&self) -> Option<String> {
+        self.address.borrow().clone()
+    }
+    /// The address of the page actually on screen.
+    pub fn page_address(&self) -> Option<String> {
+        self.committed.borrow().clone().or_else(|| self.address())
+    }
+
+    pub fn is_blank(&self) -> bool {
+        self.address.borrow().is_none()
+    }
+    pub fn asleep(&self) -> bool {
+        self.pending.borrow().is_some()
+    }
+
+    /// At its pinned page: a pin, asleep, at its home.
+    pub fn at_pinned_page(&self) -> bool {
+        let (Some(home), Some(addr)) = (self.home.borrow().clone(), self.address()) else { return false };
+        self.pin.borrow().is_some() && self.asleep() && same_page(&home, &addr)
+    }
+
+    /// What the tab says: the name you gave it, else the page's title, else
+    /// its address, else New Tab.
+    pub fn label(&self) -> String {
+        if let Some(n) = self.name.borrow().as_ref().filter(|n| !n.is_empty()) {
+            return n.clone();
+        }
+        let title = self.title();
+        if !title.is_empty() {
+            return title;
+        }
+        if let Some(a) = self.address() {
+            return address::pretty(&a);
+        }
+        "New Tab".into()
+    }
+
+    /// The letter a pinned tab is reduced to, and what a tab shows in place
+    /// of an icon it doesn't have yet.
+    pub fn monogram(&self) -> String {
+        monogram_for(self.address().as_deref())
+    }
+
+    /// Goes somewhere: the page is built if it wasn't, and opens the address.
+    pub fn go(&self, url: &str) {
+        *self.address.borrow_mut() = Some(url.to_string());
+        *self.title.borrow_mut() = String::new();
+        *self.failure.borrow_mut() = None;
+        *self.icon.borrow_mut() = None;
+        *self.pending.borrow_mut() = None;
+        self.tell(Change::Address);
+        self.tell(Change::Title);
+        let view = self.web();
+        view.load_uri(url);
+    }
+
+    /// Brought back from the last session: its address and title, loaded when
+    /// it is first shown.
+    pub fn restore(&self, url: &str, title: &str, name: Option<String>) {
+        *self.address.borrow_mut() = Some(url.to_string());
+        *self.title.borrow_mut() = title.to_string();
+        *self.name.borrow_mut() = name;
+        *self.pending.borrow_mut() = Some(url.to_string());
+    }
+
+    /// Put to rest at its home (a pin) or where it is: the page goes, the
+    /// address stays, and it loads again when shown.
+    pub fn rest(&self, home: Option<&str>) {
+        let Some(url) = home.map(String::from).or_else(|| self.address()) else { return };
+        if let Some(h) = home {
+            if self.address().as_deref() != Some(h) {
+                *self.address.borrow_mut() = Some(h.to_string());
+                *self.title.borrow_mut() = url::Url::parse(h).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+            }
+        }
+        *self.pending.borrow_mut() = Some(url);
+        self.discard();
+        self.tell(Change::Address);
+    }
+
+    /// Asleep: the page is let go to save memory, the address kept.
+    pub fn sleep(&self) {
+        let Some(url) = self.address() else { return };
+        if self.built().is_none() {
+            return;
+        }
+        *self.pending.borrow_mut() = Some(url);
+        self.discard();
+    }
+
+    fn discard(&self) {
+        if let Some(v) = self.built.borrow_mut().take() {
+            v.terminate_web_process();
+            if let Some(parent) = v.parent() {
+                if let Some(b) = parent.downcast_ref::<gtk::Box>() {
+                    b.remove(&v);
+                }
+            }
+        }
+        self.tell(Change::Built);
+    }
+
+    pub fn set_muted(&self, on: bool) {
+        self.muted.set(on);
+        if let Some(v) = self.built() {
+            v.set_is_muted(on);
+        }
+    }
+
+    pub fn set_pin(&self, letter: Option<String>) {
+        *self.pin.borrow_mut() = letter;
+        self.tell(Change::Pin);
+    }
+
+    pub fn set_name(&self, name: Option<String>) {
+        *self.name.borrow_mut() = name.filter(|n| !n.trim().is_empty());
+        self.tell(Change::Title);
+    }
+
+    /// The session's entry for this tab.
+    pub fn entry(&self) -> session::Entry {
+        session::Entry {
+            url: self.address().unwrap_or_default(),
+            title: self.title(),
+            pin: self.pin.borrow().clone(),
+            name: self.name.borrow().clone(),
+            home: self.home.borrow().clone(),
+            group_id: self.group_id.borrow().clone(),
+            pin_id: self.pin_id.borrow().clone(),
+            touched: Some(self.touched.get()),
+            let_go: self.let_go.get(),
+            listed: self.listed.get(),
+            muted: self.muted.get(),
+            twin_id: None,
+            lifted: None,
+        }
+    }
+
+    pub fn from_entry(e: &session::Entry, space: &str) -> TabRef {
+        let t = Tab::new(false, space);
+        if !e.url.is_empty() {
+            t.restore(&e.url, &e.title, e.name.clone());
+        } else {
+            *t.name.borrow_mut() = e.name.clone();
+        }
+        *t.pin.borrow_mut() = e.pin.clone();
+        *t.pin_id.borrow_mut() = e.pin_id.clone();
+        *t.home.borrow_mut() = e.home.clone();
+        *t.group_id.borrow_mut() = e.group_id.clone();
+        t.listed.set(e.listed);
+        t.muted.set(e.muted);
+        t.let_go.set(e.let_go);
+        if let Some(touched) = e.touched {
+            t.touched.set(touched);
+        }
+        t
+    }
+}
+
+/// The letter for an address: a file's name's first letter, else the host's
+/// without www, else a dot.
+pub fn monogram_for(address: Option<&str>) -> String {
+    let Some(a) = address else { return "•".into() };
+    let Ok(u) = url::Url::parse(a) else { return "•".into() };
+    if u.scheme() == "file" {
+        let name = u.path_segments().and_then(|mut s| s.next_back().map(String::from)).unwrap_or_default();
+        let name = name.trim_matches(|c| c == '/' || c == '.');
+        return name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "•".into());
+    }
+    let host = u.host_str().unwrap_or("").replace("www.", "");
+    host.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "•".into())
+}
+
+/// Whether two addresses are the same page: equal but for a trailing slash
+/// and the fragment.
+pub fn same_page(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        let s = s.split('#').next().unwrap_or(s);
+        s.trim_end_matches('/').to_lowercase()
+    };
+    norm(a) == norm(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monograms() {
+        assert_eq!(monogram_for(Some("https://www.github.com/x")), "G");
+        assert_eq!(monogram_for(Some("file:///home/me/.notes.txt")), "N");
+        assert_eq!(monogram_for(None), "•");
+    }
+
+    #[test]
+    fn same_pages() {
+        assert!(same_page("https://a.com/", "https://A.com#top"));
+        assert!(!same_page("https://a.com/x", "https://a.com/y"));
+    }
+}

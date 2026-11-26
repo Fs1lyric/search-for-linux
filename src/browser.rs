@@ -1,0 +1,409 @@
+//! Port of Browser.swift: one window's tabs and what is typed in its field.
+//!
+//! The model only — what the window draws watches it through `watch`.
+
+use crate::engine::{self, Engine};
+use crate::keyword::Keyword;
+use crate::session::{self, Shape};
+use crate::tab::{Change, Tab, TabRef};
+use crate::{address, prefs};
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
+use webkit6::prelude::*;
+
+/// What changed in the window, for whoever draws it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The list of tabs (added, closed, moved, pinned).
+    Tabs,
+    /// The tab in front.
+    Active,
+    /// Something on one tab (its title, icon, address).
+    Tab(String, Change),
+    /// The field opened, closed or its text changed.
+    Field,
+}
+
+/// A closed tab, kept for Reopen Closed Tab.
+#[derive(Clone, Debug)]
+pub struct Ghost {
+    pub entry: session::Entry,
+    pub index: usize,
+    pub at: f64,
+}
+
+pub type BrowserRef = Rc<Browser>;
+
+pub struct Browser {
+    pub space: RefCell<String>,
+    pub tabs: RefCell<Vec<TabRef>>,
+    active_id: RefCell<Option<String>>,
+    pub ghosts: RefCell<Vec<Ghost>>,
+    /// The field is up: over the page (⌘L) or for a new tab (⌘T).
+    pub editing: Cell<bool>,
+    /// The field was raised for a new tab rather than over the page.
+    pub for_new_tab: Cell<bool>,
+    pub typed: RefCell<String>,
+    pub folded: Cell<bool>,
+    watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
+    me: RefCell<Weak<Browser>>,
+    saving: Cell<bool>,
+}
+
+impl Browser {
+    pub fn new(space: &str) -> BrowserRef {
+        let b = Rc::new(Browser {
+            space: RefCell::new(space.to_string()),
+            tabs: RefCell::new(Vec::new()),
+            active_id: RefCell::new(None),
+            ghosts: RefCell::new(Vec::new()),
+            editing: Cell::new(false),
+            for_new_tab: Cell::new(false),
+            typed: RefCell::new(String::new()),
+            folded: Cell::new(false),
+            watchers: RefCell::new(Vec::new()),
+            me: RefCell::new(Weak::new()),
+            saving: Cell::new(false),
+        });
+        *b.me.borrow_mut() = Rc::downgrade(&b);
+        b
+    }
+
+    pub fn watch(&self, f: impl Fn(&Browser, &Event) + 'static) {
+        self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    pub fn tell(&self, e: Event) {
+        for w in self.watchers.borrow().iter() {
+            w(self, &e);
+        }
+        if matches!(e, Event::Tabs | Event::Active | Event::Tab(_, Change::Address) | Event::Tab(_, Change::Title)) {
+            self.save_soon();
+        }
+    }
+
+    // MARK: - Tabs
+
+    pub fn active(&self) -> Option<TabRef> {
+        let id = self.active_id.borrow().clone()?;
+        self.tabs.borrow().iter().find(|t| t.id == id).cloned()
+    }
+
+    pub fn tab(&self, id: &str) -> Option<TabRef> {
+        self.tabs.borrow().iter().find(|t| t.id == id).cloned()
+    }
+
+    pub fn index(&self, id: &str) -> Option<usize> {
+        self.tabs.borrow().iter().position(|t| t.id == id)
+    }
+
+    pub fn pins(&self) -> Vec<TabRef> {
+        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_some()).cloned().collect()
+    }
+
+    pub fn ordinary(&self) -> Vec<TabRef> {
+        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_none()).cloned().collect()
+    }
+
+    fn adopt(&self, tab: &TabRef) {
+        let me = self.me.borrow().clone();
+        tab.watch(move |t, c| {
+            if let Some(b) = me.upgrade() {
+                b.tell(Event::Tab(t.id.clone(), c));
+            }
+        });
+    }
+
+    /// Puts a tab in front, waking it if it slept.
+    pub fn select(&self, id: &str) {
+        let Some(tab) = self.tab(id) else { return };
+        if let Some(old) = self.active() {
+            if old.id != id {
+                old.touched.set(session::now());
+            }
+        }
+        *self.active_id.borrow_mut() = Some(id.to_string());
+        tab.touched.set(session::now());
+        if !tab.is_blank() {
+            tab.web();
+        }
+        self.tell(Event::Active);
+    }
+
+    /// Where a new tab goes (Settings › Tabs › New tabs open): next to the
+    /// one in front, at the top of the list, or at its end.
+    fn new_place(&self) -> usize {
+        let tabs = self.tabs.borrow();
+        let first_ordinary = tabs.iter().position(|t| t.pin.borrow().is_none()).unwrap_or(tabs.len());
+        match prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last())) {
+            (_, true) | (prefs::NewTabPlace::End, _) => tabs.len(),
+            (prefs::NewTabPlace::Top, _) => first_ordinary,
+            (prefs::NewTabPlace::Next, _) => {
+                let active = self.active_id.borrow().clone();
+                match active.and_then(|id| tabs.iter().position(|t| t.id == id)) {
+                    Some(i) if tabs[i].pin.borrow().is_none() => i + 1,
+                    _ => first_ordinary,
+                }
+            }
+        }
+    }
+
+    /// A new tab, blank or at an address, put in front unless `behind`.
+    pub fn open(&self, url: Option<&str>, behind: bool) -> TabRef {
+        let tab = Tab::new(false, &self.space.borrow());
+        self.adopt(&tab);
+        if let Some(active) = self.active() {
+            *tab.opener.borrow_mut() = Some(active.id.clone());
+        }
+        let at = self.new_place();
+        self.tabs.borrow_mut().insert(at, tab.clone());
+        if let Some(u) = url {
+            tab.go(u);
+        }
+        self.tell(Event::Tabs);
+        if !behind {
+            self.select(&tab.id);
+        }
+        tab
+    }
+
+    /// ⌘T: the field, for a new tab. The tab is only made when something is
+    /// typed and taken, so an empty one never piles up.
+    pub fn new_tab(&self) {
+        self.for_new_tab.set(true);
+        self.editing.set(true);
+        self.typed.borrow_mut().clear();
+        self.tell(Event::Field);
+    }
+
+    /// ⌘L: the field, over the page, holding its address.
+    pub fn edit_address(&self) {
+        self.for_new_tab.set(false);
+        self.editing.set(true);
+        *self.typed.borrow_mut() = self.active().and_then(|t| t.address()).map(|a| address::editable(&a)).unwrap_or_default();
+        self.tell(Event::Field);
+    }
+
+    pub fn end_editing(&self) {
+        if self.editing.replace(false) {
+            self.tell(Event::Field);
+        }
+    }
+
+    /// Closes a tab; the one it came from, or the next, comes to the front.
+    /// A pin is put back to rest at its home rather than closed.
+    pub fn close(&self, id: &str) {
+        let Some(i) = self.index(id) else { return };
+        let tab = self.tabs.borrow()[i].clone();
+        if tab.pin.borrow().is_some() {
+            let home = tab.home.borrow().clone();
+            tab.rest(home.as_deref());
+            if self.active_id.borrow().as_deref() == Some(id) {
+                self.front_after_closing(i, &tab);
+            }
+            self.tell(Event::Tabs);
+            return;
+        }
+        if !tab.is_blank() {
+            self.ghosts.borrow_mut().push(Ghost { entry: tab.entry(), index: i, at: session::now() });
+            let mut g = self.ghosts.borrow_mut();
+            let n = g.len();
+            if n > 50 {
+                g.drain(..n - 50);
+            }
+        }
+        self.tabs.borrow_mut().remove(i);
+        if let Some(v) = tab.built() {
+            v.terminate_web_process();
+        }
+        if self.active_id.borrow().as_deref() == Some(id) {
+            self.front_after_closing(i, &tab);
+        }
+        self.tell(Event::Tabs);
+    }
+
+    fn front_after_closing(&self, i: usize, closed: &TabRef) {
+        let tabs = self.tabs.borrow().clone();
+        let back = if prefs::with(|p| p.close_goes_back()) {
+            closed.opener.borrow().clone().and_then(|o| tabs.iter().find(|t| t.id == o).cloned())
+        } else {
+            None
+        };
+        let next = back
+            .or_else(|| tabs.iter().filter(|t| t.pin.borrow().is_none() && t.id != closed.id).nth(i.saturating_sub(self.pins().len())).cloned())
+            .or_else(|| tabs.iter().rev().find(|t| t.pin.borrow().is_none() && t.id != closed.id).cloned());
+        match next {
+            Some(n) => self.select(&n.id),
+            None => {
+                *self.active_id.borrow_mut() = None;
+                self.tell(Event::Active);
+            }
+        }
+    }
+
+    /// ⇧⌘T: the last tab closed, back where it was.
+    pub fn reopen(&self) {
+        let Some(g) = self.ghosts.borrow_mut().pop() else { return };
+        let tab = Tab::from_entry(&g.entry, &self.space.borrow());
+        self.adopt(&tab);
+        let at = g.index.min(self.tabs.borrow().len());
+        self.tabs.borrow_mut().insert(at, tab.clone());
+        self.tell(Event::Tabs);
+        self.select(&tab.id);
+    }
+
+    /// Pins a tab, wearing its site's letter, at its present page; or takes
+    /// the pin off.
+    pub fn toggle_pin(&self, id: &str) {
+        let Some(tab) = self.tab(id) else { return };
+        let i = self.index(id).unwrap_or(0);
+        let mut tabs = self.tabs.borrow_mut();
+        let t = tabs.remove(i);
+        let pinned = t.pin.borrow().is_some();
+        if pinned {
+            *t.pin.borrow_mut() = None;
+            *t.home.borrow_mut() = None;
+            *t.pin_id.borrow_mut() = None;
+            let at = tabs.iter().position(|x| x.pin.borrow().is_none()).unwrap_or(tabs.len());
+            tabs.insert(at, t);
+        } else {
+            *t.pin.borrow_mut() = Some(tab.monogram());
+            *t.home.borrow_mut() = tab.address();
+            *t.pin_id.borrow_mut() = Some(crate::ids::uuid());
+            let at = tabs.iter().position(|x| x.pin.borrow().is_none()).unwrap_or(tabs.len());
+            tabs.insert(at, t);
+        }
+        drop(tabs);
+        self.tell(Event::Tabs);
+    }
+
+    /// Moves a tab to `to` among all the tabs.
+    pub fn move_tab(&self, id: &str, to: usize) {
+        let Some(i) = self.index(id) else { return };
+        let mut tabs = self.tabs.borrow_mut();
+        let t = tabs.remove(i);
+        let to = to.min(tabs.len());
+        tabs.insert(to, t);
+        drop(tabs);
+        self.tell(Event::Tabs);
+    }
+
+    /// ⌘1…⌘8 the tab at that place, ⌘9 the last.
+    pub fn select_number(&self, n: usize) {
+        let tabs = self.tabs.borrow().clone();
+        let pick = if n == 9 { tabs.last().cloned() } else { tabs.get(n.saturating_sub(1)).cloned() };
+        if let Some(t) = pick {
+            self.select(&t.id);
+        }
+    }
+
+    /// ⌃Tab and ⌃⇧Tab: the next tab or the one before, going round.
+    pub fn step(&self, by: isize) {
+        let tabs = self.tabs.borrow().clone();
+        if tabs.is_empty() {
+            return;
+        }
+        let at = self.active().and_then(|a| tabs.iter().position(|t| t.id == a.id)).unwrap_or(0) as isize;
+        let n = tabs.len() as isize;
+        let next = ((at + by) % n + n) % n;
+        self.select(&tabs[next as usize].id);
+    }
+
+    // MARK: - The field
+
+    pub fn engine(&self) -> Engine {
+        prefs::with(|p| Engine::from_raw(&p.engine_raw()).unwrap_or_default())
+    }
+
+    pub fn search_url(&self, text: &str) -> Option<String> {
+        let custom = prefs::with(|p| p.custom_engine());
+        engine::url(text, &self.engine().template(&custom))
+    }
+
+    pub fn keywords(&self) -> Vec<Keyword> {
+        prefs::with(|p| p.store().get("search.keywords").unwrap_or_default())
+    }
+
+    /// Where Return takes what was typed: a file, an address, a keyword's
+    /// site, else a search.
+    pub fn destination(&self, typed: &str) -> Option<String> {
+        if let Some(u) = address::file(typed).or_else(|| address::url(typed)) {
+            return Some(address::reachable(&u).unwrap_or(u));
+        }
+        let keywords = self.keywords();
+        if let Some((k, rest)) = Keyword::find(typed, &keywords) {
+            if let Some(u) = engine::url(&rest, &k.template) {
+                return Some(u);
+            }
+        }
+        self.search_url(typed)
+    }
+
+    /// Return in the field: a new tab, or the page in front, goes there.
+    pub fn commit(&self, typed: &str) {
+        let Some(url) = self.destination(typed) else { return };
+        crate::history::visit(&url, None);
+        let new = self.for_new_tab.get() || self.active().is_none();
+        self.end_editing();
+        if new {
+            self.open(Some(&url), false);
+        } else if let Some(t) = self.active() {
+            t.go(&url);
+            self.tell(Event::Active);
+        }
+    }
+
+    // MARK: - Session
+
+    pub fn restore_session(&self) {
+        let space = self.space.borrow().clone();
+        let saved = session::read(&space);
+        for e in &saved.tabs {
+            let t = Tab::from_entry(e, &space);
+            self.adopt(&t);
+            self.tabs.borrow_mut().push(t);
+        }
+        let tabs = self.tabs.borrow().clone();
+        let front = if saved.tabs.is_empty() || saved.active < 0 {
+            None
+        } else {
+            tabs.get(saved.active as usize).cloned().or_else(|| tabs.iter().find(|t| t.pin.borrow().is_none()).cloned())
+        };
+        self.tell(Event::Tabs);
+        if let Some(f) = front {
+            self.select(&f.id);
+        }
+    }
+
+    pub fn shape(&self) -> Shape {
+        let tabs = self.tabs.borrow();
+        let entries: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).map(|t| t.entry()).collect();
+        let kept: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).collect();
+        let active = self
+            .active_id
+            .borrow()
+            .as_ref()
+            .and_then(|id| kept.iter().position(|t| &t.id == id))
+            .map(|i| i as i64)
+            .unwrap_or(-1);
+        Shape { tabs: entries, active, groups: None, splits: vec![] }
+    }
+
+    pub fn save_now(&self) {
+        session::write(true, &self.space.borrow(), &self.shape());
+    }
+
+    /// Saved a moment after the last change, not at every one.
+    pub fn save_soon(&self) {
+        if self.saving.replace(true) {
+            return;
+        }
+        let me = self.me.borrow().clone();
+        gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
+            if let Some(b) = me.upgrade() {
+                b.saving.set(false);
+                session::write(false, &b.space.borrow(), &b.shape());
+            }
+        });
+    }
+}
