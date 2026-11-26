@@ -179,6 +179,16 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   Settings › Shortcuts editor (ShortcutsPage); upstream's texts still say ⌘ (run them through `said`).
   tools/xin.py `key Control_L+t` presses combos in headless checks.
 
+- 2026-11-26 (4): links ← Links (open/command-line links wait for the window; crash.log; xdg-settings default
+  browser; quit confirm), address_line ← AddressLine (click raises ⌘L's field; inline editing + site card owed),
+  launcher ← Launcher (`search --launcher`, bound by the desktop; window "Search Launcher"), icons ← Icons
+  (WebKitGTK favicons kept on disk under pages.json, restored tabs wear theirs), column_menu ← ColumnMenu,
+  unread_badge ← UnreadBadge, tab_group ← TabGroup, tab_shortcut_hint ← TabShortcutHint, tab_lift ← TabLift
+  (drag icon), pin_icon_home ← PinIconHome (double-click home), pins ← Pins (pins.json + shared pins),
+  pin_folders ← PinFolders, browser_pin_folders ← BrowserPinFolders, pin_folder_views ← PinFolderViews,
+  tab_switcher ← TabSwitcher (no moons until Little). DROPPED.md lists files with no Linux counterpart.
+  Headless steps added: pref:, act:, space:, launcher, screen: (whole Xvfb screen), xin.py rightclick/down/up.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
