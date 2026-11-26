@@ -636,64 +636,36 @@ fn actions(w: &Rc<Window>) {
     }
 
     let app = win.application().expect("app");
-    for (action, keys) in [
-        ("win.new-tab", vec!["<Control>t"]),
-        ("win.open-address", vec!["<Control>l", "<Alt>d", "F6"]),
-        ("win.close-tab", vec!["<Control>w"]),
-        ("win.reopen", vec!["<Control><Shift>t"]),
-        ("win.back", vec!["<Alt>Left", "<Control>bracketleft"]),
-        ("win.forward", vec!["<Alt>Right", "<Control>bracketright"]),
-        ("win.reload", vec!["<Control>r", "F5"]),
-        ("win.reload-hard", vec!["<Control><Alt>r"]),
-        ("win.reader", vec!["<Control><Shift>r"]),
-        ("win.float", vec!["<Control><Shift>p"]),
-        ("win.split", vec!["<Control><Alt>n"]),
-        ("win.dusk", vec!["<Control><Shift>d"]),
-        ("win.hide", vec!["<Control><Shift>h"]),
-        ("win.hidden", vec!["<Control><Shift>u"]),
-        ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
-        ("win.zoom-out", vec!["<Control>minus"]),
-        ("win.zoom-reset", vec!["<Control>0"]),
-        (
-            "win.inspect",
-            vec![
-                "<Control><Alt>i",
-                "<Control><Alt>c",
-                "<Control><Alt>j",
-                "F12",
-            ],
-        ),
-        ("win.copy-address", vec!["<Control><Shift>c"]),
-        ("win.copy-clean-link", vec!["<Control><Alt>c"]),
-        ("win.toggle-sidebar", vec!["<Control>s"]),
-        ("win.sidebar-layout", vec!["<Control><Shift>s"]),
-        ("win.search-tabs", vec!["<Control>k"]),
-        ("win.print", vec!["<Control>p"]),
-        ("win.passwords", vec!["<Control><Alt>l"]),
-        ("win.next-tab", vec!["<Control>Tab", "<Control>Page_Down"]),
-        (
-            "win.previous-tab",
-            vec![
-                "<Control><Shift>Tab",
-                "<Control>Page_Up",
-                "<Control><Shift>ISO_Left_Tab",
-            ],
-        ),
-        ("win.find", vec!["<Control>f"]),
-        ("win.settings", vec!["<Control>comma"]),
-        ("win.history", vec!["<Control>y"]),
-        ("win.downloads", vec!["<Control><Shift>j"]),
-        ("win.mute", vec!["<Control><Shift>m"]),
-        ("win.bookmark", vec!["<Control><Shift>b"]),
-        ("win.duplicate", vec!["<Control>d"]),
-        ("win.bookmarks", vec!["<Control><Alt>b"]),
-    ] {
-        app.set_accels_for_action(action, &keys);
+    keys(&app);
+    // Settings › Shortcuts changed a key: the window's keys follow.
+    crate::shortcuts::with(|s| {
+        s.watch(move || {
+            let app = app.clone();
+            glib::idle_add_local_once(move || keys(&app));
+        })
+    });
+}
+
+/// The menus' keys as they stand (Shortcuts.swift), the tabs' numbers, and
+/// the keys every Linux browser also takes.
+fn keys(app: &gtk::Application) {
+    for action in app.list_action_descriptions() {
+        app.set_accels_for_action(&action, &[]);
     }
+    crate::shortcuts::apply(app);
     for n in 1..=9 {
-        app.set_accels_for_action(&format!("win.tab-{n}"), &[&format!("<Control>{n}")]);
-        app.set_accels_for_action(&format!("win.space-{n}"), &[&format!("<Control><Alt>{n}")]);
+        let accels = crate::platform::keys::accels(&crate::shortcuts::KeyCombo::tab_number(n));
+        let refs: Vec<&str> = accels.iter().map(String::as_str).collect();
+        app.set_accels_for_action(&format!("win.tab-{n}"), &refs);
     }
-    app.set_accels_for_action("win.next-space", &["<Control><Alt>Right"]);
-    app.set_accels_for_action("win.previous-space", &["<Control><Alt>Left"]);
+    for (action, extra) in crate::platform::keys::EXTRA {
+        let mut have: Vec<String> = app
+            .accels_for_action(&format!("win.{action}"))
+            .iter()
+            .map(|g| g.to_string())
+            .collect();
+        have.extend(extra.iter().map(|s| s.to_string()));
+        let refs: Vec<&str> = have.iter().map(String::as_str).collect();
+        app.set_accels_for_action(&format!("win.{action}"), &refs);
+    }
 }
