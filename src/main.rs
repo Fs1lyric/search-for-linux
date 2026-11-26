@@ -35,6 +35,7 @@ mod sleep;
 mod spaces;
 mod split;
 mod stage;
+mod status_line;
 mod store;
 mod style;
 mod tab;

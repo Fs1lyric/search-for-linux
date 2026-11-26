@@ -95,6 +95,7 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .strip-pin { min-width: 30px; min-height: 30px; padding: 0; border-radius: 9px; background: none; border: none; box-shadow: none; }
 .strip-pin:hover { background: @greys_white_hover; }
 .strip-pin.live { background: @greys_white_wash; }
+.status-line { font-size: 12px; padding: 0 11px; min-height: 26px; border-radius: 999px; background: @search_ground; color: @search_ink; box-shadow: 0 2px 10px alpha(black, 0.1), inset 0 0 0 1px @search_hairline; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 

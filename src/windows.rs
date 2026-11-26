@@ -14,6 +14,7 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
+    static STATUS: std::cell::RefCell<Option<Rc<crate::status_line::StatusLine>>> = const { std::cell::RefCell::new(None) };
     static FLOAT: std::cell::RefCell<Option<Rc<crate::float::Float>>> = const { std::cell::RefCell::new(None) };
     static QUESTIONS: std::cell::RefCell<Option<Rc<crate::page_questions::Questions>>> = const { std::cell::RefCell::new(None) };
 }
@@ -49,6 +50,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::page_find::PageFind::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let status = crate::status_line::StatusLine::new();
+    stage.root.add_overlay(&status.root);
+    STATUS.with(|x| *x.borrow_mut() = Some(status));
     let float = crate::float::Float::new(&browser);
     FLOAT.with(|f| *f.borrow_mut() = Some(float));
     let questions = crate::page_questions::Questions::new(&browser);
@@ -165,6 +169,7 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
+        STATUS.with(|x| if let Some(s) = x.borrow().as_ref() { s.watch(view) });
         let t = Rc::downgrade(tab);
         view.connect_permission_request(move |_, request| {
             let Some(t) = t.upgrade() else { return false };
