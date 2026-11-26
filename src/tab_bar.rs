@@ -128,7 +128,17 @@ impl TabBar {
         title.set_xalign(0.0);
         title.set_hexpand(true);
         title.set_width_chars(1);
-        b.append(&title);
+        // Where there is room for the site beside its lock and port; a
+        // warning however little room there is (TabBar's rest).
+        let rest = if live && !self.browser.editing.get() {
+            crate::at_rest::AtRest::said(
+                t.rest_address().as_deref(),
+                crate::prefs::with(|p| p.shows_address()),
+            )
+        } else {
+            None
+        };
+        b.append(&crate::at_rest::title_at_rest(&title, rest, false, &b));
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("tab-close");
         close.set_valign(gtk::Align::Center);
