@@ -440,6 +440,20 @@ fn actions(w: &Rc<Window>) {
     let f = w.find.clone();
     add(win, "find", move || f.show());
     let b1 = b.clone();
+    // A page in a new tab in front (ColumnMenu's Paste and Go).
+    let b1 = b.clone();
+    add_id(win, "open-url", move |url| {
+        b1.open(Some(url), false);
+    });
+    // Settings › Tabs (ColumnMenu's Sidebar Settings…).
+    let b1 = b.clone();
+    add(win, "settings-tabs", move || {
+        b1.show_page(&crate::internal_pages::InternalPage::new(
+            crate::internal_pages::Kind::Settings,
+            Some("tabs"),
+        ));
+    });
+    let b1 = b.clone();
     add(win, "settings", move || {
         if let Some(t) = b1
             .tabs
