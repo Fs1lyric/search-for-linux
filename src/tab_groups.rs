@@ -204,6 +204,8 @@ pub const HEADING_HEIGHT: i32 = 24;
 pub fn heading(browser: &BrowserRef, group: &TabGroup) -> gtk::Widget {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
     row.add_css_class("group-heading");
+    // Found by the column when a pin is carried over it (PinDrop .group).
+    row.set_widget_name(&format!("group:{}", group.id));
     row.set_size_request(-1, HEADING_HEIGHT);
     if crate::prefs::with(|p| p.high_contrast_text()) {
         row.add_css_class("high-contrast");
