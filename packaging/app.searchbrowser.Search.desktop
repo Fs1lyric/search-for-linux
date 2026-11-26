@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Search
+GenericName=Web Browser
+Comment=A small, fast, quiet web browser
+Exec=search-for-linux %U
+Icon=app.searchbrowser.Search
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=app.searchbrowser.Search
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=search-for-linux
