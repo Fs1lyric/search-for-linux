@@ -309,10 +309,11 @@ fn ready(filter: webkit6::UserContentFilter, id: &str) {
     if let Ok(entries) = std::fs::read_dir(&dir) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if let Some(old) = name.strip_prefix("ContentRuleList-") {
-                if old != id && (old == "office-shield" || old.starts_with("office-shield-")) {
-                    store().remove(old, gtk::gio::Cancellable::NONE, |_| {});
-                }
+            if let Some(old) = name.strip_prefix("ContentRuleList-")
+                && old != id
+                && (old == "office-shield" || old.starts_with("office-shield-"))
+            {
+                store().remove(old, gtk::gio::Cancellable::NONE, |_| {});
             }
         }
     }

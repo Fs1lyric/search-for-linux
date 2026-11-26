@@ -163,10 +163,11 @@ impl Launcher {
         // Gone behind another window: put away, as windowDidResignKey.
         let w = Rc::downgrade(self);
         self.panel.connect_is_active_notify(move |p| {
-            if let Some(l) = w.upgrade() {
-                if !p.is_active() && l.up.get() {
-                    l.dismiss(true);
-                }
+            if let Some(l) = w.upgrade()
+                && !p.is_active()
+                && l.up.get()
+            {
+                l.dismiss(true);
             }
         });
         let w = Rc::downgrade(self);

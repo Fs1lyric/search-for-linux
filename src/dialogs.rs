@@ -64,7 +64,8 @@ pub fn tell(parent: &impl IsA<gtk::Window>, title: &str, text: &str) {
         .build();
     w.add_css_class("search");
     let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    for m in [&b] {
+    {
+        let m = &b;
         m.set_margin_top(18);
         m.set_margin_bottom(18);
         m.set_margin_start(18);

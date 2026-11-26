@@ -315,21 +315,21 @@ impl History {
             return;
         }
         let now = session::now();
-        if !page_text(&url, "").homepage {
-            if let Some(home_url) = homepage(&url) {
-                let root = identity(&home_url);
-                let mut home = self.visits.get(&root).cloned().unwrap_or(Visit {
-                    url: home_url.clone(),
-                    key: root.clone(),
-                    title: String::new(),
-                    count: 0,
-                    last: now,
-                });
-                home.count = (home.count + 1).min(MOST_VISITS);
-                home.last = now;
-                self.visits.insert(root, home.clone());
-                self.remember(&home);
-            }
+        if !page_text(&url, "").homepage
+            && let Some(home_url) = homepage(&url)
+        {
+            let root = identity(&home_url);
+            let mut home = self.visits.get(&root).cloned().unwrap_or(Visit {
+                url: home_url.clone(),
+                key: root.clone(),
+                title: String::new(),
+                count: 0,
+                last: now,
+            });
+            home.count = (home.count + 1).min(MOST_VISITS);
+            home.last = now;
+            self.visits.insert(root, home.clone());
+            self.remember(&home);
         }
         let seen = match self.visits.get(&key).cloned() {
             Some(mut s) => {
@@ -532,7 +532,7 @@ impl History {
                 score > other.1
             }
         };
-        let mut offer = |s: Suggestion, score: f64, best: &mut Vec<(Suggestion, f64)>| {
+        let offer = |s: Suggestion, score: f64, best: &mut Vec<(Suggestion, f64)>| {
             if best.len() == limit && best.last().is_some_and(|l| !ahead(score, &s.key, l)) {
                 return;
             }
@@ -606,17 +606,15 @@ impl History {
         let take = if single { 1 } else { options.len() };
         for option in options.iter().take(take) {
             let mut endings = vec![(option.key.clone(), identity(&option.url))];
-            if option.key.to_lowercase().starts_with("www.") {
-                if let Ok(mut u) = url::Url::parse(&option.url) {
-                    if let Some(h) = u
-                        .host_str()
-                        .map(String::from)
-                        .filter(|h| h.to_lowercase().starts_with("www."))
-                    {
-                        let _ = u.set_host(Some(&h[4..]));
-                        endings.push((option.key[4..].to_string(), identity(u.as_str())));
-                    }
-                }
+            if option.key.to_lowercase().starts_with("www.")
+                && let Ok(mut u) = url::Url::parse(&option.url)
+                && let Some(h) = u
+                    .host_str()
+                    .map(String::from)
+                    .filter(|h| h.to_lowercase().starts_with("www."))
+            {
+                let _ = u.set_host(Some(&h[4..]));
+                endings.push((option.key[4..].to_string(), identity(u.as_str())));
             }
             for (key, target) in endings {
                 if key.len() < typed.len() || !key.is_char_boundary(typed.len()) {

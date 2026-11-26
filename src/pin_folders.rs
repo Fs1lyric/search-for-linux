@@ -129,10 +129,10 @@ pub fn sanitized(folders: &[PinFolder]) -> Vec<PinFolder> {
         .map(|f| f.id.clone())
         .collect();
     for f in out.iter_mut() {
-        if let Some(p) = &f.parent {
-            if !ids.contains(p) || *p == f.id || live.contains(p) {
-                f.parent = None;
-            }
+        if let Some(p) = &f.parent
+            && (!ids.contains(p) || *p == f.id || live.contains(p))
+        {
+            f.parent = None;
         }
     }
     // Cycles: walk up from each; a folder met twice is cut loose there.
@@ -621,10 +621,10 @@ pub fn decode(data: &[u8]) -> BTreeMap<String, Vec<PinFolder>> {
         if !crate::ids::is_uuid(&key) && key != crate::session::FIRST_SPACE {
             continue;
         }
-        if let Ok(folders) = serde_json::from_value::<Vec<PinFolder>>(value) {
-            if !folders.is_empty() {
-                out.insert(key, folders);
-            }
+        if let Ok(folders) = serde_json::from_value::<Vec<PinFolder>>(value)
+            && !folders.is_empty()
+        {
+            out.insert(key, folders);
         }
     }
     out

@@ -92,10 +92,10 @@ impl AtRest {
         let made = AtRest::make(url, Some(&crate::registrable::system_suffix));
         CACHE.with(|c| {
             let (map, order) = &mut *c.borrow_mut();
-            if map.len() >= CACHE_LIMIT {
-                if let Some(old) = order.pop_front() {
-                    map.remove(&old);
-                }
+            if map.len() >= CACHE_LIMIT
+                && let Some(old) = order.pop_front()
+            {
+                map.remove(&old);
             }
             map.insert(url.to_string(), made.clone());
             order.push_back(url.to_string());

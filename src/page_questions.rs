@@ -104,17 +104,17 @@ impl Questions {
         let b = browser.clone();
         let w = Rc::downgrade(&q);
         keep.connect_clicked(move |_| {
-            if let Some(t) = b.active() {
-                if let Some(o) = t.credentials.borrow_mut().take() {
-                    let l = o.login;
-                    crate::vault::save(
-                        &l.host,
-                        &l.user,
-                        &l.password,
-                        Some(crate::vault::now_1970()),
-                        l.clear,
-                    );
-                }
+            if let Some(t) = b.active()
+                && let Some(o) = t.credentials.borrow_mut().take()
+            {
+                let l = o.login;
+                crate::vault::save(
+                    &l.host,
+                    &l.user,
+                    &l.password,
+                    Some(crate::vault::now_1970()),
+                    l.clear,
+                );
             }
             if let Some(q) = w.upgrade() {
                 q.bar.set_visible(false);
@@ -133,10 +133,10 @@ impl Questions {
         let b = browser.clone();
         let w = Rc::downgrade(&q);
         never.connect_clicked(move |_| {
-            if let Some(t) = b.active() {
-                if let Some(o) = t.credentials.borrow_mut().take() {
-                    crate::vault::set_never(&o.login.host);
-                }
+            if let Some(t) = b.active()
+                && let Some(o) = t.credentials.borrow_mut().take()
+            {
+                crate::vault::set_never(&o.login.host);
             }
             if let Some(q) = w.upgrade() {
                 q.bar.set_visible(false);
@@ -209,15 +209,15 @@ impl Questions {
             request.deny();
             return true;
         };
-        if let (Some(k), false) = (kind, shy) {
-            if let Some(d) = cc::decision(k, &origin) {
-                if d {
-                    request.allow()
-                } else {
-                    request.deny()
-                }
-                return true;
+        if let (Some(k), false) = (kind, shy)
+            && let Some(d) = cc::decision(k, &origin)
+        {
+            if d {
+                request.allow()
+            } else {
+                request.deny()
             }
+            return true;
         }
         if let Some(old) = self.waiting.borrow_mut().take() {
             old.request.deny();

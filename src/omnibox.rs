@@ -376,11 +376,11 @@ impl Omnibox {
 
     fn take(&self) {
         let i = self.picked.get();
-        if i >= 0 {
-            if let Some(s) = self.offers.borrow().get(i as usize).cloned() {
-                self.go(&s);
-                return;
-            }
+        if i >= 0
+            && let Some(s) = self.offers.borrow().get(i as usize).cloned()
+        {
+            self.go(&s);
+            return;
         }
         // The top row when none is picked: a command is only ever on top,
         // and there it is what Return does.
@@ -445,19 +445,18 @@ pub fn place_offers(
             .into_iter()
             .take(2)
         {
-            if let Some(u) = b.url.clone() {
-                if !offers
+            if let Some(u) = b.url.clone()
+                && !offers
                     .iter()
                     .any(|o| history::identity(&o.url) == history::identity(&u))
-                {
-                    offers.push(Suggestion {
-                        key: address::editable(&u),
-                        title: b.label(),
-                        url: u,
-                        kind: Kind::Bookmark,
-                        tab: None,
-                    });
-                }
+            {
+                offers.push(Suggestion {
+                    key: address::editable(&u),
+                    title: b.label(),
+                    url: u,
+                    kind: Kind::Bookmark,
+                    tab: None,
+                });
             }
         }
         let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
@@ -484,7 +483,7 @@ pub fn place_offers(
     // point, and it would otherwise sit under a search for the word.
     let commands = crate::prefs::with(|p| p.command_bar());
     let command = if commands {
-        AddressCommand::matching(typed, &browser)
+        AddressCommand::matching(typed, browser)
     } else {
         None
     };
@@ -492,17 +491,15 @@ pub fn place_offers(
         offers.insert(0, command_offer(c.clone()));
     }
     // A partial command goes last, so Return still does what it did.
-    if commands {
-        if let Some(near) = AddressCommand::near(typed, &browser) {
-            offers.push(command_offer(near));
-        }
+    if commands && let Some(near) = AddressCommand::near(typed, browser) {
+        offers.push(command_offer(near));
     }
     // The menus' commands and Settings' pages, as Arc's Command Bar has
     // them: under the rest, never the row Return takes. (Upstream's list
     // always has a search row by now; this field's Return is that row.)
     if commands && !typed.trim().is_empty() {
         offers.extend(
-            AddressCommand::listed(typed, &browser, 4)
+            AddressCommand::listed(typed, browser, 4)
                 .into_iter()
                 .map(command_offer),
         );
@@ -567,12 +564,12 @@ pub fn row(s: &Suggestion) -> gtk::ListBoxRow {
         t.set_hexpand(true);
     }
     // A command's key, as Arc's Command Bar shows it.
-    if let Kind::Command(c) = &s.kind {
-        if let Some(key) = c.key() {
-            let k = gtk::Label::new(Some(&crate::platform::keys::said(&key)));
-            k.add_css_class("offer-address");
-            b.append(&k);
-        }
+    if let Kind::Command(c) = &s.kind
+        && let Some(key) = c.key()
+    {
+        let k = gtk::Label::new(Some(&crate::platform::keys::said(&key)));
+        k.add_css_class("offer-address");
+        b.append(&k);
     }
     if s.kind == Kind::Open {
         let tag = gtk::Label::new(Some("Switch to Tab"));

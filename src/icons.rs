@@ -124,10 +124,10 @@ pub fn nearest<'a>(
             p.light.clone().or(p.dark.clone())
         }
     };
-    if let Some(exact) = page.and_then(|p| kept.get(p)) {
-        if wears(exact).is_some() {
-            return vec![exact];
-        }
+    if let Some(exact) = page.and_then(|p| kept.get(p))
+        && wears(exact).is_some()
+    {
+        return vec![exact];
     }
     let Some(page) = page else {
         let mut all: Vec<&Page> = kept.values().collect();
@@ -290,10 +290,8 @@ impl Favicons {
     }
 
     fn image(&mut self, page: &Page, dark: bool) -> Option<gtk::gdk::Texture> {
-        if dark {
-            if let Some(t) = page.dark.clone().and_then(|i| self.known(&i)) {
-                return Some(t);
-            }
+        if dark && let Some(t) = page.dark.clone().and_then(|i| self.known(&i)) {
+            return Some(t);
         }
         page.light.clone().and_then(|i| self.known(&i))
     }

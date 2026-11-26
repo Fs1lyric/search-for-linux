@@ -56,10 +56,10 @@ pub fn new(browser: &BrowserRef, height: i32, across: bool) -> gtk::Widget {
     let click = gtk::GestureClick::new();
     let b = Rc::downgrade(browser);
     click.connect_released(move |_, _, _, _| {
-        if let Some(b) = b.upgrade() {
-            if !b.editing.get() {
-                b.edit_address();
-            }
+        if let Some(b) = b.upgrade()
+            && !b.editing.get()
+        {
+            b.edit_address();
         }
     });
     line.add_controller(click);

@@ -5,7 +5,6 @@
 //! views and their processes fighting the first frame.
 
 use crate::{address, session, web};
-use gtk::glib;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use webkit6::prelude::*;
@@ -248,31 +247,29 @@ impl Tab {
         view.connect_load_failed({
             let me = me.clone();
             move |_, _, uri, err| {
-                if let Some(t) = me.upgrade() {
-                    if !err.matches(webkit6::NetworkError::Cancelled) {
-                        *t.failure.borrow_mut() = Some(err.message().to_string());
-                        *t.address.borrow_mut() = Some(uri.to_string());
-                        t.tell(Change::Address);
-                    }
+                if let Some(t) = me.upgrade()
+                    && !err.matches(webkit6::NetworkError::Cancelled)
+                {
+                    *t.failure.borrow_mut() = Some(err.message().to_string());
+                    *t.address.borrow_mut() = Some(uri.to_string());
+                    t.tell(Change::Address);
                 }
                 false
             }
         });
         let me2 = self.me.borrow().clone();
         view.connect_decide_policy(move |_, decision, kind| {
-            if kind == webkit6::PolicyDecisionType::NavigationAction {
-                if let (Some(t), Some(d)) = (
+            if kind == webkit6::PolicyDecisionType::NavigationAction
+                && let (Some(t), Some(d)) = (
                     me2.upgrade(),
                     decision.downcast_ref::<webkit6::NavigationPolicyDecision>(),
-                ) {
-                    if let Some(uri) = d
-                        .navigation_action()
-                        .and_then(|mut a| a.request())
-                        .and_then(|r| r.uri())
-                    {
-                        t.arm(Some(&uri));
-                    }
-                }
+                )
+                && let Some(uri) = d
+                    .navigation_action()
+                    .and_then(|a| a.request())
+                    .and_then(|r| r.uri())
+            {
+                t.arm(Some(&uri));
             }
             false
         });
@@ -408,14 +405,14 @@ impl Tab {
         let Some(url) = home.map(String::from).or_else(|| self.address()) else {
             return;
         };
-        if let Some(h) = home {
-            if self.address().as_deref() != Some(h) {
-                *self.address.borrow_mut() = Some(h.to_string());
-                *self.title.borrow_mut() = url::Url::parse(h)
-                    .ok()
-                    .and_then(|u| u.host_str().map(String::from))
-                    .unwrap_or_default();
-            }
+        if let Some(h) = home
+            && self.address().as_deref() != Some(h)
+        {
+            *self.address.borrow_mut() = Some(h.to_string());
+            *self.title.borrow_mut() = url::Url::parse(h)
+                .ok()
+                .and_then(|u| u.host_str().map(String::from))
+                .unwrap_or_default();
         }
         *self.pending.borrow_mut() = Some(url);
         self.discard();
@@ -436,10 +433,10 @@ impl Tab {
         let built = self.built.borrow_mut().take();
         if let Some(v) = built {
             v.terminate_web_process();
-            if let Some(parent) = v.parent() {
-                if let Some(b) = parent.downcast_ref::<gtk::Box>() {
-                    b.remove(&v);
-                }
+            if let Some(parent) = v.parent()
+                && let Some(b) = parent.downcast_ref::<gtk::Box>()
+            {
+                b.remove(&v);
             }
         }
         self.tell(Change::Built);
@@ -649,10 +646,10 @@ impl Tab {
             let me = self.me.borrow().clone();
             let stamp = sent.4;
             gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), move || {
-                if let Some(t) = me.upgrade() {
-                    if t.sent.borrow().as_ref().is_some_and(|s| s.4 == stamp) {
-                        t.settle_sign_in(true);
-                    }
+                if let Some(t) = me.upgrade()
+                    && t.sent.borrow().as_ref().is_some_and(|s| s.4 == stamp)
+                {
+                    t.settle_sign_in(true);
                 }
             });
             return;
@@ -723,10 +720,10 @@ impl Tab {
                 None,
                 gtk::gio::Cancellable::NONE,
                 |r| {
-                    if std::env::var_os("SEARCH_TRACE").is_some() {
-                        if let Err(e) = r {
-                            eprintln!("in search: {}", e.message());
-                        }
+                    if std::env::var_os("SEARCH_TRACE").is_some()
+                        && let Err(e) = r
+                    {
+                        eprintln!("in search: {}", e.message());
                     }
                 },
             );
