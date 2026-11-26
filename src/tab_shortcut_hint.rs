@@ -17,10 +17,10 @@ pub fn numbers(held: bool, shows: bool, targets: &[String]) -> HashMap<String, u
         .enumerate()
         .map(|(i, id)| (id.clone(), i + 1))
         .collect();
-    if targets.len() > 8 {
-        if let Some(last) = targets.last() {
-            n.insert(last.clone(), 9);
-        }
+    if targets.len() > 8
+        && let Some(last) = targets.last()
+    {
+        n.insert(last.clone(), 9);
     }
     n
 }

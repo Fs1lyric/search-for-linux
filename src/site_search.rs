@@ -266,12 +266,12 @@ pub fn find(
     let first = ranked.first()?;
     // Ten visits at least, and three times the other's: a habit, not a page
     // seen once. Never over a site the words name whole.
-    if !any_whole {
-        if let Some(busiest) = ranked.iter().max_by_key(|f| count(f)) {
-            if count(busiest) >= 10 && count(busiest) >= 3 * count(first) {
-                return Some(busiest.site.clone());
-            }
-        }
+    if !any_whole
+        && let Some(busiest) = ranked.iter().max_by_key(|f| count(f))
+        && count(busiest) >= 10
+        && count(busiest) >= 3 * count(first)
+    {
+        return Some(busiest.site.clone());
     }
     Some(first.site.clone())
 }

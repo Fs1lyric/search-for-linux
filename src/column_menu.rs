@@ -15,10 +15,11 @@ pub fn pasted(text: &str) -> Option<String> {
     if text.is_empty() || text.chars().count() >= 4096 || text.chars().any(char::is_whitespace) {
         return None;
     }
-    if let Ok(u) = url::Url::parse(text) {
-        if matches!(u.scheme(), "http" | "https") && u.host_str().is_some_and(|h| !h.is_empty()) {
-            return Some(u.to_string());
-        }
+    if let Ok(u) = url::Url::parse(text)
+        && matches!(u.scheme(), "http" | "https")
+        && u.host_str().is_some_and(|h| !h.is_empty())
+    {
+        return Some(u.to_string());
     }
     if !text.contains('.') || text.starts_with('.') || text.ends_with('.') {
         return None;

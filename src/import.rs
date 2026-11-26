@@ -65,11 +65,11 @@ impl Source {
                         .ok(),
                 )
             });
-            if let Some(d) = default {
-                if let Some(i) = found.iter().position(|p| p.ends_with(&d)) {
-                    let p = found.remove(i);
-                    found.insert(0, p);
-                }
+            if let Some(d) = default
+                && let Some(i) = found.iter().position(|p| p.ends_with(&d))
+            {
+                let p = found.remove(i);
+                found.insert(0, p);
             }
             out.extend(found);
         }
@@ -95,10 +95,11 @@ pub fn default_profile(ini: &str) -> Option<String> {
             path = Some(p.to_string());
         } else if line == "Default=1" {
             default = true;
-        } else if let Some(d) = line.strip_prefix("Default=") {
-            if d != "0" && d != "1" {
-                install_default.get_or_insert(d.to_string());
-            }
+        } else if let Some(d) = line.strip_prefix("Default=")
+            && d != "0"
+            && d != "1"
+        {
+            install_default.get_or_insert(d.to_string());
         }
     }
     install_default.or(if default { path } else { None })

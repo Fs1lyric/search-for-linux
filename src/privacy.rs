@@ -21,11 +21,11 @@ fn feature(settings: &webkit6::Settings, id: &str, on: bool) {
         return;
     };
     for i in 0..list.length() {
-        if let Some(f) = list.get(i) {
-            if f.identifier().as_deref() == Some(id) {
-                settings.set_feature_enabled(&f, on);
-                return;
-            }
+        if let Some(f) = list.get(i)
+            && f.identifier().as_deref() == Some(id)
+        {
+            settings.set_feature_enabled(&f, on);
+            return;
         }
     }
 }

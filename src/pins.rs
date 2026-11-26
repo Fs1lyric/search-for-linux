@@ -62,12 +62,12 @@ fn load(s: &mut State) {
         return;
     }
     s.loaded = true;
-    if let Ok(data) = std::fs::read(file()) {
-        if let Some((by_space, _)) = decode(&data) {
-            s.by_space = by_space;
-            s.shared_by = shared_lists(&data);
-            return;
-        }
+    if let Ok(data) = std::fs::read(file())
+        && let Some((by_space, _)) = decode(&data)
+    {
+        s.by_space = by_space;
+        s.shared_by = shared_lists(&data);
+        return;
     }
     // Before there is a pins.json, the pins are the sessions' own.
     for space in crate::spaces::read() {

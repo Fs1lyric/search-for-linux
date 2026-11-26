@@ -79,7 +79,7 @@ impl TabLife {
     }
     /// Seconds, or none for never.
     pub fn interval(self) -> Option<f64> {
-        (self != TabLife::Never).then(|| self as i64 as f64 * 3600.0)
+        (self != TabLife::Never).then_some(self as i64 as f64 * 3600.0)
     }
     pub fn title(self) -> &'static str {
         match self {

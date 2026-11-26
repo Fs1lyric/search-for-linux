@@ -46,8 +46,8 @@ impl TabBar {
         });
         let w = Rc::downgrade(&bar);
         browser.watch(move |_, e| {
-            if let Some(b) = w.upgrade() {
-                if matches!(
+            if let Some(b) = w.upgrade()
+                && matches!(
                     e,
                     Event::Tabs
                         | Event::Active
@@ -56,9 +56,9 @@ impl TabBar {
                             _,
                             Change::Title | Change::Icon | Change::Pin | Change::Built
                         )
-                ) {
-                    b.rebuild();
-                }
+                )
+            {
+                b.rebuild();
             }
         });
         bar.rebuild();

@@ -118,16 +118,14 @@ pub fn sendable(typed: &str) -> bool {
     let tokens: Vec<&str> = text.split_whitespace().collect();
     let first = tokens.first().copied().unwrap_or(text);
     // A scheme, of any kind: mailto:x, javascript:…, localhost:3000.
-    if first.chars().next().is_some_and(char::is_alphabetic) {
-        if let Some(colon) = first.find(':') {
-            if colon + 1 < first.len()
-                && first[..colon]
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || "+.-".contains(c))
-            {
-                return false;
-            }
-        }
+    if first.chars().next().is_some_and(char::is_alphabetic)
+        && let Some(colon) = first.find(':')
+        && colon + 1 < first.len()
+        && first[..colon]
+            .chars()
+            .all(|c| c.is_alphanumeric() || "+.-".contains(c))
+    {
+        return false;
     }
     // A path on this computer, or one of a project's files.
     if first.starts_with('/')

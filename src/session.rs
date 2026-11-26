@@ -181,24 +181,13 @@ pub fn even(n: usize) -> Vec<f64> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Default)]
 pub struct Shape {
     pub tabs: Vec<Entry>,
     pub active: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<TabGroupRecord>>,
     pub splits: Vec<Split>,
-}
-
-impl Default for Shape {
-    fn default() -> Self {
-        Shape {
-            tabs: vec![],
-            active: 0,
-            groups: None,
-            splits: vec![],
-        }
-    }
 }
 
 impl<'de> Deserialize<'de> for Shape {

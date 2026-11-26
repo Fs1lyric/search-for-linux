@@ -130,10 +130,10 @@ impl Stage {
         });
         let weak = Rc::downgrade(&stage);
         prefs::watch(move |k| {
-            if let Some(s) = weak.upgrade() {
-                if matches!(k, "layout.cards" | "sidebar") {
-                    s.apply_layout();
-                }
+            if let Some(s) = weak.upgrade()
+                && matches!(k, "layout.cards" | "sidebar")
+            {
+                s.apply_layout();
             }
         });
         stage
@@ -209,10 +209,8 @@ impl Stage {
                     .pages
                     .child_by_name(&name)
                     .is_some_and(|c| c.widget_name() != page.url());
-                if stale {
-                    if let Some(old) = self.pages.child_by_name(&name) {
-                        self.pages.remove(&old);
-                    }
+                if stale && let Some(old) = self.pages.child_by_name(&name) {
+                    self.pages.remove(&old);
                 }
                 if self.pages.child_by_name(&name).is_none() {
                     let panel = crate::internal_pages::panel(&page, &self.browser);
@@ -229,10 +227,11 @@ impl Stage {
             }
             Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
-                if view.parent().is_none() && self.pages.child_by_name(&t.id).is_some() {
-                    if let Some(old) = self.pages.child_by_name(&t.id) {
-                        self.pages.remove(&old);
-                    }
+                if view.parent().is_none()
+                    && self.pages.child_by_name(&t.id).is_some()
+                    && let Some(old) = self.pages.child_by_name(&t.id)
+                {
+                    self.pages.remove(&old);
                 }
                 if view.parent().is_none() {
                     self.pages.add_named(&view, Some(&t.id));
@@ -274,14 +273,13 @@ impl Stage {
                 .collect::<Vec<_>>()
                 .join(",")
         );
-        if let Some(name) = self.split_name.borrow().clone() {
-            if self.split_key.borrow().as_deref() == Some(key.as_str())
-                && self.pages.child_by_name(&name).is_some()
-            {
-                self.outline(pair);
-                self.pages.set_visible_child_name(&name);
-                return;
-            }
+        if let Some(name) = self.split_name.borrow().clone()
+            && self.split_key.borrow().as_deref() == Some(key.as_str())
+            && self.pages.child_by_name(&name).is_some()
+        {
+            self.outline(pair);
+            self.pages.set_visible_child_name(&name);
+            return;
         }
         *self.split_key.borrow_mut() = Some(key);
         self.unsplit();
@@ -374,10 +372,9 @@ impl Stage {
             .as_ref()
             .and_then(|f| self.browser.tab(f))
             .and_then(|t| t.built())
+            && !self.browser.editing.get()
         {
-            if !self.browser.editing.get() {
-                f.grab_focus();
-            }
+            f.grab_focus();
         }
     }
 

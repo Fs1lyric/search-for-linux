@@ -61,14 +61,13 @@ impl Float {
                 f.land();
             }
             let before = last.replace(now.clone());
-            if let Some(id) = before.filter(|id| Some(id) != now.as_ref()) {
-                if crate::prefs::with(|p| p.floats_on_leave()) && f.floating.borrow().is_none() {
-                    if let Some(t) = b.tab(&id) {
-                        if t.built().is_some_and(|v| v.is_playing_audio()) {
-                            f.lift(&id, true);
-                        }
-                    }
-                }
+            if let Some(id) = before.filter(|id| Some(id) != now.as_ref())
+                && crate::prefs::with(|p| p.floats_on_leave())
+                && f.floating.borrow().is_none()
+                && let Some(t) = b.tab(&id)
+                && t.built().is_some_and(|v| v.is_playing_audio())
+            {
+                f.lift(&id, true);
             }
         });
         f
@@ -113,10 +112,10 @@ impl Float {
     }
 
     fn out(self: &Rc<Self>, id: &str, view: &webkit6::WebView) {
-        if let Some(parent) = view.parent() {
-            if let Some(stack) = parent.downcast_ref::<gtk::Stack>() {
-                stack.remove(view);
-            }
+        if let Some(parent) = view.parent()
+            && let Some(stack) = parent.downcast_ref::<gtk::Stack>()
+        {
+            stack.remove(view);
         }
         let win = gtk::Window::builder()
             .title("Picture in Picture")
