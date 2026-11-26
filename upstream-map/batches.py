@@ -32,6 +32,14 @@ for rs in glob.glob(os.path.join(os.path.dirname(__file__), "..", "src", "**", "
     if first.startswith("//! Port of"):
         head = re.split(r"[:(]", first, maxsplit=1)[0]
         ported |= set(re.findall(r"(\w+)\.swift", head))
+# Files with no Linux counterpart, each with the reason: upstream-map/DROPPED.md
+# lines "- `X.swift`: why". Shown as [-].
+dropped = {}
+dp = os.path.join(os.path.dirname(__file__), "DROPPED.md")
+if os.path.exists(dp):
+    for line in open(dp):
+        m = re.match(r"- `(\w+)\.swift`", line)
+        if m: dropped[m.group(1)] = True
 left = dict(files); out = []
 for name, pats in B:
     got = sorted({f for f in left for p in pats.split() if fnmatch.fnmatch(f, p)})
@@ -44,7 +52,7 @@ tot = 0
 for name, fl in out:
     n = sum(l for _, l in fl); tot += n
     print(f"## {name} — {len(fl)} files, {n:,} lines\n")
-    for f, l in fl: print(f"- [{'x' if f in ported else ' '}] `{f}.swift` ({l:,})")
+    for f, l in fl: print(f"- [{'x' if f in ported else '-' if f in dropped else ' '}] `{f}.swift` ({l:,})")
     print()
-print(f"**Ported: {len(ported & set(files))} of {len(files)} files.**\n")
+print(f"**Ported: {len(ported & set(files))} of {len(files)} files; dropped (no Linux counterpart, see DROPPED.md): {len(set(dropped) & set(files) - ported)}.**\n")
 print(f"**Total: {len(files)} files, {tot:,} lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.")
