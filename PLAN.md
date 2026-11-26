@@ -223,3 +223,14 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
+
+- 2026-11-26 (8): TabDrag test hang narrowed down. Every tab_drag test passes alone (`--exact`), and
+  any pair passes together, but the full set hangs on test 2 right after `at_an_edge_the_split_takes_over`
+  (the one that calls `b.pair`), even with `--test-threads=1`. It's not save_soon's timer (skipping it under
+  cfg!(test) changed nothing) and not look_again (already skipped). The core dump (`timeout -s ABRT`, then
+  `coredumpctl info`) only showed WebKit's network process, so get the test binary's own stack next:
+  ptrace attach is blocked, so launch it under `gdb --args` with a breakpoint, or add eprintln around
+  `pair`/`select`. Suspect `select()` loading a WebView left on test 1's thread.
+  Test binary: `cargo test --bin search --no-run` prints its path.
+  HAND-OFF unchanged: fix this hang, then the GTK wiring listed in (7), then TabOffers, PinDrop, PinPreview,
+  SideIcons, SidePanel, then B04 → B13.
