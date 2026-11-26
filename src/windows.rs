@@ -590,6 +590,54 @@ fn actions(w: &Rc<Window>) {
     // The tab menu's commands, by tab id.
     let b1 = b.clone();
     add_id(win, "tab-pin", move |id| b1.toggle_pin(id));
+    // Pinned rows and their folders (BrowserPinFolders.swift).
+    let b1 = b.clone();
+    add_id(win, "pin-listed", move |id| {
+        let listed = b1.tab(id).is_some_and(|t| t.listed.get() == Some(true));
+        b1.set_listed(id, !listed);
+    });
+    let b1 = b.clone();
+    add_id(win, "pin-folder-new", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.new_pin_folder("New Folder", None, Some(&t));
+        }
+    });
+    let b1 = b.clone();
+    add(win, "pin-folder-new-top", move || {
+        b1.new_pin_folder("New Folder", None, None);
+    });
+    let b1 = b.clone();
+    add_id(win, "pin-folder-new-in", move |id| {
+        b1.new_pin_folder("New Folder", Some(id), None);
+    });
+    let b1 = b.clone();
+    add_id(win, "pin-to-folder", move |arg| {
+        let (id, folder) = arg.split_once('|').unwrap_or((arg, ""));
+        if let Some(t) = b1.tab(id) {
+            b1.move_pins(&[t], (!folder.is_empty()).then_some(folder), None, false);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "pin-folder-toggle", move |id| b1.toggle_pin_folder(id));
+    let b1 = b.clone();
+    add_id(win, "pin-folder-delete", move |id| b1.delete_pin_folder(id));
+    let b1 = b.clone();
+    add_id(win, "pin-folder-move", move |arg| {
+        let (id, parent) = arg.split_once('|').unwrap_or((arg, ""));
+        b1.move_pin_folder(id, (!parent.is_empty()).then_some(parent));
+    });
+    let b1 = b.clone();
+    let wref = win.clone();
+    add_id(win, "pin-folder-rename", move |id| {
+        let Some(f) = b1.pin_folders().into_iter().find(|f| f.id == id) else {
+            return;
+        };
+        let b2 = b1.clone();
+        let id = id.to_string();
+        crate::dialogs::ask_text(&wref, "Rename Folder", &f.name, move |name| {
+            b2.rename_pin_folder(&id, &name);
+        });
+    });
     let b1 = b.clone();
     add_id(win, "pin-everywhere", move |id| b1.share_everywhere(id));
     let b1 = b.clone();

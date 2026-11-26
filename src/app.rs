@@ -197,9 +197,13 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         "quit" => {
             w.browser.save_now();
             crate::store::Disk::drain();
-            if let Some(app) = w.window.application() {
-                app.quit();
-            }
+            // A moment for a screenshot just asked for to reach the disk.
+            let win = w.window.clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(400), move || {
+                if let Some(app) = win.application() {
+                    app.quit();
+                }
+            });
             return;
         }
         // The whole (Xvfb) screen, popovers and other windows included.
