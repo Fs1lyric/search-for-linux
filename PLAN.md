@@ -81,6 +81,26 @@ sudo pacman -S webkitgtk-6.0
 
 ## Status
 
-- [x] Upstream cloned to `../search-upstream`, pinned in `UPSTREAM`.
-- [x] File map written.
-- [ ] B00 …
+Installed for this user: `./install.sh` → `search-for-linux` (+ desktop entry "Search").
+Headless check: `SEARCH_OPEN="url:…;wait:2;cmd:new-tab;type:git;shot:/tmp/x.png;quit" tools/headless.sh ./target/debug/search`.
+A run from `target/` is a test run (its own folders, `search (test)`), as upstream's `.build/` rule.
+
+Ported (module ← upstream file), each with upstream's tests where it has them:
+
+- B00: design ← Design, store ← Store, prefs ← Prefs (every key/default), window_title ← WindowTitle,
+  local_text ← LocalText, dialogs ← Dialogs (rename sheet only), app ← App (launch, open, headless script),
+  windows ← Windows (one window, its commands and keys). DateOrder needs no port (Rust has no such bug).
+- B01: address ← Address, engine ← Engine, keyword ← Keyword, fuzzy ← Fuzzy, registrable ← Registrable,
+  email_typo ← EmailTypo, omnibox ← Omnibox (field, rows, inline completion; no site chip yet).
+- B02: tab ← Tab (lazy page, label, monogram, go, restore, rest, sleep), browser ← Browser (tabs, pins,
+  ghosts, destination, commit, session), session ← Session (same JSON), web ← Tab.swift's `Web`.
+- B03: side ← Side (column, pin squares, rows, New tab, tab menu, drag to reorder).
+- B06: page_find ← PageFind (find bar).
+- B09: history ← History (same history.json, frecency, suggestions, completion), fetching ← Fetching
+  (downloads to the folder, free names).
+- B12: settings ← Settings + SettingsIndex (every row from upstream's index; switches live),
+  internal_pages ← InternalPages (search://settings, history, downloads).
+
+Next, in order: B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
+Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
+(content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
