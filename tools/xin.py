@@ -18,6 +18,9 @@ elif sys.argv[1] == "click":
 elif sys.argv[1] == "rightclick":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 3, 1, 0); flush(); t.XTestFakeButtonEvent(d, 3, 0, 0); flush()
+elif sys.argv[1] in ("down", "up"):
+    k = x.XKeysymToKeycode(d, x.XStringToKeysym(sys.argv[2].encode()))
+    t.XTestFakeKeyEvent(d, k, 1 if sys.argv[1] == "down" else 0, 0); flush()
 elif sys.argv[1] == "key":
     # "Control_L+Shift_L+j": each held in turn, the last pressed, all let go.
     kcs = [x.XKeysymToKeycode(d, x.XStringToKeysym(k.encode())) for k in sys.argv[2].split("+")]

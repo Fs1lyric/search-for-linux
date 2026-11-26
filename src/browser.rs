@@ -43,6 +43,8 @@ pub struct Browser {
     pub ghosts: RefCell<Vec<Ghost>>,
     /// The field is up: over the page (⌘L) or for a new tab (⌘T).
     pub editing: Cell<bool>,
+    /// ⌘ (Ctrl) held down, for the tabs' shortcut numbers.
+    pub command_held: Cell<bool>,
     /// The field was raised for a new tab rather than over the page.
     pub for_new_tab: Cell<bool>,
     /// The field is the tab switcher (⌘K).
@@ -68,6 +70,7 @@ impl Browser {
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
             editing: Cell::new(false),
+            command_held: Cell::new(false),
             for_new_tab: Cell::new(false),
             switching: Cell::new(false),
             typed: RefCell::new(String::new()),
@@ -462,8 +465,37 @@ impl Browser {
     }
 
     /// ⌘1…⌘8 the tab at that place, ⌘9 the last.
+    /// The tabs ⌘1–⌘9 count through, in order (Browser.tabShortcutTargets).
+    pub fn tab_shortcut_targets(&self) -> Vec<String> {
+        self.tabs.borrow().iter().map(|t| t.id.clone()).collect()
+    }
+
+    /// Browser.tabShortcutNumbers.
+    pub fn tab_shortcut_numbers(&self) -> std::collections::HashMap<String, usize> {
+        crate::tab_shortcut_hint::numbers(
+            self.command_held.get(),
+            crate::prefs::with(|p| p.shows_tab_shortcuts()),
+            &self.tab_shortcut_targets(),
+        )
+    }
+
+    /// Ctrl went down or up: the numbers show or go.
+    pub fn set_command_held(&self, held: bool) {
+        if self.command_held.get() == held {
+            return;
+        }
+        self.command_held.set(held);
+        if crate::prefs::with(|p| p.shows_tab_shortcuts()) {
+            self.tell(Event::Tabs);
+        }
+    }
+
     pub fn select_number(&self, n: usize) {
-        let tabs = self.tabs.borrow().clone();
+        let tabs: Vec<_> = self
+            .tab_shortcut_targets()
+            .iter()
+            .filter_map(|id| self.tab(id))
+            .collect();
         let pick = if n == 9 {
             tabs.last().cloned()
         } else {

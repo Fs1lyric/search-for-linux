@@ -357,7 +357,11 @@ impl Side {
         let browser = self.browser.clone();
         let id = tab.id.clone();
         close.connect_clicked(move |_| browser.close(&id));
-        row.append(&close);
+        // ⌘'s number in the close button's place while Ctrl is held.
+        match self.browser.tab_shortcut_numbers().get(&tab.id) {
+            Some(n) => row.append(&crate::tab_shortcut_hint::number(*n)),
+            None => row.append(&close),
+        }
 
         let click = gtk::GestureClick::new();
         click.set_button(0);

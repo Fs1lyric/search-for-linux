@@ -160,6 +160,30 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         crate::store::Disk::drain();
         glib::Propagation::Proceed
     });
+    // Ctrl held: the tabs' shortcut numbers (TabShortcutHint.swift). Let go,
+    // or the window left, they go.
+    let held = gtk::EventControllerKey::new();
+    held.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let b = browser.clone();
+    held.connect_key_pressed(move |_, key, _, _| {
+        if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
+            b.set_command_held(true);
+        }
+        glib::Propagation::Proceed
+    });
+    let b = browser.clone();
+    held.connect_key_released(move |_, key, _, _| {
+        if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
+            b.set_command_held(false);
+        }
+    });
+    window.add_controller(held);
+    let b = browser.clone();
+    window.connect_is_active_notify(move |w| {
+        if !w.is_active() {
+            b.set_command_held(false);
+        }
+    });
     window.present();
     ALL.with(|a| a.borrow_mut().push(w.clone()));
     w

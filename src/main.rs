@@ -55,6 +55,7 @@ mod style;
 mod tab;
 mod tab_bar;
 mod tab_group;
+mod tab_shortcut_hint;
 mod trim;
 mod unread_badge;
 mod vault;
