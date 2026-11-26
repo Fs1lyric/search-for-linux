@@ -25,6 +25,7 @@ pub fn run() {
         }
         return;
     }
+    crate::links::watch_for_trouble();
     // Plain rendering where the GPU path is known to stall under Xvfb or
     // old drivers; WebKit decides otherwise.
     let app = gtk::Application::builder()
@@ -47,24 +48,20 @@ pub fn run() {
             return;
         }
         let w = crate::windows::open(app);
+        crate::links::hand(&w.browser);
+        crate::links::set_launched();
         if let Ok(steps) = std::env::var("SEARCH_OPEN") {
             crate::app::script(&w, &steps);
         }
         std::mem::forget(w);
     });
+    // Links from other apps (Links.swift's Apple Events): kept until the
+    // window says it is ready for them.
     app.connect_open(|app, files, _| {
-        let w = match app.active_window() {
-            Some(_) => None,
-            None => Some(crate::windows::open(app)),
-        };
-        let _ = w.as_ref().map(|w| {
-            for f in files {
-                w.browser.open(Some(&f.uri()), false);
-            }
-        });
-        if let Some(w) = w {
-            std::mem::forget(w);
+        for f in files {
+            crate::links::take(&f.uri());
         }
+        app.activate();
     });
     app.run();
 }

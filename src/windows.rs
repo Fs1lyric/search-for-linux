@@ -139,6 +139,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     browser.watch_for_sleep();
     let b = browser.clone();
     window.connect_close_request(move |_| {
+        crate::links::window_closed(&b);
         b.save_now();
         crate::store::settings().flush();
         crate::store::Disk::drain();

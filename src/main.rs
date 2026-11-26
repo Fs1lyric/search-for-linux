@@ -23,6 +23,7 @@ mod ids;
 mod import;
 mod internal_pages;
 mod keyword;
+mod links;
 mod local_text;
 mod omnibox;
 mod page_find;
