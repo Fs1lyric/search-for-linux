@@ -41,6 +41,7 @@ mod store;
 mod style;
 mod tab;
 mod tab_bar;
+mod trim;
 mod vault;
 mod web;
 mod window_title;

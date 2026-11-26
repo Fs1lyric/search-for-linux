@@ -44,6 +44,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let none = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     none.set_visible(false);
     window.set_titlebar(Some(&none));
+    crate::trim::start(&window);
 
     let side = Side::new(&browser);
     let stage = Stage::new(&browser);
