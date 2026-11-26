@@ -168,7 +168,8 @@ pub fn apply() {
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
-    let css = format!("{}{}", design::css(dark()), SHEET);
+    let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
+    let css = format!("{}{}{}", design::css(dark()), SHEET, glass);
     PROVIDER.with(|p| {
         let mut p = p.borrow_mut();
         let provider = p.get_or_insert_with(|| {

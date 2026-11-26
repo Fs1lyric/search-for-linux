@@ -189,6 +189,12 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   tab_switcher ← TabSwitcher (no moons until Little). DROPPED.md lists files with no Linux counterpart.
   Headless steps added: pref:, act:, space:, launcher, screen: (whole Xvfb screen), xin.py rightclick/down/up.
 
+- 2026-11-26 (5): fold ← Fold (Ctrl+S, edge peek). glass ← Glass and lights ← Lights built but UNCHECKED:
+  Lights' buttons didn't show under Xvfb's default layout (end controls just added to the side band; check
+  with the `decor:` step). FoldFrames (bench) and LiquidTab (macOS 26 glass) go in DROPPED.md.
+  HAND-OFF, next in order: B03 rest (MovePicked selection, PinDrop, PinPreview, SideIcons, SidePanel,
+  TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says. Use upstream-map/FILES.md for what's open.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.

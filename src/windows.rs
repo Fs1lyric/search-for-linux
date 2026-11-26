@@ -62,6 +62,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     none.set_visible(false);
     window.set_titlebar(Some(&none));
     crate::trim::start(&window);
+    crate::glass::attach(&window);
 
     let side = Side::new(&browser);
     let stage = Stage::new(&browser);

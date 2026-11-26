@@ -231,6 +231,12 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         "space" => {
             w.browser.add_space(&arg, true);
         }
+        // `decor:LAYOUT`: the desktop's button layout (gtk-decoration-layout).
+        "decor" => {
+            if let Some(s) = gtk::Settings::default() {
+                s.set_gtk_decoration_layout(Some(&arg));
+            }
+        }
         "launcher" => {
             if let Some(app) = w.window.application() {
                 app.activate_action("launcher", None);
