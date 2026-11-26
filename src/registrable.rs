@@ -22,6 +22,14 @@ pub fn domain(host: &str, is_suffix: Option<&dyn Fn(&str) -> bool>) -> String {
     name
 }
 
+/// The system's own list of public suffixes: libsoup's, as WebKit uses it
+/// (upstream asks the Mac's, see Passkeys.publicSuffix).
+pub fn system_suffix(name: &str) -> bool {
+    // The list's default rule ("*"): a top-level name it doesn't list is a
+    // suffix all the same, as the Mac's list treats .example.
+    !name.contains('.') || soup::tld_domain_is_public_suffix(name)
+}
+
 /// Whether two hosts are one site: the same host, or the same registrable
 /// domain. Never for an address, nor when the domain couldn't be worked out.
 pub fn same_site(one: &str, other: &str, is_suffix: Option<&dyn Fn(&str) -> bool>) -> bool {
