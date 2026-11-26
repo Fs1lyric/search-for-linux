@@ -195,6 +195,20 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   HAND-OFF, next in order: B03 rest (MovePicked selection, PinDrop, PinPreview, SideIcons, SidePanel,
   TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says, skipping B14 (AI) and B15 (Mac-only), both dropped by the user. Use upstream-map/FILES.md for what's open.
 
+- 2026-11-26 (6): FoldFrames + LiquidTab in DROPPED.md. tab_groups ← TabGroups (drop geometry with upstream's
+  test, heading: click folds, double-click/Rename edits in place, menu with New Tab in Group, Colour, Ungroup,
+  Close Group; headings drag onto each other; tabs drop onto headings and grouped rows), browser_tab_groups ←
+  Browser.swift's group + pick section (groups saved under the session's "groups"), move_picked ← MovePicked
+  (Ctrl/Shift-click picks, Move to Group › New Group / a group / Remove from Group carries the picked ones,
+  Ctrl+Z undoes the move; upstream's MovePickedTests + TabSelectionTests ported). Fold All / Unfold All
+  (Alt+Ctrl+[ / ]) run now. Tests making tabs take turns (WebKit can't build on two threads at once).
+  Owed: Move Group to Space; Close Group's one-step reopen; the group band across the top (GroupBand);
+  commandClickPin. Headless `act:` takes `@group` (the first group's id).
+  LINT DEBT: Rust 1.100's clippy fails HEAD with ~184 errors that predate this (dead code from partial ports,
+  complex types); `--fix` ones went in as their own commit. Clear the rest before relying on clippy in CI.
+  HAND-OFF, next in order: TabDrag (uses tab_groups::resolve/leaving, now marked dead until then), TabOffers,
+  PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
