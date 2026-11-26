@@ -1,6 +1,7 @@
 mod address;
 mod app;
 mod archive;
+mod at_rest;
 mod bookmarks;
 mod browser;
 mod capture_choices;
