@@ -100,6 +100,27 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .peek { border-radius: 12px; background: @search_ground; box-shadow: 0 10px 30px alpha(black, 0.25); }
 .peek-door { background: @search_ground; border-radius: 8px; box-shadow: inset 0 0 0 1px @search_hairline; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
+.plate { background: @search_ground; border-radius: 16px; box-shadow: 0 12px 34px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
+.plate-title { font-size: 17px; font-weight: 600; color: @search_ink; }
+.plate-page-title { font-size: 22px; font-weight: 600; color: @search_ink; }
+.plate-card { background: @search_ground; border-radius: 11px; box-shadow: inset 0 0 0 1px @search_hairline; }
+separator.plate-rule { min-height: 1px; background: @search_hairline; }
+.plate-line { padding: 11px 14px; }
+.plate-ink { font-size: 13px; color: @search_ink; }
+.plate-detail { font-size: 11.5px; color: @search_muted; }
+.plate-caption { font-size: 11.5px; font-weight: 500; color: @search_muted; }
+.plate-hunt { padding: 8px 12px; border-radius: 10px; background: @search_wash; border: none; box-shadow: none; font-size: 13px; color: @search_ink; }
+.plate-nothing { padding: 18px 14px; font-size: 13px; color: @search_muted; }
+.plate-quick { padding: 4px 8px; min-height: 0; border-radius: 999px; background: @search_wash; border: none; box-shadow: none; font-size: 11.5px; color: @search_ink; }
+.plate-pill, .plate-pill-filled { padding: 5px 10px; min-height: 0; border-radius: 999px; border: none; font-size: 11.5px; }
+.plate-pill { background: @search_ground; color: @search_ink; box-shadow: inset 0 0 0 1px @search_hairline; }
+.plate-pill:hover { background: @search_hover; }
+.plate-pill-filled { background: @search_ink; color: @search_ground; box-shadow: none; }
+.plate-muted { font-size: 12px; color: @search_muted; }
+.plate-faint { font-size: 12px; color: @search_faint; }
+.plate-row { padding: 9px 14px; }
+.plate-row:hover { background: @search_hover; }
+.plate-scrim { background: alpha(black, 0.0); }
 "#;
 
 thread_local! {
