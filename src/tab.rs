@@ -291,6 +291,13 @@ impl Tab {
         self.committed.borrow().clone().or_else(|| self.address())
     }
 
+    /// The native page this tab shows, if it shows one.
+    pub fn page(&self) -> Option<crate::internal_pages::InternalPage> {
+        self.address()
+            .and_then(|a| crate::internal_pages::InternalPage::from_url(&a))
+            .filter(|p| p.native())
+    }
+
     pub fn is_blank(&self) -> bool {
         self.address.borrow().is_none()
     }
@@ -335,6 +342,17 @@ impl Tab {
         *self.failure.borrow_mut() = None;
         *self.icon.borrow_mut() = None;
         *self.pending.borrow_mut() = None;
+        // One of Search's own pages drawn natively: the tab holds no web
+        // view while it shows one (InternalPages.swift).
+        if let Some(page) =
+            crate::internal_pages::InternalPage::from_url(url).filter(|p| p.native())
+        {
+            *self.title.borrow_mut() = page.title().to_string();
+            *self.built.borrow_mut() = None;
+            self.tell(Change::Address);
+            self.tell(Change::Title);
+            return;
+        }
         self.tell(Change::Address);
         self.tell(Change::Title);
         let view = self.web();

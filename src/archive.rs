@@ -260,6 +260,209 @@ pub fn archive(profile: &str, tab: &crate::tab::Tab) {
         .add(&url, &tab.title(), None);
 }
 
+/// Reopened from the list: a tab of its own in the space on screen, in
+/// front, and out of the archive.
+pub fn reopen(browser: &crate::browser::BrowserRef, archived: &Archived) {
+    Archive::of(PERSONAL).borrow_mut().remove(&archived.id);
+    browser.open(Some(&archived.url), false);
+}
+
+/// When's day name: Today, Yesterday, or "26 November".
+fn day_name(day: &gtk::glib::DateTime, today: &gtk::glib::DateTime) -> String {
+    let same = |a: &gtk::glib::DateTime, b: &gtk::glib::DateTime| a.ymd() == b.ymd();
+    if same(day, today) {
+        return "Today".into();
+    }
+    if today.add_days(-1).is_ok_and(|y| same(day, &y)) {
+        return "Yesterday".into();
+    }
+    day.format("%-d %B")
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+fn local(t: f64) -> Option<gtk::glib::DateTime> {
+    gtk::glib::DateTime::from_unix_local(t.floor() as i64).ok()
+}
+
+/// History › Archived Tabs…: History's look, its days and its rows, for the
+/// tabs Search closed by itself.
+pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
+    use crate::plate;
+    use gtk::prelude::*;
+    let plate = Rc::new(plate::Plate::new("Archived Tabs", 600, true, || {}));
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 14);
+    let hunt = plate::hunt("Search the tabs Search closed");
+    column.append(&hunt);
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    column.append(&list);
+    plate.content.append(&column);
+    let count = plate::foot_text("", false);
+    plate.foot.append(&count);
+    plate
+        .foot
+        .append(&plate::foot_text("· kept for 30 days", true));
+    let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    spacer.set_hexpand(true);
+    plate.foot.append(&spacer);
+    let clear = plate::pill("Clear", false, || {
+        Archive::of(PERSONAL).borrow_mut().clear()
+    });
+    plate.foot.append(&clear);
+    plate.show_foot();
+
+    let draw: Rc<dyn Fn()> = {
+        let (list, hunt, count, clear, browser) = (
+            list.clone(),
+            hunt.clone(),
+            count.clone(),
+            clear.clone(),
+            browser.clone(),
+        );
+        Rc::new(move || {
+            while let Some(c) = list.first_child() {
+                list.remove(&c);
+            }
+            let archive = Archive::of(PERSONAL);
+            let (listed, any) = {
+                let a = archive.borrow();
+                (a.listed(&hunt.text(), None), !a.tabs().is_empty())
+            };
+            count.set_text(&if listed.len() == 1 {
+                "1 tab".to_string()
+            } else {
+                format!("{} tabs", listed.len())
+            });
+            clear.set_visible(any);
+            if listed.is_empty() {
+                let empty = if !hunt.text().is_empty() {
+                    "Nothing matches."
+                } else if crate::prefs::with(|p| p.tab_life()).interval().is_none() {
+                    "Tabs never close by themselves (Settings › Tabs)."
+                } else {
+                    "Nothing yet. Tabs Search closes for you land here."
+                };
+                let card = plate::card();
+                card.append(&plate::nothing(empty));
+                list.append(&card);
+                return;
+            }
+            // Each day's name, then its tabs, newest first.
+            let today = gtk::glib::DateTime::now_local().ok();
+            let mut at = 0;
+            while at < listed.len() {
+                let day = local(listed[at].closed).map(|d| d.ymd());
+                let mut end = at;
+                while end < listed.len() && local(listed[end].closed).map(|d| d.ymd()) == day {
+                    end += 1;
+                }
+                let name = match (local(listed[at].closed), &today) {
+                    (Some(d), Some(t)) => day_name(&d, t),
+                    _ => String::new(),
+                };
+                let caption = plate::caption(&name);
+                caption.set_margin_top(if at == 0 { 0 } else { 14 });
+                caption.set_margin_bottom(6);
+                list.append(&caption);
+                let card = plate::card();
+                for (n, tab) in listed[at..end].iter().enumerate() {
+                    if n > 0 {
+                        card.append(&plate::rule(None));
+                    }
+                    card.append(&row(&browser, tab));
+                }
+                list.append(&card);
+                at = end;
+            }
+        })
+    };
+    draw();
+    hunt.connect_search_changed({
+        let draw = draw.clone();
+        move |_| draw()
+    });
+    let weak = Rc::downgrade(&draw);
+    Archive::of(PERSONAL).borrow_mut().watch(move || {
+        if let Some(d) = weak.upgrade() {
+            gtk::glib::idle_add_local_once(move || d());
+        }
+    });
+    // The panel keeps its drawing alive as long as it is up.
+    unsafe { plate.root.set_data("draw", draw) };
+    hunt.grab_focus();
+    plate.root.clone().upcast()
+}
+
+/// A title, its site, and when it closed: History's row.
+fn row(browser: &crate::browser::BrowserRef, tab: &Archived) -> gtk::Widget {
+    use gtk::prelude::*;
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    row.add_css_class("plate-row");
+    let letter = gtk::Label::new(Some(
+        &tab.site()
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_else(|| "•".into()),
+    ));
+    letter.add_css_class("mark-letter");
+    letter.set_size_request(16, 16);
+    letter.set_valign(gtk::Align::Center);
+    row.append(&letter);
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    words.set_hexpand(true);
+    let title = gtk::Label::new(Some(&tab.label()));
+    title.set_xalign(0.0);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    title.add_css_class("plate-ink");
+    let site = gtk::Label::new(Some(&tab.site()));
+    site.set_xalign(0.0);
+    site.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    site.add_css_class("plate-detail");
+    words.append(&title);
+    words.append(&site);
+    row.append(&words);
+    let clock = gtk::Label::new(
+        local(tab.closed)
+            .and_then(|d| d.format("%H:%M").ok())
+            .as_deref(),
+    );
+    clock.add_css_class("plate-detail");
+    clock.add_css_class("numeric");
+    let id = tab.id.clone();
+    let remove = crate::plate::quick("Remove", move || {
+        Archive::of(PERSONAL).borrow_mut().remove(&id)
+    });
+    remove.set_visible(false);
+    row.append(&clock);
+    row.append(&remove);
+    row.set_tooltip_text(Some("Open again in this space"));
+    let hover = gtk::EventControllerMotion::new();
+    hover.connect_enter({
+        let (c, r) = (clock.clone(), remove.clone());
+        move |_, _, _| {
+            c.set_visible(false);
+            r.set_visible(true);
+        }
+    });
+    hover.connect_leave({
+        let (c, r) = (clock.clone(), remove.clone());
+        move |_| {
+            c.set_visible(true);
+            r.set_visible(false);
+        }
+    });
+    row.add_controller(hover);
+    let click = gtk::GestureClick::new();
+    let (b, t) = (browser.clone(), tab.clone());
+    click.connect_released(move |g, _, _, _| {
+        g.set_state(gtk::EventSequenceState::Claimed);
+        reopen(&b, &t);
+    });
+    row.add_controller(click);
+    row.upcast()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +470,11 @@ mod tests {
     fn fresh() -> Archive {
         let name = format!("archive-test-{}.json", crate::ids::uuid());
         Archive::new(&name)
+    }
+    /// Its file removed once every write of it has landed.
+    fn gone(a: &Archive) {
+        Disk::drain();
+        let _ = std::fs::remove_file(&a.file);
     }
     fn site(i: usize) -> String {
         format!("https://site{i}.example/page")
@@ -284,7 +492,7 @@ mod tests {
         assert_eq!(titles(&a), ["Two", "One"]);
         a.add(&site(1), "One again", Some(n));
         assert_eq!(titles(&a), ["One again", "Two"], "one line per page");
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -301,8 +509,7 @@ mod tests {
             "the oldest went"
         );
         assert!(a.tabs().iter().any(|t| t.url == site(40)));
-        Disk::drain();
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -313,7 +520,7 @@ mod tests {
         a.add(&site(2), "Recent", Some(n - 86_400.0));
         assert_eq!(titles(&a), ["Recent"], "past its month, it is not kept");
         assert_eq!(a.listed("", Some(n + LASTS)).len(), 0);
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -331,7 +538,7 @@ mod tests {
         assert_eq!(t("NEWS today"), ["Headlines"]);
         assert!(t("nothing").is_empty());
         assert_eq!(t("").len(), 2);
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -344,7 +551,7 @@ mod tests {
         assert_eq!(titles(&a), ["One"]);
         a.clear();
         assert!(a.tabs().is_empty());
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -352,7 +559,7 @@ mod tests {
         let mut a = fresh();
         a.add("https://me:secret@site.example/x", "Signed", None);
         assert_eq!(a.tabs()[0].url, "https://site.example/x");
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
@@ -375,7 +582,7 @@ mod tests {
         again.clear();
         Disk::drain();
         assert!(Archive::new(&name).tabs().is_empty());
-        let _ = std::fs::remove_file(&a.file);
+        gone(&a);
     }
 
     #[test]
