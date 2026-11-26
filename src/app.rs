@@ -162,11 +162,16 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         "x" => {
             // Real clicks and keys through XTEST (tools/xin.py), for tests.
             let tool = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/xin.py");
-            let args: Vec<&str> = arg.splitn(3, ' ').collect();
-            let _ = std::process::Command::new("python3")
-                .arg(tool)
-                .args(&args)
-                .status();
+            let args: Vec<&str> = arg.split(' ').collect();
+            let mut run = std::process::Command::new("python3");
+            run.arg(tool).args(&args);
+            // A glide goes on while the main loop runs: a drag's XDND
+            // round trips need it (follow it with a wait).
+            if args.first() == Some(&"glide") {
+                let _ = run.spawn();
+            } else {
+                let _ = run.status();
+            }
         }
         "js" => {
             if let Some(v) = w.browser.active().and_then(|t| t.built()) {
