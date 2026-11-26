@@ -115,6 +115,7 @@ impl Stage {
             split_name: RefCell::new(None),
         });
         stage.apply_layout();
+        stage.carried();
         let weak = Rc::downgrade(&stage);
         browser.watch(move |b, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -296,6 +297,14 @@ impl Stage {
             };
             let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
             frame.add_css_class("pane");
+            frame.set_widget_name(id);
+            let tid = id.clone();
+            crate::tab_drag::shared().register_widget(
+                &self.browser,
+                crate::tab_drag::Kind::Stage,
+                &frame,
+                move || Some(tid.clone()),
+            );
             if pair.focused.as_deref() == Some(id.as_str()) {
                 frame.add_css_class("focused");
             }
@@ -451,6 +460,75 @@ impl Stage {
                 b.remove(&v);
             }
         }
+    }
+
+    /// A tab carried over the page (TabDrag): the page as a SplitDropZone
+    /// (each pane of a split is one of its own, see show_split), a drop on
+    /// it taken before the page's own, and what letting go would do drawn
+    /// over it (split::drop_layer).
+    fn carried(self: &Rc<Self>) {
+        let b = Rc::downgrade(&self.browser);
+        crate::tab_drag::shared().register_widget(
+            &self.browser,
+            crate::tab_drag::Kind::Stage,
+            &self.card,
+            move || {
+                let b = b.upgrade()?;
+                if b.active_split().is_some() {
+                    return None;
+                }
+                b.active().map(|t| t.id.clone())
+            },
+        );
+        let target = gtk::DropTarget::new(gtk::glib::Type::STRING, gtk::gdk::DragAction::MOVE);
+        target.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let b = self.browser.clone();
+        target.connect_drop(move |_, v, _, _| {
+            let Ok(moved) = v.get::<String>() else {
+                return false;
+            };
+            let (source, d, _) = crate::tab_drag::shared().finish(&b, &moved);
+            match d {
+                crate::tab_drag::Drop::Stage(page, on_left) => {
+                    b.pair(&source, &page, on_left);
+                    true
+                }
+                _ => false,
+            }
+        });
+        self.root.add_controller(target);
+        let weak = Rc::downgrade(self);
+        let layer = crate::split::drop_layer(&self.browser, move |id| weak.upgrade()?.frame_of(id));
+        self.root.add_overlay(&layer);
+    }
+
+    /// Where the page of `id` is on the stage, while it is shown.
+    fn frame_of(&self, id: &str) -> Option<crate::tab_drag::Rect> {
+        fn pane(w: &gtk::Widget, id: &str) -> Option<gtk::Widget> {
+            if w.has_css_class("pane") && w.widget_name() == id {
+                return Some(w.clone());
+            }
+            let mut c = w.first_child();
+            while let Some(x) = c {
+                if let Some(found) = pane(&x, id) {
+                    return Some(found);
+                }
+                c = x.next_sibling();
+            }
+            None
+        }
+        let shown = match self.browser.active_split() {
+            Some(_) => pane(self.pages.visible_child()?.upcast_ref(), id)?,
+            None if self.browser.active().is_some_and(|t| t.id == id) => self.card.clone().upcast(),
+            None => return None,
+        };
+        let r = shown.compute_bounds(&self.root)?;
+        Some(crate::tab_drag::Rect {
+            x: r.x() as f64,
+            y: r.y() as f64,
+            w: r.width() as f64,
+            h: r.height() as f64,
+        })
     }
 
     fn loading(&self) {

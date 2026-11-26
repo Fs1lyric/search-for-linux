@@ -63,6 +63,13 @@ window.search.edge { background: @search_ground; }
 .loading-line, .loading-line trough, .loading-line progress { min-height: 2px; background: none; border: none; box-shadow: none; padding: 0; }
 .loading-line progress { background: @search_muted; border-radius: 0; }
 .failure { padding: 40px; }
+.split-hint-edge { border-radius: 10px; background: alpha(@search_ground, 0.35); box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.18); color: alpha(@search_ink, 0.4); }
+.stage:drop(active) { box-shadow: none; }
+.split-preview { padding: 10px; background: alpha(@search_ground, 0.12); }
+.split-half { background: alpha(@search_ground, 0.42); }
+.split-half.proposed { background: alpha(@search_ink, 0.06); }
+.split-half-edge { margin: 6px; border-radius: 10px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.12); font-size: 13px; color: alpha(@search_ink, 0.48); }
+.split-half.proposed .split-half-edge { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.3); font-weight: 500; color: alpha(@search_ink, 0.78); }
 .failure-head { font-size: 15px; font-weight: 500; color: @search_ink; }
 .failure-text { font-size: 13px; color: @search_muted; }
 .plain-button { padding: 6px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; border: none; box-shadow: none; font-size: 13px; }
