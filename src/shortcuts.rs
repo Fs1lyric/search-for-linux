@@ -629,14 +629,13 @@ pub fn all() -> &'static [Command] {
                 Action("next-tab"),
             ),
             // ⌃Tab's switcher, most recently used first, on a key of your own
-            // (Arc lets you move it). The switcher (TabSwitcher.swift) isn't
-            // ported yet: until it is, the key steps to the next tab.
+            // (Arc lets you move it): TabSwitcher.swift.
             c(
                 RECENT_TABS,
                 "Switch to Recent Tab",
                 S::Tabs,
                 Some(KeyCombo::ctl("tab")),
-                Action("next-tab"),
+                Action("recent-tab"),
             ),
             c(
                 "tabs.previous",

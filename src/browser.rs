@@ -24,6 +24,8 @@ pub enum Event {
     Field,
     /// The space in front, or the list of spaces.
     Space,
+    /// ⌃Tab's switcher came up, walked or went (TabSwitcher.swift).
+    Switcher,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -45,6 +47,8 @@ pub struct Browser {
     pub editing: Cell<bool>,
     /// ⌘ (Ctrl) held down, for the tabs' shortcut numbers.
     pub command_held: Cell<bool>,
+    /// ⌃Tab's switcher (TabSwitcher.swift).
+    pub switcher: RefCell<crate::tab_switcher::TabSwitcher>,
     /// The field was raised for a new tab rather than over the page.
     pub for_new_tab: Cell<bool>,
     /// The field is the tab switcher (⌘K).
@@ -71,6 +75,7 @@ impl Browser {
             ghosts: RefCell::new(Vec::new()),
             editing: Cell::new(false),
             command_held: Cell::new(false),
+            switcher: RefCell::new(Default::default()),
             for_new_tab: Cell::new(false),
             switching: Cell::new(false),
             typed: RefCell::new(String::new()),
@@ -166,6 +171,12 @@ impl Browser {
         if let Some(old) = self.active() {
             if old.id != id {
                 old.touched.set(session::now());
+                // Left: first in ⌃Tab's order, pictured for its card.
+                let alive: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+                self.switcher.borrow_mut().left(&old.id, &alive);
+                if let Some(me) = self.me.borrow().upgrade() {
+                    crate::tab_switcher::picture(&me, &old);
+                }
             }
         }
         *self.active_id.borrow_mut() = Some(id.to_string());
@@ -322,6 +333,8 @@ impl Browser {
     /// Closes a tab; the one it came from, or the next, comes to the front.
     /// A pin is put back to rest at its home rather than closed.
     pub fn close(&self, id: &str) {
+        self.switcher.borrow_mut().remove(id);
+        self.tell(Event::Switcher);
         let Some(i) = self.index(id) else { return };
         let tab = self.tabs.borrow()[i].clone();
         if tab.pin.borrow().is_some() {
@@ -702,6 +715,46 @@ impl Browser {
         self.command_held.set(held);
         if crate::prefs::with(|p| p.shows_tab_shortcuts()) {
             self.tell(Event::Tabs);
+        }
+    }
+
+    /// ⌃Tab (or its key) pressed: the switcher comes up, or walks on.
+    pub fn recent_step(&self, backwards: bool) {
+        let row: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+        let Some(current) = self.active().map(|t| t.id.clone()) else {
+            return;
+        };
+        let started = self.switcher.borrow_mut().step(&row, &current, backwards);
+        if !started {
+            return;
+        }
+        // Shown a moment after the first press: a quick ⌃Tab just goes back.
+        let shown = self.switcher.borrow().visible;
+        if !shown {
+            let me = self.me.borrow().clone();
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+                if let Some(b) = me.upgrade() {
+                    let mut s = b.switcher.borrow_mut();
+                    if s.active() && !s.visible {
+                        s.visible = true;
+                        drop(s);
+                        b.tell(Event::Switcher);
+                    }
+                }
+            });
+        }
+        self.tell(Event::Switcher);
+    }
+
+    /// ⌃ let go: the card picked is the tab on screen.
+    pub fn recent_finish(&self) {
+        if !self.switcher.borrow().active() {
+            return;
+        }
+        let chosen = self.switcher.borrow_mut().finish(None);
+        self.tell(Event::Switcher);
+        if let Some(c) = chosen {
+            self.select(&c);
         }
     }
 
