@@ -8,6 +8,7 @@ use crate::design::metrics;
 use crate::prefs;
 use crate::tab::{Change, TabRef};
 use gtk::prelude::*;
+use gtk::glib;
 use std::rc::Rc;
 
 pub const BAND: i32 = 30;
@@ -51,6 +52,7 @@ impl TabBar {
                     e,
                     Event::Tabs
                         | Event::Active
+                        | Event::TabEdit
                         | Event::Space
                         | Event::Tab(
                             _,
@@ -125,7 +127,12 @@ impl TabBar {
             b.add_css_class("live");
         }
 
-        if !t.is_blank() {
+        // The tab's address, or its name, typed in the tab (TabAddressField).
+        let editing = self.browser.editing_tab().as_deref() == Some(t.id.as_str());
+        if editing {
+            b.append(&address_field(&self.browser));
+        }
+        if !t.is_blank() && !editing {
             b.append(&crate::side::mark(t, metrics::TAB_MARK as i32));
         }
         let title = gtk::Label::new(Some(&t.label()));
@@ -144,7 +151,9 @@ impl TabBar {
         } else {
             None
         };
-        b.append(&crate::at_rest::title_at_rest(&title, rest, false, &b));
+        if !editing {
+            b.append(&crate::at_rest::title_at_rest(&title, rest, false, &b));
+        }
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("tab-close");
         close.set_valign(gtk::Align::Center);
@@ -156,10 +165,153 @@ impl TabBar {
         let (br, id) = (self.browser.clone(), t.id.clone());
         click.connect_released(move |g, _, _, _| match g.current_button() {
             2 => br.close(&id),
-            1 => br.select(&id),
+            1 => {
+                if br.editing_tab().as_deref() == Some(id.as_str()) {
+                    return;
+                }
+                // The tab you're on turns into its address (TabBar's OneClick).
+                match br.tab(&id) {
+                    Some(t) if br.active().is_some_and(|a| a.id == id) => {
+                        br.begin_tab_edit(&t, None)
+                    }
+                    _ => br.select(&id),
+                }
+            }
             _ => {}
         });
         b.add_controller(click);
         b.upcast()
     }
+}
+
+/// TabBar.swift's TabAddressField: the address (or the name) typed in the
+/// tab itself, the column's row or a tab across the top. Return commits,
+/// Escape lets go, ↓↑ walk the list under it, and a press anywhere else
+/// keeps what was typed, as Return does.
+pub fn address_field(browser: &BrowserRef) -> gtk::Entry {
+    use std::cell::Cell;
+    let field = gtk::Entry::new();
+    field.add_css_class("tab-address-field");
+    field.set_has_frame(false);
+    field.set_hexpand(true);
+    field.set_width_chars(1);
+    field.set_text(&browser.tab_draft());
+    // The tab whose edit this field was made for. A field going away
+    // late, as its row settles, ends only its own edit (#1310).
+    let tab = browser.editing_tab();
+    let typing = Rc::new(Cell::new(false));
+    // A key that takes letters off: the field mustn't put the same
+    // letters straight back as a completion, or it can't be shortened.
+    let deleting = Rc::new(Cell::new(false));
+
+    let (b, t, d) = (browser.clone(), typing.clone(), deleting.clone());
+    field.connect_changed(move |f| {
+        if t.get() {
+            return;
+        }
+        t.set(true);
+        let text = f.text().to_string();
+        let ending = b.tab_typed(&text);
+        // The rest of a place you have been, typed in selected, as ⌘L's
+        // field does: the next key replaces it and Return takes it.
+        if !d.get()
+            && let Some(ending) = ending
+        {
+            f.set_text(&format!("{text}{ending}"));
+            let start = text.chars().count() as i32;
+            f.select_region(start, -1);
+        }
+        d.set(false);
+        b.set_tab_draft(&f.text());
+        t.set(false);
+    });
+
+    let keys = gtk::EventControllerKey::new();
+    keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let (b, d, f) = (browser.clone(), deleting.clone(), field.downgrade());
+    keys.connect_key_pressed(move |_, key, _, _| {
+        use gtk::gdk::Key;
+        let Some(f) = f.upgrade() else {
+            return glib::Propagation::Proceed;
+        };
+        match key {
+            Key::Return | Key::KP_Enter => {
+                // The edit stays open when Return has nowhere to go.
+                let win = f.root();
+                if let Some(command) = b.commit_tab_edit(None)
+                    && let Some(win) = win
+                {
+                    command.run(&b, &win);
+                }
+                glib::Propagation::Stop
+            }
+            Key::Escape => {
+                b.cancel_tab_edit();
+                glib::Propagation::Stop
+            }
+            Key::Down if !b.tab_offers().is_empty() => {
+                b.walk_tab(1);
+                glib::Propagation::Stop
+            }
+            Key::Up if !b.tab_offers().is_empty() => {
+                b.walk_tab(-1);
+                glib::Propagation::Stop
+            }
+            Key::BackSpace | Key::Delete | Key::KP_Delete => {
+                d.set(true);
+                glib::Propagation::Proceed
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    });
+    field.add_controller(keys);
+
+    // Clicking anywhere else keeps what was typed, as Return does.
+    let focus = gtk::EventControllerFocus::new();
+    let (b, id) = (browser.clone(), tab.clone());
+    focus.connect_leave(move |_| {
+        let (b, id) = (b.clone(), id.clone());
+        glib::idle_add_local_once(move || b.finish_tab_edit_of(id.as_deref()));
+    });
+    field.add_controller(focus);
+
+    // A press on something that takes no focus — the strip's empty
+    // stretch, the column below the rows — leaves the field focused and
+    // editing, so presses are watched for while it is there: one anywhere
+    // but in the field ends the edit the same way. The press itself goes
+    // on to what it was for.
+    let (b, id) = (browser.clone(), tab.clone());
+    field.connect_map(move |f| {
+        let Some(root) = f.root() else { return };
+        let watch = gtk::GestureClick::new();
+        watch.set_button(0);
+        watch.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let (b, id, fw) = (b.clone(), id.clone(), f.downgrade());
+        watch.connect_pressed(move |g, _, x, y| {
+            let Some(f) = fw.upgrade() else { return };
+            let inside = g
+                .widget()
+                .and_then(|w| w.compute_point(&f, &gtk::graphene::Point::new(x as f32, y as f32)))
+                .is_some_and(|p| f.contains(p.x() as f64, p.y() as f64));
+            if !inside {
+                let (b, id) = (b.clone(), id.clone());
+                glib::idle_add_local_once(move || b.finish_tab_edit_of(id.as_deref()));
+            }
+        });
+        root.add_controller(watch.clone());
+        let held = std::cell::RefCell::new(Some((root, watch)));
+        f.connect_unmap(move |_| {
+            if let Some((root, watch)) = held.borrow_mut().take() {
+                root.remove_controller(&watch);
+            }
+        });
+        // The caret in the field, everything in it selected.
+        f.grab_focus();
+        f.select_region(0, -1);
+    });
+    // The list of places once something is typed (TabOffers.swift).
+    if !browser.renaming_tab() {
+        crate::tab_offers::follow(browser, &field);
+    }
+    field
 }

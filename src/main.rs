@@ -65,6 +65,7 @@ mod store;
 mod style;
 mod tab;
 mod tab_bar;
+mod tab_offers;
 mod tab_drag;
 mod tab_group;
 mod tab_groups;

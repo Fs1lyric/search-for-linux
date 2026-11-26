@@ -182,7 +182,7 @@ impl Side {
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
             match e {
-                Event::Tabs | Event::Active => s.rebuild(),
+                Event::Tabs | Event::Active | Event::TabEdit => s.rebuild(),
                 Event::Space => {
                     s.rebuild();
                     s.spaces();
@@ -435,7 +435,12 @@ impl Side {
             row.add_css_class("picked");
         }
         row.set_size_request(-1, row_height());
-        if !tab.is_blank() {
+        // The tab's address, or its name, typed in the row (TabAddressField).
+        let editing = self.browser.editing_tab().as_deref() == Some(tab.id.as_str());
+        if editing {
+            row.append(&crate::tab_bar::address_field(&self.browser));
+        }
+        if !tab.is_blank() && !editing {
             row.append(&mark(
                 tab,
                 if prefs::with(|p| p.roomy_tabs()) {
@@ -459,8 +464,10 @@ impl Side {
         } else {
             None
         };
-        row.append(&crate::at_rest::title_at_rest(&title, rest, true, &row));
-        if tab.loading.get() {
+        if !editing {
+            row.append(&crate::at_rest::title_at_rest(&title, rest, true, &row));
+        }
+        if tab.loading.get() && !editing {
             let spin = gtk::Spinner::new();
             spin.set_spinning(true);
             spin.set_size_request(12, 12);
@@ -499,11 +506,20 @@ impl Side {
                     browser.tell(crate::browser::Event::Tabs);
                     return;
                 }
+                if browser.editing_tab().as_deref() == Some(id.as_str()) {
+                    return;
+                }
                 if !browser.is_picked_among_others(&tab) && !browser.selected.borrow().is_empty() {
                     browser.clear_tab_selection();
                     browser.tell(crate::browser::Event::Tabs);
                 }
-                browser.select(&id);
+                // The tab you're on turns into its address; any other comes
+                // to the front, and that press doesn't edit (SidebarPressTests).
+                if browser.active().is_some_and(|a| a.id == id) {
+                    browser.begin_tab_edit(&tab, None);
+                } else {
+                    browser.select(&id);
+                }
             }
             _ => {}
         });

@@ -91,6 +91,9 @@ window.search.edge { background: @search_ground; }
 .grip { min-width: 9px; background: none; }
 paned.search-paned > separator { min-width: 0; background: none; border: none; box-shadow: none; }
 popover.menu contents { border-radius: 10px; }
+popover.tab-offers > contents { background: none; border: none; box-shadow: none; padding: 8px; }
+.tab-address-field { background: none; border: none; box-shadow: none; outline: none; padding: 0; min-height: 16px; font-size: 12.5px; color: @search_ink; caret-color: @search_ink; }
+.tab-address-field > text > selection { background: alpha(@search_ink, 0.11); color: @search_ink; }
 .findbar { padding: 6px 10px; border-radius: 10px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.08), inset 0 0 0 1px @search_hairline; margin: 14px; }
 .findbar entry { background: none; border: none; box-shadow: none; min-height: 22px; font-size: 13px; color: @search_ink; }
 .findbar label { font-size: 12px; color: @search_muted; }
