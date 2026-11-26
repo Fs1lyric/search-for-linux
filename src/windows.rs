@@ -14,6 +14,7 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
+    static PEEK: std::cell::RefCell<Option<Rc<crate::peek::Peek>>> = const { std::cell::RefCell::new(None) };
     static STATUS: std::cell::RefCell<Option<Rc<crate::status_line::StatusLine>>> = const { std::cell::RefCell::new(None) };
     static FLOAT: std::cell::RefCell<Option<Rc<crate::float::Float>>> = const { std::cell::RefCell::new(None) };
     static QUESTIONS: std::cell::RefCell<Option<Rc<crate::page_questions::Questions>>> = const { std::cell::RefCell::new(None) };
@@ -50,6 +51,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::page_find::PageFind::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let peek = crate::peek::Peek::new(&browser);
+    stage.root.add_overlay(&peek.root);
+    PEEK.with(|x| *x.borrow_mut() = Some(peek));
     let status = crate::status_line::StatusLine::new();
     stage.root.add_overlay(&status.root);
     STATUS.with(|x| *x.borrow_mut() = Some(status));
@@ -159,6 +163,22 @@ fn hook_pages(w: &Rc<Window>) {
             }
         });
         view.connect_decide_policy(|_, decision, kind| {
+            // The peek click on a link opens it over the page (Peek.swift).
+            if kind == webkit6::PolicyDecisionType::NavigationAction || kind == webkit6::PolicyDecisionType::NewWindowAction {
+                if let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>() {
+                    if let Some(mut a) = d.navigation_action() {
+                        let state = gdk::ModifierType::from_bits_truncate(a.modifiers());
+                        let link = a.navigation_type() == webkit6::NavigationType::LinkClicked && a.mouse_button() == 1;
+                        if link && crate::prefs::with(|p| p.peeks_links()) && crate::peek::is_peek_click(state) {
+                            if let Some(uri) = a.request().and_then(|r| r.uri()) {
+                                decision.ignore();
+                                PEEK.with(|p| if let Some(p) = p.borrow().as_ref() { p.open(&uri) });
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
             if kind == webkit6::PolicyDecisionType::Response {
                 if let Some(r) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>() {
                     if !r.is_mime_type_supported() && r.is_main_frame_main_resource() {

@@ -129,6 +129,9 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   errors and recolours links, but a white background stayed white in the headless check. Look again.
 - Pages follow Search's look through gtk-interface-color-scheme (GTK 4.20+).
 
+- B05: peek ← Peek (Shift-click a link: panel over the page, Escape/beside/× closes, keep → tab).
+- B03: status_line ← StatusLine (hovered link at the foot). B06: Hidden on This Site (Ctrl+Shift+U page).
+
 Page scripts: `python3 upstream-map/js_extract.py ../search-upstream <File>` copies a file's Swift string
 scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation to fill in Rust; raw
 #""" strings are copied as written).

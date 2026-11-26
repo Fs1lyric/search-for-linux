@@ -21,6 +21,7 @@ mod internal_pages;
 mod keyword;
 mod local_text;
 mod omnibox;
+mod peek;
 mod page_find;
 mod page_questions;
 mod prefs;

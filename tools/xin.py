@@ -6,7 +6,13 @@ x = ctypes.CDLL("libX11.so.6"); t = ctypes.CDLL("libXtst.so.6")
 x.XOpenDisplay.restype = ctypes.c_void_p
 d = ctypes.c_void_p(x.XOpenDisplay(None))
 def flush(): x.XFlush(d); time.sleep(0.05)
-if sys.argv[1] == "click":
+if sys.argv[1] == "shiftclick":
+    sh = x.XKeysymToKeycode(d, x.XStringToKeysym(b"Shift_L"))
+    t.XTestFakeKeyEvent(d, sh, 1, 0); flush()
+    t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
+    t.XTestFakeButtonEvent(d, 1, 1, 0); flush(); t.XTestFakeButtonEvent(d, 1, 0, 0); flush()
+    t.XTestFakeKeyEvent(d, sh, 0, 0); flush()
+elif sys.argv[1] == "click":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 1, 1, 0); flush(); t.XTestFakeButtonEvent(d, 1, 0, 0); flush()
 elif sys.argv[1] == "key":
