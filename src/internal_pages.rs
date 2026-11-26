@@ -79,6 +79,25 @@ pub fn page(name: &str) -> String {
             };
             shell("Downloads", &body)
         }
+        "bookmarks" => {
+            fn rows(nodes: &[crate::bookmarks::Bookmark], depth: usize, out: &mut String) {
+                for n in nodes {
+                    let pad = depth * 18 + 10;
+                    if n.is_folder() {
+                        out.push_str(&format!(r#"<div class=row style="padding-left:{pad}px;font-weight:500">{}</div>"#, esc(&n.title)));
+                        rows(n.children.as_deref().unwrap_or_default(), depth + 1, out);
+                    } else if let Some(u) = &n.url {
+                        out.push_str(&format!(r#"<a class=row style="padding-left:{pad}px" href="{u}"><span>{t}</span><span class=addr>{a}</span></a>"#, u = esc(u), t = esc(&n.label()), a = esc(&crate::address::pretty(u))));
+                    }
+                }
+            }
+            let mut body = String::new();
+            crate::bookmarks::with(|b| rows(&b.roots, 0, &mut body));
+            if body.is_empty() {
+                body = "<p class=empty>No bookmarks yet. Ctrl+D bookmarks the page in front.</p>".into();
+            }
+            shell("Bookmarks", &body)
+        }
         _ => crate::settings::page(),
     }
 }
