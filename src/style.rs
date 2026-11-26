@@ -66,6 +66,11 @@ popover.menu contents { border-radius: 10px; }
 .findbar { padding: 6px 10px; border-radius: 10px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.08), inset 0 0 0 1px @search_hairline; margin: 14px; }
 .findbar entry { background: none; border: none; box-shadow: none; min-height: 22px; font-size: 13px; color: @search_ink; }
 .findbar label { font-size: 12px; color: @search_muted; }
+.question { padding: 9px 12px 9px 16px; border-radius: 20px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.12), inset 0 0 0 1px @search_hairline; }
+.question-text { font-size: 12.5px; color: @search_ink; }
+.question-keep { padding: 5px 11px; border-radius: 999px; background: @search_ink; color: @search_ground; border: none; box-shadow: none; font-size: 12px; min-height: 0; }
+.question-quiet { padding: 0; background: none; border: none; box-shadow: none; color: @search_muted; font-size: 12px; min-height: 0; }
+.question-quiet:hover { color: @search_ink; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 
