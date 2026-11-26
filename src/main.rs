@@ -2,6 +2,7 @@ mod address;
 mod app;
 mod bookmarks;
 mod browser;
+mod capture_choices;
 mod clean_link;
 mod curtain;
 mod design;

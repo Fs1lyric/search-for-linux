@@ -13,6 +13,10 @@ use gtk::{gdk, gio, glib};
 use std::rc::Rc;
 use webkit6::prelude::*;
 
+thread_local! {
+    static QUESTIONS: std::cell::RefCell<Option<Rc<crate::page_questions::Questions>>> = const { std::cell::RefCell::new(None) };
+}
+
 pub struct Window {
     pub window: gtk::ApplicationWindow,
     pub browser: BrowserRef,
@@ -46,8 +50,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     stage.root.add_overlay(&find.root);
     let questions = crate::page_questions::Questions::new(&browser);
     stage.root.add_overlay(&questions.bar);
+    stage.root.add_overlay(&questions.ask_bar);
     stage.root.add_overlay(&questions.accounts);
-    std::mem::forget(questions);
+    QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
@@ -137,24 +142,16 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
+        let t = Rc::downgrade(tab);
+        view.connect_permission_request(move |_, request| {
+            let Some(t) = t.upgrade() else { return false };
+            QUESTIONS.with(|q| q.borrow().as_ref().map(|q| q.permission(request, t.page_address(), t.shy)).unwrap_or(false))
+        });
         if let Some(session) = view.network_session() {
             crate::fetching::attach(&session);
         }
     };
-    let hook = Rc::new(hook);
-    let tabs_hooked = Rc::new(std::cell::RefCell::new(std::collections::HashSet::<String>::new()));
-    let b2 = w.browser.clone();
-    let h = hook.clone();
-    w.browser.watch(move |_, e| {
-        if matches!(e, Event::Tabs) {
-            for t in b2.tabs.borrow().iter() {
-                if tabs_hooked.borrow_mut().insert(t.id.clone()) {
-                    let h = h.clone();
-                    *t.on_build.borrow_mut() = Some(Box::new(move |tab, view| h(tab, view)));
-                }
-            }
-        }
-    });
+    *w.browser.page_hook.borrow_mut() = Some(Rc::new(hook));
 }
 
 fn add(w: &gtk::ApplicationWindow, name: &str, f: impl Fn() + 'static) {

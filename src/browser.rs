@@ -51,6 +51,8 @@ pub struct Browser {
     me: RefCell<Weak<Browser>>,
     saving: Cell<bool>,
     pub space_list: RefCell<Vec<crate::spaces::Space>>,
+    /// What the window does to every page as it is built.
+    pub page_hook: RefCell<Option<Rc<dyn Fn(&TabRef, &webkit6::WebView)>>>,
     /// Each other space's tabs, put aside as they were, and the one in front.
     pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
 }
@@ -70,6 +72,7 @@ impl Browser {
             me: RefCell::new(Weak::new()),
             saving: Cell::new(false),
             space_list: RefCell::new(crate::spaces::read()),
+            page_hook: RefCell::new(None),
             parked: RefCell::new(std::collections::HashMap::new()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
@@ -113,6 +116,9 @@ impl Browser {
     }
 
     fn adopt(&self, tab: &TabRef) {
+        if let Some(h) = self.page_hook.borrow().clone() {
+            *tab.on_build.borrow_mut() = Some(Box::new(move |t, v| h(t, v)));
+        }
         let me = self.me.borrow().clone();
         tab.watch(move |t, c| {
             if let Some(b) = me.upgrade() {
