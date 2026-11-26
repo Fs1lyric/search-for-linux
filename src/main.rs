@@ -1,4 +1,5 @@
 mod address;
+mod archive;
 mod app;
 mod bookmarks;
 mod browser;
