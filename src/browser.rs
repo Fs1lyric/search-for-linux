@@ -22,6 +22,8 @@ pub enum Event {
     Tab(String, Change),
     /// The field opened, closed or its text changed.
     Field,
+    /// The space in front, or the list of spaces.
+    Space,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -48,6 +50,9 @@ pub struct Browser {
     watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
     me: RefCell<Weak<Browser>>,
     saving: Cell<bool>,
+    pub space_list: RefCell<Vec<crate::spaces::Space>>,
+    /// Each other space's tabs, put aside as they were, and the one in front.
+    pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
 }
 
 impl Browser {
@@ -64,6 +69,8 @@ impl Browser {
             watchers: RefCell::new(Vec::new()),
             me: RefCell::new(Weak::new()),
             saving: Cell::new(false),
+            space_list: RefCell::new(crate::spaces::read()),
+            parked: RefCell::new(std::collections::HashMap::new()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -112,6 +119,11 @@ impl Browser {
                 b.tell(Event::Tab(t.id.clone(), c));
             }
         });
+    }
+
+    pub fn clear_active(&self) {
+        *self.active_id.borrow_mut() = None;
+        self.tell(Event::Active);
     }
 
     /// Puts a tab in front, waking it if it slept.

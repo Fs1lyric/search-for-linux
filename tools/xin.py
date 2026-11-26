@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Real clicks and keys for headless checks (no xdotool here): XTEST over ctypes.
-# Usage: xin.py click X Y | type TEXT  (XTEST on $DISPLAY)
+# Usage: xin.py click X Y | type TEXT | key KEYSYM  (XTEST on $DISPLAY)
 import ctypes, sys, time
 x = ctypes.CDLL("libX11.so.6"); t = ctypes.CDLL("libXtst.so.6")
 x.XOpenDisplay.restype = ctypes.c_void_p
@@ -9,6 +9,9 @@ def flush(): x.XFlush(d); time.sleep(0.05)
 if sys.argv[1] == "click":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 1, 1, 0); flush(); t.XTestFakeButtonEvent(d, 1, 0, 0); flush()
+elif sys.argv[1] == "key":
+    kc = x.XKeysymToKeycode(d, x.XStringToKeysym(sys.argv[2].encode()))
+    t.XTestFakeKeyEvent(d, kc, 1, 0); flush(); t.XTestFakeKeyEvent(d, kc, 0, 0); flush()
 else:
     for ch in sys.argv[2]:
         ks = x.XStringToKeysym(ch.encode()); kc = x.XKeysymToKeycode(d, ks)
