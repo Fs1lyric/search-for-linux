@@ -193,7 +193,7 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   Lights' buttons didn't show under Xvfb's default layout (end controls just added to the side band; check
   with the `decor:` step). FoldFrames (bench) and LiquidTab (macOS 26 glass) go in DROPPED.md.
   HAND-OFF, next in order: B03 rest (MovePicked selection, PinDrop, PinPreview, SideIcons, SidePanel,
-  TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says, skipping B14 (AI: dropped by the user). Use upstream-map/FILES.md for what's open.
+  TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says, skipping B14 (AI) and B15 (Mac-only), both dropped by the user. Use upstream-map/FILES.md for what's open.
 
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield

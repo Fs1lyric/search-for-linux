@@ -15,3 +15,21 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `AgentBanner.swift`: AI features left out by the user's choice (2026-11-26).
 - `AgentControl.swift`: AI features left out by the user's choice (2026-11-26).
 - `AgentTrust.swift`: AI features left out by the user's choice (2026-11-26).
+- `ApplePasswords.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `ApplePasswordsOffer.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `ApplePasswordsProtocol.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `ApplePasswordsSettings.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `Bench.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `BenchSeams.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `DevToolsPackages.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `Handoff.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `ICloudStandIn.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `ICloudSync.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `IPhoneAsk.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `SafariApps.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `Scripting.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `Sync.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `SyncDefault.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `SyncMerge.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `UpdateNotice.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
+- `Updater.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
