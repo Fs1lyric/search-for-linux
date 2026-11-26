@@ -75,9 +75,9 @@ thread_local! {
 
 /// Whether the desktop asks for dark (the portal's colour scheme, through GTK).
 pub fn system_dark() -> bool {
-    gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
+    gtk::is_initialized_main_thread() && gtk::Settings::default().is_some_and(|s| s.is_gtk_application_prefer_dark_theme())
         || std::env::var("GTK_THEME").is_ok_and(|t| t.to_lowercase().contains("dark"))
-        || gtk::gio::SettingsSchemaSource::default()
+        || gtk::is_initialized_main_thread() && gtk::gio::SettingsSchemaSource::default()
             .and_then(|src| src.lookup("org.gnome.desktop.interface", true))
             .is_some_and(|_| gtk::gio::Settings::new("org.gnome.desktop.interface").string("color-scheme") == "prefer-dark")
 }

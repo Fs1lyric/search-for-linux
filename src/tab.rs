@@ -60,12 +60,17 @@ pub struct Tab {
 
 impl Tab {
     pub fn new(shy: bool, space: &str) -> TabRef {
+        let content = webkit6::UserContentManager::new();
+        crate::shield::protect(&content);
+        for s in crate::you_tube_ads::scripts(None) {
+            content.add_script(&s);
+        }
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
             space: space.to_string(),
             built: RefCell::new(None),
-            content: webkit6::UserContentManager::new(),
+            content,
             title: RefCell::new(String::new()),
             address: RefCell::new(None),
             committed: RefCell::new(None),
@@ -255,7 +260,8 @@ impl Tab {
         self.tell(Change::Address);
         self.tell(Change::Title);
         let view = self.web();
-        view.load_uri(url);
+        let url = url.to_string();
+        crate::shield::when_ready(move || view.load_uri(&url));
     }
 
     /// Brought back from the last session: its address and title, loaded when

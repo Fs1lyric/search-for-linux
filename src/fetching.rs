@@ -4,7 +4,6 @@
 use crate::prefs;
 use std::cell::RefCell;
 use std::collections::HashSet;
-use webkit6::prelude::*;
 
 thread_local! {
     static ATTACHED: RefCell<HashSet<usize>> = RefCell::new(HashSet::new());

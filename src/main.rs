@@ -18,6 +18,7 @@ mod prefs;
 mod registrable;
 mod session;
 mod settings;
+mod shield;
 mod side;
 mod stage;
 mod store;
@@ -26,6 +27,7 @@ mod tab;
 mod web;
 mod window_title;
 mod windows;
+mod you_tube_ads;
 
 fn main() {
     app::run();
