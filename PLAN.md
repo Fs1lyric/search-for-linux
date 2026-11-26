@@ -18,6 +18,18 @@ replaces it and shares no code with it.
 4. **Pinned upstream.** `UPSTREAM` holds the commit we port from. Re-sync = bump it and port the diff
    (`git -C ../search-upstream diff <old>..<new> -- Sources/Search`).
 5. Small commits, one file or one piece of a file each.
+6. **Copy or translate; write new code ONLY when necessary** (user, 2026-11-26). Copy page scripts verbatim.
+   Translate Swift function by function, keeping names, order and edge cases. New code is allowed only where
+   a Mac API has no Linux equivalent (AppKit/SwiftUI views → GTK widgets, keychain → Secret Service, …), and
+   even then it follows upstream's structure. No simplified rewrites, no inventions.
+
+### Rework owed under rule 6
+- browser.rs (~500 lines) and tab.rs were written from reading parts of Browser.swift (10.5k) and Tab.swift
+  (4k): redo them function by function.
+- settings.rs draws Settings as an HTML page; upstream draws a native window. Rebuild it as GTK widgets
+  following Settings.swift.
+- history/bookmarks/downloads/passwords pages are HTML stand-ins: rebuild as upstream's panels.
+- side.rs, tab_bar.rs, omnibox.rs, stage.rs: check against their Swift files view by view and fill what's missing.
 
 ## Stack
 
