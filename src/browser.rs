@@ -129,6 +129,11 @@ impl Browser {
         self.tabs.borrow().iter().find(|t| t.id == id).cloned()
     }
 
+    /// This browser, as the drag and its timers keep it.
+    pub fn me(&self) -> Weak<Browser> {
+        self.me.borrow().clone()
+    }
+
     pub fn tab(&self, id: &str) -> Option<TabRef> {
         self.tabs.borrow().iter().find(|t| t.id == id).cloned()
     }

@@ -131,6 +131,196 @@ impl Browser {
         self.save_soon();
     }
 
+    /// Browser.canSplit: a pin can be split with (its page goes into the pair
+    /// as a tab of its own). Split View is always on here, as upstream's default.
+    pub fn can_split(&self, first: &str, second: &str) -> bool {
+        let (Some(a), Some(b)) = (self.tab(first), self.tab(second)) else {
+            return false;
+        };
+        first != second && a.shy == b.shy
+    }
+
+    /// Browser.canJoin: into the split `target` is in, while it has room, or
+    /// as a pair with it. Moving within its own split is always room enough.
+    pub fn can_join(&self, tab: &str, target: &str) -> bool {
+        if !self.can_split(tab, target) {
+            return false;
+        }
+        match self.split_for(target) {
+            None => true,
+            Some(there) => there.contains(tab) || !there.is_full(),
+        }
+    }
+
+    /// Browser.splittable: a pin never goes into a pair, its page does, as a
+    /// new tab. `both_pins`: two pins paired stay pins.
+    fn splittable(&self, tab: &crate::tab::TabRef, both_pins: bool) -> crate::tab::TabRef {
+        if both_pins || tab.pin.borrow().is_none() {
+            return tab.clone();
+        }
+        let Some(url) = tab.address().or_else(|| tab.home.borrow().clone()) else {
+            return tab.clone();
+        };
+        let copy = crate::tab::Tab::new(false, &self.space.borrow());
+        self.adopt_tab(&copy);
+        self.tabs.borrow_mut().push(copy.clone());
+        copy.go(&url);
+        copy
+    }
+
+    /// Browser.leaveSplit.
+    pub fn leave_split(&self, id: &str) {
+        let active = self.active().map(|t| t.id.clone());
+        let mut s = self.splits.borrow_mut();
+        let Some(i) = s.iter().position(|p| p.contains(id)) else {
+            return;
+        };
+        let rest = &mut s[i];
+        rest.tabs.retain(|t| t != id);
+        if rest.tabs.len() > 1 {
+            rest.sizes = session::even(rest.tabs.len());
+            if rest.focused.as_deref() == Some(id) {
+                rest.focused = active.filter(|a| rest.contains(a));
+            }
+        } else {
+            s.remove(i);
+        }
+        drop(s);
+        self.save_soon();
+    }
+
+    /// Browser.pair: `dragged` beside `target`, on its left or right; into
+    /// `target`'s split when it has room, else the two make a pair. `dragged`
+    /// leaves any split it was in.
+    pub fn pair(&self, dragged: &str, target: &str, on_left: bool) {
+        if !self.can_join(dragged, target) {
+            return;
+        }
+        let (Some(d), Some(t)) = (self.tab(dragged), self.tab(target)) else {
+            return;
+        };
+        let both_pins = d.pin.borrow().is_some()
+            && t.pin.borrow().is_some()
+            && !d.everywhere.get()
+            && !t.everywhere.get();
+        let d = self.splittable(&d, both_pins);
+        let t = self.splittable(&t, both_pins);
+        if both_pins {
+            if d.listed.get() != Some(true) {
+                self.set_listed(&d.id, true);
+            }
+            if t.listed.get() != Some(true) {
+                self.set_listed(&t.id, true);
+            }
+        }
+        self.leave_split(&d.id);
+        let old_group = d.group_id.borrow().clone();
+        *d.group_id.borrow_mut() = t.group_id.borrow().clone();
+        let mut row: Vec<_> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|x| x.id != d.id)
+            .cloned()
+            .collect();
+        let Some(index) = row.iter().position(|x| x.id == t.id) else {
+            return;
+        };
+        row.insert(if on_left { index } else { index + 1 }, d.clone());
+        let mut splits = self.splits.borrow_mut();
+        if let Some(at) = splits.iter().position(|p| p.contains(&t.id)) {
+            let s = &mut splits[at];
+            let i = s.tabs.iter().position(|x| *x == t.id).unwrap_or(0);
+            s.tabs.insert(if on_left { i } else { i + 1 }, d.id.clone());
+            s.sizes = session::even(s.tabs.len());
+            s.focused = Some(d.id.clone());
+        } else {
+            let (left, right) = if on_left { (&d, &t) } else { (&t, &d) };
+            splits.push(TabSplit::new(
+                vec![left.id.clone(), right.id.clone()],
+                Some(d.id.clone()),
+            ));
+        }
+        drop(splits);
+        *self.tabs.borrow_mut() = row;
+        self.remove_empty_group(old_group.as_deref());
+        self.tell(Event::Tabs);
+        self.select(&d.id);
+        self.save_soon();
+    }
+
+    /// Browser.dropTabIntoStrip: a pair's half let go over another row (or
+    /// past the last) leaves its pair and takes that place.
+    pub fn drop_tab_into_strip(&self, id: &str, before: Option<&str>) {
+        let Some(source_index) = self.index(id) else {
+            return;
+        };
+        let Some(tab) = self.tab(id) else { return };
+        if let Some(target) = before {
+            let Some(t) = self.tab(target) else { return };
+            let Some(target_index) = self.index(target) else {
+                return;
+            };
+            if target == id
+                || self.split_for(id).is_some_and(|p| p.contains(target))
+                || tab.pin.borrow().is_none() != t.pin.borrow().is_none()
+                || !self.joins(&tab, &t)
+            {
+                return;
+            }
+            let target_start = self
+                .split_for(target)
+                .and_then(|p| p.tabs.first().and_then(|l| self.index(l)))
+                .unwrap_or(target_index);
+            self.leave_split(id);
+            let previous = tab.group_id.borrow().clone();
+            *tab.group_id.borrow_mut() = t.group_id.borrow().clone();
+            let mut row = self.tabs.borrow().clone();
+            row.remove(source_index);
+            let at = if source_index < target_start {
+                target_start - 1
+            } else {
+                target_start
+            };
+            row.insert(at, tab.clone());
+            *self.tabs.borrow_mut() = row;
+            self.remove_empty_group(previous.as_deref());
+        } else {
+            self.leave_split(id);
+            let mut row = self.tabs.borrow().clone();
+            row.remove(source_index);
+            let at = if tab.pin.borrow().is_none() {
+                row.len()
+            } else {
+                let listed = tab.listed.get() == Some(true);
+                row.iter()
+                    .filter(|x| x.pin.borrow().is_some() && (listed || x.listed.get() != Some(true)))
+                    .count()
+            };
+            row.insert(at, tab.clone());
+            *self.tabs.borrow_mut() = row;
+        }
+        self.tell(Event::Tabs);
+        self.tell(Event::Active);
+        self.save_soon();
+    }
+
+    /// Browser.joins: a pin row and a pin square don't swap kinds, unless the
+    /// column shows no rows.
+    fn joins(&self, tab: &crate::tab::TabRef, anchor: &crate::tab::TabRef) -> bool {
+        if tab.pin.borrow().is_none()
+            || anchor.pin.borrow().is_none()
+            || tab.listed.get() == anchor.listed.get()
+        {
+            return true;
+        }
+        if crate::browser_pin_folders::shows_pin_rows() {
+            return false;
+        }
+        tab.listed.set(anchor.listed.get());
+        true
+    }
+
     /// A closed tab leaves its split; a split of one is no split.
     pub fn drop_from_splits(&self, id: &str) {
         let mut s = self.splits.borrow_mut();
