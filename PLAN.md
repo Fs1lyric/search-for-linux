@@ -30,6 +30,19 @@ replaces it and shares no code with it.
   following Settings.swift.
 - history/bookmarks/downloads/passwords pages are HTML stand-ins: rebuild as upstream's panels.
 - side.rs, tab_bar.rs, omnibox.rs, stage.rs: check against their Swift files view by view and fill what's missing.
+- Internal pages: Search's own pages can now be native GTK panels in their tab (InternalPage.native,
+  stage "native-<id>"); only Archived Tabs is. Move History, Downloads, Bookmarks, Passwords, Hidden on
+  This Site (Hidden.swift's HiddenPanel/HiddenPanelPlace) and Settings onto it, built from plate.rs.
+- tab_bar.rs at rest: TabBar's room check (titleRoom − AtRestLine.besideName ≥ tabTitleRoom) is not done;
+  the site is said whatever the room.
+- archive.rs: one archive (Personal) until Profiles (B04) is ported; Archive.of(profile) is ready for it.
+- SiteSearch: the field's "Search Reddit" row and Tab-to-chip aren't drawn yet (Omnibox's site chip);
+  Browser.engineQuestion's chip rule comes with it. learn() isn't called from pages yet (LOOKUP script).
+
+### Not portable (checked 2026-11-26)
+- Stuck.swift: WebKitGTK gives no view's web process id, so a stuck process can't be matched to its view.
+- Substitutions.swift: WebKitGTK has no text substitution (smart quotes, text replacement).
+- Twins.swift waits for more than one window (Windows/OneWindow).
 
 ## Stack
 
@@ -150,6 +163,12 @@ scripts verbatim to assets/js/<File>.<name>.js ({{expr}} marks an interpolation 
 Headless input: SEARCH_OPEN steps `x:click X Y`, `x:type TEXT` (tools/xin.py), `js:CODE` (page),
 newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages.
 
-Next, in order: B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
+- 2026-11-26 (2): trim ← Trim (malloc_trim on going to the background), plate ← Plate (panel pieces as
+  GTK widgets), archive ← Archive (+ native Archived Tabs panel, `cmd:archive`), at_rest ← AtRest +
+  AtRestLine (site at rest on the tab you're on, upstream's Punycode + look-alike rules, libsoup suffixes),
+  engine_suggest ← EngineSuggest (engine's words under the field, libsoup), site_search ← SiteSearch.
+  Whole tree formatted with cargo fmt. FILES.md now ticks itself from each module's "Port of" line.
+
+Next, in order: B01 rest (AddressCommands, Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.

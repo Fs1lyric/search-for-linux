@@ -28,20 +28,20 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `AddressLine.swift` (157)
 - [x] `EmailTypo.swift` (100)
 - [x] `Engine.swift` (91)
-- [ ] `EngineSuggest.swift` (229)
+- [x] `EngineSuggest.swift` (229)
 - [x] `Fuzzy.swift` (114)
 - [x] `Keyword.swift` (73)
 - [ ] `Launcher.swift` (817)
 - [ ] `Links.swift` (613)
 - [x] `Omnibox.swift` (1,003)
 - [x] `Registrable.swift` (25)
-- [ ] `SiteSearch.swift` (389)
+- [x] `SiteSearch.swift` (389)
 - [ ] `Substitutions.swift` (93)
 
 ## B02 Tabs core — 12 files, 18,284 lines
 
-- [ ] `Archive.swift` (308)
-- [ ] `AtRest.swift` (341)
+- [x] `Archive.swift` (308)
+- [x] `AtRest.swift` (341)
 - [ ] `AtRestLine.swift` (141)
 - [x] `Browser.swift` (10,544)
 - [ ] `Hidden.swift` (154)
@@ -50,7 +50,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Stage.swift` (1,388)
 - [ ] `Stuck.swift` (94)
 - [x] `Tab.swift` (4,065)
-- [ ] `Trim.swift` (61)
+- [x] `Trim.swift` (61)
 - [ ] `Twins.swift` (485)
 
 ## B03 Sidebar + tab bar — 29 files, 14,080 lines
@@ -70,7 +70,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `PinIconHome.swift` (113)
 - [ ] `PinPreview.swift` (247)
 - [ ] `Pins.swift` (228)
-- [ ] `Plate.swift` (275)
+- [x] `Plate.swift` (275)
 - [x] `Side.swift` (2,961)
 - [ ] `SideIcons.swift` (348)
 - [ ] `SidePanel.swift` (952)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 50 of 220 files.**
+**Ported: 56 of 220 files.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
