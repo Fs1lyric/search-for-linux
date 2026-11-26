@@ -232,6 +232,53 @@ impl Browser {
 
     /// ⌘T: the field, for a new tab. The tab is only made when something is
     /// typed and taken, so an empty one never piles up.
+    /// The tab in this window's row showing that kind of page, if any.
+    pub fn page_tab(&self, kind: crate::internal_pages::Kind) -> Option<TabRef> {
+        let tabs = self.tabs.borrow();
+        tabs.iter()
+            .find(|t| {
+                t.address()
+                    .and_then(|a| crate::internal_pages::InternalPage::from_url(&a))
+                    .is_some_and(|p| p.kind == kind)
+            })
+            .cloned()
+    }
+
+    /// The page's tab, brought forward if it is open, made otherwise. An
+    /// empty tab in front becomes the page rather than being left behind it;
+    /// a private one doesn't, and the page opens beside it.
+    pub fn show_page(&self, page: &crate::internal_pages::InternalPage) -> TabRef {
+        let tab = if let Some(open) = self.page_tab(page.kind) {
+            if page.detail.is_some() && open.address().as_deref() != Some(&page.url()) {
+                open.go(&page.url());
+            }
+            open
+        } else if let Some(blank) = self.active().filter(|b| {
+            b.is_blank() && !b.shy && b.pin.borrow().is_none() && self.typed.borrow().is_empty()
+        }) {
+            blank.go(&page.url());
+            blank
+        } else {
+            return self.open(Some(&page.url()), false);
+        };
+        self.editing.set(false);
+        self.typed.borrow_mut().clear();
+        if self.active().is_none_or(|a| a.id != tab.id) {
+            self.select(&tab.id);
+        }
+        self.tell(Event::Tabs);
+        self.save_soon();
+        tab
+    }
+
+    /// The page's tab closed, as Ctrl+W would close it.
+    #[allow(dead_code)]
+    pub fn put_away(&self, kind: crate::internal_pages::Kind) {
+        if let Some(t) = self.page_tab(kind) {
+            self.close(&t.id);
+        }
+    }
+
     pub fn new_tab(&self) {
         self.switching.set(false);
         self.for_new_tab.set(true);

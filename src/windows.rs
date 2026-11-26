@@ -443,6 +443,14 @@ fn actions(w: &Rc<Window>) {
         b1.open(Some("search://history"), false);
     });
     let b1 = b.clone();
+    add(win, "archive", move || {
+        // History › Archived Tabs… (Shortcuts' history.archive, no key).
+        b1.show_page(&crate::internal_pages::InternalPage::new(
+            crate::internal_pages::Kind::Archive,
+            None,
+        ));
+    });
+    let b1 = b.clone();
     add(win, "downloads", move || {
         b1.open(Some("search://downloads"), false);
     });

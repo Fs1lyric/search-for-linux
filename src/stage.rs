@@ -180,7 +180,11 @@ impl Stage {
                 .name()
                 .map(|n| n.to_string())
                 .unwrap_or_default();
-            let gone = name != "blank" && !name.starts_with("split-") && !ids.contains(&name);
+            let native = name.strip_prefix("native-");
+            let gone = match native {
+                Some(id) => self.browser.tab(id).is_none_or(|t| t.page().is_none()),
+                None => name != "blank" && !name.starts_with("split-") && !ids.contains(&name),
+            };
             let slept = self
                 .browser
                 .tab(&name)
@@ -197,6 +201,32 @@ impl Stage {
         }
         self.unsplit();
         match active {
+            // One of Search's own pages drawn natively: its panel, no web view.
+            Some(t) if t.page().is_some() => {
+                let page = t.page().unwrap_or_else(|| unreachable!());
+                let name = format!("native-{}", t.id);
+                let stale = self
+                    .pages
+                    .child_by_name(&name)
+                    .is_some_and(|c| c.widget_name() != page.url());
+                if stale {
+                    if let Some(old) = self.pages.child_by_name(&name) {
+                        self.pages.remove(&old);
+                    }
+                }
+                if self.pages.child_by_name(&name).is_none() {
+                    let panel = crate::internal_pages::panel(&page, &self.browser);
+                    panel.set_widget_name(&page.url());
+                    let scroll = gtk::ScrolledWindow::new();
+                    scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+                    scroll.set_child(Some(&panel));
+                    scroll.set_widget_name(&page.url());
+                    self.pages.add_named(&scroll, Some(&name));
+                }
+                self.pages.set_visible_child_name(&name);
+                *self.shown.borrow_mut() = Some(t.id.clone());
+                self.failure.set_visible(false);
+            }
             Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
                 if view.parent().is_none() && self.pages.child_by_name(&t.id).is_some() {

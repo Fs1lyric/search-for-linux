@@ -7,6 +7,127 @@ use webkit6::prelude::*;
 /// Search's own pages: search://settings, search://history and the rest.
 pub const SCHEME: &str = "search";
 
+/// Which of Search's own pages, and where inside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Settings,
+    History,
+    Downloads,
+    Bookmarks,
+    Passwords,
+    Archive,
+    Importing,
+    Notes,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 8] = [
+        Kind::Settings,
+        Kind::History,
+        Kind::Downloads,
+        Kind::Bookmarks,
+        Kind::Passwords,
+        Kind::Archive,
+        Kind::Importing,
+        Kind::Notes,
+    ];
+
+    pub fn raw(self) -> &'static str {
+        match self {
+            Kind::Settings => "settings",
+            Kind::History => "history",
+            Kind::Downloads => "downloads",
+            Kind::Bookmarks => "bookmarks",
+            Kind::Passwords => "passwords",
+            Kind::Archive => "archive",
+            Kind::Importing => "import",
+            Kind::Notes => "release-notes",
+        }
+    }
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Kind::Settings => "Settings",
+            Kind::History => "History",
+            Kind::Downloads => "Downloads",
+            Kind::Bookmarks => "Bookmarks",
+            Kind::Passwords => "Passwords",
+            Kind::Archive => "Archived Tabs",
+            Kind::Importing => "Bring Things Over",
+            Kind::Notes => "What's New",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InternalPage {
+    pub kind: Kind,
+    /// Settings' section, or the browser Bring Things Over starts at.
+    pub detail: Option<String>,
+}
+
+impl InternalPage {
+    pub fn new(kind: Kind, detail: Option<&str>) -> InternalPage {
+        InternalPage {
+            kind,
+            detail: detail.filter(|d| !d.is_empty()).map(String::from),
+        }
+    }
+
+    /// search://settings, search://settings/privacy, search://import/Arc.
+    pub fn from_url(url: &str) -> Option<InternalPage> {
+        let u = url::Url::parse(url).ok()?;
+        if !u.scheme().eq_ignore_ascii_case(SCHEME) {
+            return None;
+        }
+        let host = u.host_str()?.to_lowercase();
+        let kind = Kind::ALL.into_iter().find(|k| k.raw() == host)?;
+        let rest = percent_encoding::percent_decode_str(u.path().trim_matches('/'))
+            .decode_utf8_lossy()
+            .into_owned();
+        Some(InternalPage::new(kind, Some(&rest)))
+    }
+
+    pub fn url(&self) -> String {
+        let mut text = format!("{SCHEME}://{}", self.kind.raw());
+        if let Some(d) = &self.detail {
+            const PATH: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+                .add(b' ')
+                .add(b'"')
+                .add(b'#')
+                .add(b'<')
+                .add(b'>')
+                .add(b'?')
+                .add(b'`')
+                .add(b'{')
+                .add(b'}');
+            text += "/";
+            text += &percent_encoding::utf8_percent_encode(d, PATH).to_string();
+        }
+        text
+    }
+
+    pub fn title(&self) -> &'static str {
+        self.kind.title()
+    }
+
+    /// Drawn as a native panel in its tab, with no web view: so far the
+    /// pages ported as upstream draws them (the rest are still HTML, see
+    /// PLAN.md's rework list).
+    pub fn native(&self) -> bool {
+        matches!(self.kind, Kind::Archive)
+    }
+}
+
+/// The panel a native page's tab shows.
+pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::Widget {
+    use gtk::prelude::*;
+    match page.kind {
+        Kind::Archive => crate::archive::panel(browser),
+        _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
+    }
+}
+
 pub fn register() {
     let Some(ctx) = webkit6::WebContext::default() else {
         return;
@@ -25,6 +146,38 @@ pub fn register() {
     if let Some(sec) = ctx.security_manager() {
         sec.register_uri_scheme_as_secure(SCHEME);
         sec.register_uri_scheme_as_local(SCHEME);
+    }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+
+    #[test]
+    fn addresses_go_both_ways() {
+        let p = InternalPage::from_url("search://settings/privacy").unwrap();
+        assert_eq!(p.kind, Kind::Settings);
+        assert_eq!(p.detail.as_deref(), Some("privacy"));
+        assert_eq!(p.url(), "search://settings/privacy");
+        assert_eq!(
+            InternalPage::from_url("search://archive").unwrap().url(),
+            "search://archive"
+        );
+        assert_eq!(
+            InternalPage::from_url("search://import/Arc")
+                .unwrap()
+                .detail
+                .as_deref(),
+            Some("Arc")
+        );
+        assert_eq!(
+            InternalPage::from_url("search://release-notes")
+                .unwrap()
+                .kind,
+            Kind::Notes
+        );
+        assert!(InternalPage::from_url("search://nowhere").is_none());
+        assert!(InternalPage::from_url("https://settings").is_none());
     }
 }
 
