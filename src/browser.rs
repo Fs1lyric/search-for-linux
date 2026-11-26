@@ -450,7 +450,7 @@ impl Browser {
                     title: t.title(),
                     name: t.name.borrow().clone(),
                     listed: t.listed.get().filter(|l| *l),
-                    folder: None,
+                    folder: t.pin_folder.borrow().clone(),
                     pair: None,
                     titled: None,
                 }
@@ -526,6 +526,7 @@ impl Browser {
             *tab.name.borrow_mut() = def.name.clone();
             tab.listed.set(def.listed.filter(|l| *l));
             *tab.home.borrow_mut() = Some(def.home.clone());
+            *tab.pin_folder.borrow_mut() = def.folder.clone();
             out.push(tab);
         }
         for gone in pinned {
@@ -534,7 +535,20 @@ impl Browser {
             }
         }
         out.extend(loose);
-        out
+        // The squares, then the rows; with pin folders on, the rows in the
+        // order their folders draw them.
+        let (pins, loose): (Vec<TabRef>, Vec<TabRef>) = out
+            .into_iter()
+            .partition(|t| t.pin.borrow().is_some() && !t.shy);
+        let tiered: Vec<TabRef> = crate::browser_pin_folders::tiered(pins)
+            .into_iter()
+            .chain(loose)
+            .collect();
+        if crate::prefs::with(|p| p.pin_folders()) {
+            crate::browser_pin_folders::arranged_pins(&tiered, &crate::pin_folders::folders(space))
+        } else {
+            tiered
+        }
     }
 
     /// Pin menu › Keep in Every Space: this space's pin, shown by every space

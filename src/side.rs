@@ -235,12 +235,49 @@ impl Side {
         }
         let mut rows = vec![];
         let active = self.browser.active().map(|t| t.id.clone());
-        let pins = self.browser.pins();
+        // The squares; the pinned rows under them when they show
+        // (BrowserPinFolders.swift), folders and all.
+        let lists = crate::browser_pin_folders::shows_pin_rows();
+        let pins: Vec<TabRef> = self
+            .browser
+            .pins()
+            .into_iter()
+            .filter(|t| !lists || t.listed.get() != Some(true))
+            .collect();
         self.pins.set_visible(!pins.is_empty());
         for t in pins {
             let w = self.pin(&t, active.as_deref() == Some(t.id.as_str()));
             self.pins.append(&w);
             rows.push((t.id.clone(), w));
+        }
+        use crate::browser_pin_folders::PinRowLine;
+        let lines = self.browser.pin_row_lines();
+        for line in &lines {
+            match line {
+                PinRowLine::Folder(f, d) => self.list.append(&crate::pin_folder_views::heading(
+                    &self.browser,
+                    f,
+                    *d,
+                    row_height(),
+                )),
+                PinRowLine::Pin(t, d) => {
+                    let w = self.row(t, active.as_deref() == Some(t.id.as_str()));
+                    w.set_margin_start(*d as i32 * crate::pin_folder_views::INDENT);
+                    self.list.append(&w);
+                    rows.push((t.id.clone(), w));
+                }
+                PinRowLine::Item(it, _, d) => self.list.append(&crate::pin_folder_views::post(
+                    &self.browser,
+                    it,
+                    *d,
+                    row_height(),
+                )),
+            }
+        }
+        if !lines.is_empty() {
+            let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
+            rule.add_css_class("pin-rows-rule");
+            self.list.append(&rule);
         }
         for t in self.browser.ordinary() {
             let w = self.row(&t, active.as_deref() == Some(t.id.as_str()));
@@ -427,6 +464,45 @@ impl Side {
                 Some(if pinned { "Unpin Tab" } else { "Pin Tab" }),
                 Some(&format!("win.tab-pin::{id}")),
             );
+            // A square made a row, a row a square; a row into a folder.
+            if pinned && crate::browser_pin_folders::shows_pin_rows() {
+                let listed = browser
+                    .tab(&id)
+                    .is_some_and(|t| t.listed.get() == Some(true));
+                menu.append(
+                    Some(if listed {
+                        "Show as Square"
+                    } else {
+                        "Show as Row"
+                    }),
+                    Some(&format!("win.pin-listed::{id}")),
+                );
+                let takes = browser.tab(&id).is_some_and(|t| browser.takes_folder(&t));
+                if takes && crate::browser_pin_folders::shows_pin_folders() {
+                    let to = gtk::gio::Menu::new();
+                    let i = gtk::gio::MenuItem::new(Some("New Folder"), None);
+                    i.set_action_and_target_value(
+                        Some("win.pin-folder-new"),
+                        Some(&id.to_variant()),
+                    );
+                    to.append_item(&i);
+                    let i = gtk::gio::MenuItem::new(Some("Top of Pinned Rows"), None);
+                    i.set_action_and_target_value(
+                        Some("win.pin-to-folder"),
+                        Some(&format!("{id}|").to_variant()),
+                    );
+                    to.append_item(&i);
+                    for (f, title) in crate::pin_folder_views::entries(&browser.pin_folders()) {
+                        let i = gtk::gio::MenuItem::new(Some(&title), None);
+                        i.set_action_and_target_value(
+                            Some("win.pin-to-folder"),
+                            Some(&format!("{id}|{}", f.id).to_variant()),
+                        );
+                        to.append_item(&i);
+                    }
+                    menu.append_submenu(Some("Move to Folder"), &to);
+                }
+            }
             // Pins every space shows (Pins.swift).
             if pinned && shares {
                 if everywhere {

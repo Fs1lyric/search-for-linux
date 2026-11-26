@@ -77,7 +77,10 @@ impl<'de> Deserialize<'de> for PinFolder {
             .and_then(|x| x.as_str())
             .filter(|p| crate::ids::is_uuid(p))
             .map(String::from);
-        let collapsed = v.get("collapsed").and_then(|x| x.as_bool()).unwrap_or(false);
+        let collapsed = v
+            .get("collapsed")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false);
         let feed = v.get("feed").and_then(|x| x.as_str()).map(String::from);
         let items = if feed.is_some() {
             v.get("items")
@@ -264,7 +267,11 @@ pub fn removing(id: &str, folders: &[PinFolder], pins: &[PinDef]) -> (Vec<PinFol
 /// followed by what it holds unless it is folded, then that level's pins. A
 /// pin whose folder is gone is at the top. `showing`: a pin drawn even inside
 /// a folded folder, as Arc keeps the page you are on in sight.
-pub fn lines(pins: &[(String, Option<String>)], folders: &[PinFolder], showing: Option<&str>) -> Vec<Line> {
+pub fn lines(
+    pins: &[(String, Option<String>)],
+    folders: &[PinFolder],
+    showing: Option<&str>,
+) -> Vec<Line> {
     let folders = sanitized(folders);
     // A pin can't be in a live folder: one that says it is, is at the top.
     let ids: HashSet<String> = folders
@@ -321,8 +328,10 @@ pub fn lines(pins: &[(String, Option<String>)], folders: &[PinFolder], showing: 
 /// should match what is seen.
 pub fn ordered(pins: &[PinDef], folders: &[PinFolder]) -> Vec<PinDef> {
     let by_id: HashMap<&str, &PinDef> = pins.iter().map(|p| (p.id.as_str(), p)).collect();
-    let pairs: Vec<(String, Option<String>)> =
-        pins.iter().map(|p| (p.id.clone(), p.folder.clone())).collect();
+    let pairs: Vec<(String, Option<String>)> = pins
+        .iter()
+        .map(|p| (p.id.clone(), p.folder.clone()))
+        .collect();
     ordered_ids(&pairs, folders)
         .iter()
         .filter_map(|id| by_id.get(id.as_str()).map(|p| (*p).clone()))
@@ -515,7 +524,11 @@ pub fn moving(id: &str, place: &FolderPlace, folders: &[PinFolder]) -> Vec<PinFo
 
 /// The folders less any not in `keeping` that hold no pin, directly or in a
 /// folder inside.
-pub fn without_empty(folders: &[PinFolder], keeping: &HashSet<String>, pins: &[PinDef]) -> Vec<PinFolder> {
+pub fn without_empty(
+    folders: &[PinFolder],
+    keeping: &HashSet<String>,
+    pins: &[PinDef],
+) -> Vec<PinFolder> {
     let holding: HashSet<String> = pins.iter().filter_map(|p| p.folder.clone()).collect();
     let mut full = HashSet::new();
     for id in holding {
@@ -686,7 +699,11 @@ mod tests {
     fn folders_come_first_then_pins_each_folder_followed_by_what_it_holds() {
         let work = folder("Work", None);
         let docs = folder("Docs", Some(&work.id));
-        let (a, b, c) = (def("A", None), def("B", Some(&work.id)), def("C", Some(&docs.id)));
+        let (a, b, c) = (
+            def("A", None),
+            def("B", Some(&work.id)),
+            def("C", Some(&docs.id)),
+        );
         let l = lines(&pairs(&[&a, &b, &c]), &[work.clone(), docs.clone()], None);
         assert_eq!(
             l,
@@ -747,15 +764,29 @@ mod tests {
         let a = def("A", None);
         let carried = def("Z", None);
         let drawn = vec![
-            Drawn { line: Line::Folder(work.clone(), 0), top: 0.0, foot: 30.0 },
-            Drawn { line: Line::Pin(a.id.clone(), 0), top: 30.0, foot: 60.0 },
+            Drawn {
+                line: Line::Folder(work.clone(), 0),
+                top: 0.0,
+                foot: 30.0,
+            },
+            Drawn {
+                line: Line::Pin(a.id.clone(), 0),
+                top: 30.0,
+                foot: 60.0,
+            },
         ];
         let pf: HashMap<String, Option<String>> = [(a.id.clone(), None)].into();
-        assert_eq!(place(10.0, &drawn, &pf, &carried.id).unwrap().folder, Some(work.id));
+        assert_eq!(
+            place(10.0, &drawn, &pf, &carried.id).unwrap().folder,
+            Some(work.id)
+        );
         let p = place(50.0, &drawn, &pf, &carried.id).unwrap();
         assert_eq!(p.anchor, Some(a.id));
         assert!(p.after);
-        assert_eq!(place(100.0, &drawn, &pf, &carried.id), Some(Place::default()));
+        assert_eq!(
+            place(100.0, &drawn, &pf, &carried.id),
+            Some(Place::default())
+        );
     }
 
     #[test]
@@ -763,7 +794,10 @@ mod tests {
         let (a, b) = (folder("A", None), folder("B", None));
         let moved = moving(
             &b.id,
-            &FolderPlace { parent: None, before: Some(a.id.clone()) },
+            &FolderPlace {
+                parent: None,
+                before: Some(a.id.clone()),
+            },
             &[a.clone(), b.clone()],
         );
         assert_eq!(moved, vec![b, a]);

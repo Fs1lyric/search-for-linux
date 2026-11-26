@@ -44,6 +44,8 @@ pub struct Tab {
     pub pin_id: RefCell<Option<String>>,
     /// A pin every space shows (Pins.shared).
     pub everywhere: Cell<bool>,
+    /// The folder among the pinned rows that holds it (PinDef.folder).
+    pub pin_folder: RefCell<Option<String>>,
     /// A pin's own page, the one it was pinned at.
     pub home: RefCell<Option<String>>,
     pub listed: Cell<Option<bool>>,
@@ -97,6 +99,7 @@ impl Tab {
             pin: RefCell::new(None),
             pin_id: RefCell::new(None),
             everywhere: Cell::new(false),
+            pin_folder: RefCell::new(None),
             home: RefCell::new(None),
             listed: Cell::new(None),
             name: RefCell::new(None),
