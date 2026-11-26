@@ -35,7 +35,7 @@ impl StatusLine {
             if let Some(id) = s.pending.borrow_mut().take() {
                 id.remove();
             }
-            let link = hit.is_link().then(|| hit.link_uri()).flatten().map(|u| u.to_string());
+            let link: Option<String> = if hit.context_is_link() { hit.link_uri().map(|u| u.to_string()) } else { None };
             match link {
                 Some(uri) if crate::prefs::with(|p| p.shows_links()) => {
                     let label = s.root.clone();
