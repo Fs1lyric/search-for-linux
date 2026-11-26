@@ -240,15 +240,15 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B14 AI + agent — 9 files, 4,544 lines
 
-- [ ] `AI.swift` (187)
-- [ ] `AIAssist.swift` (616)
-- [ ] `AIClient.swift` (318)
-- [ ] `AIEngine.swift` (588)
-- [ ] `AIPage.swift` (371)
-- [ ] `AISignIn.swift` (99)
-- [ ] `AgentBanner.swift` (364)
-- [ ] `AgentControl.swift` (1,536)
-- [ ] `AgentTrust.swift` (465)
+- [-] `AI.swift` (187)
+- [-] `AIAssist.swift` (616)
+- [-] `AIClient.swift` (318)
+- [-] `AIEngine.swift` (588)
+- [-] `AIPage.swift` (371)
+- [-] `AISignIn.swift` (99)
+- [-] `AgentBanner.swift` (364)
+- [-] `AgentControl.swift` (1,536)
+- [-] `AgentTrust.swift` (465)
 
 ## B15 Mac-only: replace or drop — 18 files, 13,989 lines
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `UpdateNotice.swift` (224)
 - [ ] `Updater.swift` (629)
 
-**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 4.**
+**Ported: 77 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 13.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
