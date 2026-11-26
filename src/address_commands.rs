@@ -122,7 +122,11 @@ impl AddressCommand {
             A::Downloads => v(&["downloads"]),
             A::Passwords => v(&["passwords"]),
             A::ToggleSidebar => v(&["toggle sidebar", "sidebar"]),
-            A::Menu(id) => vec![Command::named(id).map(|c| c.title.clone()).unwrap_or_else(|| id.clone())],
+            A::Menu(id) => vec![
+                Command::named(id)
+                    .map(|c| c.title.clone())
+                    .unwrap_or_else(|| id.clone()),
+            ],
             A::Page(page) => vec![format!("{} Settings", page.title())],
         }
     }
@@ -213,7 +217,10 @@ impl AddressCommand {
             return None;
         }
         let letters = needle.as_bytes();
-        let available: Vec<AddressCommand> = ALL_CASES.into_iter().filter(|c| c.available(browser)).collect();
+        let available: Vec<AddressCommand> = ALL_CASES
+            .into_iter()
+            .filter(|c| c.available(browser))
+            .collect();
         // Closest match first, then the order above.
         let tests: [&dyn Fn(&str) -> bool; 3] = [
             &|a: &str| a.starts_with(&needle) || a.split(' ').any(|w| w.starts_with(&needle)),
@@ -221,7 +228,10 @@ impl AddressCommand {
             &|a: &str| fuzzy::nearly(letters, a),
         ];
         for test in tests {
-            if let Some(found) = available.iter().find(|c| c.aliases().iter().any(|a| test(a))) {
+            if let Some(found) = available
+                .iter()
+                .find(|c| c.aliases().iter().any(|a| test(a)))
+            {
                 return Some(found.clone());
             }
         }
@@ -240,11 +250,14 @@ impl AddressCommand {
             return vec![];
         }
         let asked: Vec<&str> = needle.split(' ').filter(|w| !w.is_empty()).collect();
-        let taken: Vec<String> = [Self::matching(&needle, browser), Self::near(&needle, browser)]
-            .into_iter()
-            .flatten()
-            .filter_map(|c| c.command_id())
-            .collect();
+        let taken: Vec<String> = [
+            Self::matching(&needle, browser),
+            Self::near(&needle, browser),
+        ]
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c.command_id())
+        .collect();
         let candidates = shortcuts::all()
             .iter()
             .map(|c| A::Menu(c.id.clone()))
@@ -255,10 +268,15 @@ impl AddressCommand {
                 continue;
             }
             let name = candidate.title().to_lowercase().replace('…', "");
-            let extra = candidate.command_id().map(|id| also_called(&id)).unwrap_or("");
+            let extra = candidate
+                .command_id()
+                .map(|id| also_called(&id))
+                .unwrap_or("");
             let both = format!("{name} {extra}");
             let words: Vec<&str> = both.split(' ').filter(|w| !w.is_empty()).collect();
-            if !asked.iter().all(|t| words.iter().any(|w| w.starts_with(t))) || !candidate.available(browser) {
+            if !asked.iter().all(|t| words.iter().any(|w| w.starts_with(t)))
+                || !candidate.available(browser)
+            {
                 continue;
             }
             if name.starts_with(&needle) {
@@ -273,7 +291,9 @@ impl AddressCommand {
 
 /// A menu command, offered only where the menu has it, and enabled.
 fn offers(id: &str, browser: &Browser) -> bool {
-    let Some(command) = Command::named(id) else { return false };
+    let Some(command) = Command::named(id) else {
+        return false;
+    };
     if UNOFFERED.contains(&id) || !command.runs() {
         return false;
     }
@@ -287,7 +307,8 @@ fn offers(id: &str, browser: &Browser) -> bool {
             return false;
         }
         // Split View is always on upstream (prefs.splitView, never written).
-        if shortcuts::SPLIT.contains(&id) && id != "tabs.split" && browser.active_split().is_none() {
+        if shortcuts::SPLIT.contains(&id) && id != "tabs.split" && browser.active_split().is_none()
+        {
             return false;
         }
         if shortcuts::AI.contains(&id) && !p.ai() {
@@ -302,7 +323,9 @@ fn offers(id: &str, browser: &Browser) -> bool {
         if shortcuts::CAPTURE.contains(&id) && !p.captures_pages() {
             return false;
         }
-        if shortcuts::STYLES.contains(&id) && (!p.sites_styles() || active.as_ref().is_some_and(|t| t.shy)) {
+        if shortcuts::STYLES.contains(&id)
+            && (!p.sites_styles() || active.as_ref().is_some_and(|t| t.shy))
+        {
             return false;
         }
         // prefs.sitesInPanel is always on upstream.
@@ -332,17 +355,32 @@ mod tests {
     fn part_of_a_name_is_offered_but_never_takes_return() {
         let _g = crate::shortcuts::tests::lock();
         let b = browser();
-        assert_eq!(AddressCommand::matching("downloads", &b), Some(A::Downloads));
-        assert_eq!(AddressCommand::near("downloads", &b), None, "a whole name is the command itself");
+        assert_eq!(
+            AddressCommand::matching("downloads", &b),
+            Some(A::Downloads)
+        );
+        assert_eq!(
+            AddressCommand::near("downloads", &b),
+            None,
+            "a whole name is the command itself"
+        );
         for typed in ["down", "dwn", "Downl", "downlaods", "dowloads"] {
-            assert_eq!(AddressCommand::near(typed, &b), Some(A::Downloads), "{typed}");
+            assert_eq!(
+                AddressCommand::near(typed, &b),
+                Some(A::Downloads),
+                "{typed}"
+            );
         }
         // Upstream: near("priv") is New Private Tab. Private tabs aren't
         // ported, so it isn't offered yet.
         assert_ne!(AddressCommand::near("priv", &b), Some(A::NewPrivateTab));
         assert_eq!(AddressCommand::near("setings", &b), Some(A::Settings));
         assert_eq!(AddressCommand::near("side", &b), Some(A::ToggleSidebar));
-        assert_eq!(AddressCommand::near("do", &b), None, "two letters are any search");
+        assert_eq!(
+            AddressCommand::near("do", &b),
+            None,
+            "two letters are any search"
+        );
         assert_eq!(AddressCommand::near("weather", &b), None);
     }
 
@@ -356,8 +394,10 @@ mod tests {
         assert_eq!(first("hide el"), Some(A::Menu("view.hide".into())));
         assert_eq!(first("appear"), Some(A::Page(Page::Appearance)));
         assert_eq!(first("privacy"), Some(A::Page(Page::Privacy)));
-        assert!(AddressCommand::listed("zoom", &b, 4)
-            .starts_with(&[A::Menu("view.zoomIn".into()), A::Menu("view.zoomOut".into())]));
+        assert!(AddressCommand::listed("zoom", &b, 4).starts_with(&[
+            A::Menu("view.zoomIn".into()),
+            A::Menu("view.zoomOut".into())
+        ]));
         assert_eq!(A::Menu("view.hide".into()).title(), "Hide Elements…");
         assert_eq!(
             A::Menu("view.hide".into()).key(),
@@ -371,7 +411,10 @@ mod tests {
         // Never an address, nor two letters, nor what a word above already is.
         assert!(AddressCommand::listed("reload.com", &b, 4).is_empty());
         assert!(AddressCommand::listed("zo", &b, 4).is_empty());
-        assert!(!AddressCommand::listed("downloads", &b, 4).contains(&A::Menu("history.downloads".into())));
+        assert!(
+            !AddressCommand::listed("downloads", &b, 4)
+                .contains(&A::Menu("history.downloads".into()))
+        );
         assert!(
             !AddressCommand::listed("address", &b, 4).contains(&A::Menu("file.openAddress".into())),
             "the field is open"
@@ -380,7 +423,8 @@ mod tests {
         // Hidden where the menu hides it: no pair, no page.
         assert!(AddressCommand::listed("split", &b, 4).contains(&A::Menu("tabs.split".into())));
         assert!(
-            !AddressCommand::listed("swap pages", &b, 4).contains(&A::Menu("tabs.swapSplit".into())),
+            !AddressCommand::listed("swap pages", &b, 4)
+                .contains(&A::Menu("tabs.swapSplit".into())),
             "no pair on screen"
         );
         let ai = prefs::with(|p| p.ai());
@@ -388,6 +432,9 @@ mod tests {
         assert!(AddressCommand::listed("summarize", &b, 4).is_empty());
         prefs::with(|p| p.set_ai(ai));
         assert!(b.active().is_none_or(|t| !t.is_web()));
-        assert!(AddressCommand::listed("reader", &b, 4).is_empty(), "no page to read");
+        assert!(
+            AddressCommand::listed("reader", &b, 4).is_empty(),
+            "no page to read"
+        );
     }
 }

@@ -5,6 +5,7 @@
 //! on the ground colour with 14-point corners, a hairline and a soft shadow;
 //! its rows sit in a card of their own under it. Text at 15.5.
 
+use crate::address_commands::AddressCommand;
 use crate::browser::{BrowserRef, Event};
 use crate::history::{self, Kind, Suggestion};
 use crate::{address, design};
@@ -285,9 +286,45 @@ impl Omnibox {
                 })
                 .collect();
         }
+        // First, not last: typing "settings" to reach Settings is the whole
+        // point, and it would otherwise sit under a search for the word.
+        let commands = crate::prefs::with(|p| p.command_bar());
+        let command = if commands {
+            AddressCommand::matching(typed, &self.browser)
+        } else {
+            None
+        };
+        if let Some(c) = &command {
+            offers.insert(0, command_offer(c.clone()));
+        }
+        // A partial command goes last, so Return still does what it did.
+        if commands {
+            if let Some(near) = AddressCommand::near(typed, &self.browser) {
+                offers.push(command_offer(near));
+            }
+        }
+        // The menus' commands and Settings' pages, as Arc's Command Bar has
+        // them: under the rest, never the row Return takes. (Upstream's list
+        // always has a search row by now; this field's Return is that row.)
+        if commands && !typed.trim().is_empty() {
+            offers.extend(
+                AddressCommand::listed(typed, &self.browser, 4)
+                    .into_iter()
+                    .map(command_offer),
+            );
+        }
         // The rest of the first address, after the caret, while typing forward.
-        if !self.deleting.get() && !typed.is_empty() {
-            if let Some(rest) = history::History::completion(typed, &offers) {
+        // With a command on top, Return runs it: a grey ending would promise
+        // a place Return doesn't go to.
+        if !self.deleting.get() && !typed.is_empty() && command.is_none() {
+            // Places only: neither a page already open nor a command has an
+            // address to complete towards.
+            let places: Vec<Suggestion> = offers
+                .iter()
+                .filter(|o| !matches!(o.kind, Kind::Command(_) | Kind::Open | Kind::Elsewhere))
+                .cloned()
+                .collect();
+            if let Some(rest) = history::History::completion(typed, &places) {
                 self.syncing.set(true);
                 self.entry.set_text(&format!("{typed}{rest}"));
                 let start = typed.chars().count() as i32;
@@ -431,6 +468,13 @@ impl Omnibox {
                 return;
             }
         }
+        // The top row when none is picked: a command is only ever on top,
+        // and there it is what Return does.
+        let top = self.offers.borrow().first().cloned();
+        if let Some(s) = top.filter(|s| matches!(s.kind, Kind::Command(_))) {
+            self.go(&s);
+            return;
+        }
         let text = self.entry.text().to_string();
         if text.trim().is_empty() {
             return;
@@ -440,6 +484,11 @@ impl Omnibox {
     }
 
     fn go(&self, s: &Suggestion) {
+        if let Kind::Command(c) = &s.kind {
+            self.browser.end_editing();
+            c.run(&self.browser, &self.entry);
+            return;
+        }
         if let Some(id) = &s.tab {
             self.browser.end_editing();
             self.browser.select(id);
@@ -449,12 +498,31 @@ impl Omnibox {
     }
 }
 
+/// History.swift's Suggestion.command: a command goes nowhere, but the
+/// field still needs *a* URL to carry; `take` and `go` read the kind first
+/// and never follow this one.
+fn command_offer(c: AddressCommand) -> Suggestion {
+    Suggestion {
+        key: c.title(),
+        title: String::new(),
+        url: "about:blank".into(),
+        kind: Kind::Command(c),
+        tab: None,
+    }
+}
+
 /// A row: the site's letter, the title, and the address quieter after it.
 fn row(s: &Suggestion) -> gtk::ListBoxRow {
     let r = gtk::ListBoxRow::new();
     r.add_css_class("offer");
     let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    if s.kind == Kind::Suggested {
+    if let Kind::Command(_) = s.kind {
+        let mark = gtk::Image::from_icon_name("system-run-symbolic");
+        mark.add_css_class("offer-glass");
+        mark.set_pixel_size(12);
+        mark.set_size_request(14, 14);
+        b.append(&mark);
+    } else if s.kind == Kind::Suggested {
         let glass = gtk::Image::from_icon_name("system-search-symbolic");
         glass.add_css_class("offer-glass");
         glass.set_pixel_size(12);
@@ -485,6 +553,14 @@ fn row(s: &Suggestion) -> gtk::ListBoxRow {
         b.append(&a);
     } else {
         t.set_hexpand(true);
+    }
+    // A command's key, as Arc's Command Bar shows it.
+    if let Kind::Command(c) = &s.kind {
+        if let Some(key) = c.key() {
+            let k = gtk::Label::new(Some(&crate::platform::keys::said(&key)));
+            k.add_css_class("offer-address");
+            b.append(&k);
+        }
     }
     if s.kind == Kind::Open {
         let tag = gtk::Label::new(Some("Switch to Tab"));
