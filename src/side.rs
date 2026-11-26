@@ -140,6 +140,44 @@ impl Side {
             rows: RefCell::new(vec![]),
             space_row,
         });
+        // The column's ground, under every row (Side.swift's SplitDropZone
+        // with no tab): a carried pair's half let go there comes apart at
+        // the end.
+        crate::tab_drag::shared().register_widget(
+            browser,
+            crate::tab_drag::Kind::Strip,
+            &side.list,
+            || None,
+        );
+        let ground = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
+        let b = browser.clone();
+        ground.connect_drop(move |_, v, _, _| {
+            let Ok(moved) = v.get::<String>() else {
+                return false;
+            };
+            let (source, d, _) = crate::tab_drag::shared().finish(&b, &moved);
+            match d {
+                crate::tab_drag::Drop::Strip(before) => {
+                    b.drop_tab_into_strip(&source, before.as_deref());
+                    true
+                }
+                _ => false,
+            }
+        });
+        side.list.add_controller(ground);
+        // Carried and about to come apart: the half that stays dims
+        // (SplitTabItem.staying).
+        let weak = Rc::downgrade(&side);
+        crate::tab_drag::shared().watch(move || {
+            let Some(s) = weak.upgrade() else { return };
+            let leaving = crate::tab_drag::shared().leaving.borrow().clone();
+            let pair = leaving.as_ref().and_then(|l| s.browser.split_for(l));
+            for (id, w) in s.rows.borrow().iter() {
+                let staying = leaving.as_ref().is_some_and(|l| l != id)
+                    && pair.as_ref().is_some_and(|p| p.contains(id));
+                w.set_opacity(if staying { 0.35 } else { 1.0 });
+            }
+        });
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -655,7 +693,37 @@ impl Side {
         source
             .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
         crate::tab_lift::carry(&source, tab);
+        // The drag told to TabDrag (TabBar's gesture): where it set off, in
+        // the window content's coordinates; GTK's cancel, Escape included,
+        // calls it off, and so does an end no drop here finished.
+        let (b, id) = (self.browser.clone(), tab.id.clone());
+        source.connect_drag_begin(move |s, _| {
+            let Some(w) = s.widget() else { return };
+            let (x, y) = s.point(s.current_sequence().as_ref()).unwrap_or((0.0, 0.0));
+            let origin = w
+                .root()
+                .and_then(|r| r.dynamic_cast::<gtk::Window>().ok())
+                .and_then(|r| r.child())
+                .and_then(|c| w.compute_point(&c, &gtk::graphene::Point::new(x as f32, y as f32)))
+                .map(|p| (p.x() as f64, p.y() as f64))
+                .unwrap_or((x, y));
+            crate::tab_drag::shared().start(&b, &id, origin);
+        });
+        let id = tab.id.clone();
+        source.connect_drag_cancel(move |_, _, _| {
+            crate::tab_drag::shared().call_off(&id);
+            false
+        });
+        let id = tab.id.clone();
+        source.connect_drag_end(move |_, _, _| crate::tab_drag::shared().call_off(&id));
         w.add_controller(source);
+        let id = tab.id.clone();
+        crate::tab_drag::shared().register_widget(
+            &self.browser,
+            crate::tab_drag::Kind::Strip,
+            w,
+            move || Some(id.clone()),
+        );
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let browser = self.browser.clone();
         let onto = tab.id.clone();
@@ -663,6 +731,13 @@ impl Side {
             let Ok(moved) = v.get::<String>() else {
                 return false;
             };
+            // A carried pair's half shown coming apart here: it leaves
+            // the pair, in front of this tab (TabBar's onEnded, .strip).
+            let (source, d, _) = crate::tab_drag::shared().finish(&browser, &moved);
+            if let crate::tab_drag::Drop::Strip(before) = d {
+                browser.drop_tab_into_strip(&source, before.as_deref());
+                return true;
+            }
             if moved == onto {
                 return false;
             }
