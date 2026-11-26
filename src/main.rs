@@ -19,6 +19,7 @@ mod engine;
 mod engine_suggest;
 mod fetching;
 mod float;
+mod fold;
 mod forms;
 mod fuzzy;
 mod history;

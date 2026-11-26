@@ -15,6 +15,8 @@ if sys.argv[1] == "shiftclick":
 elif sys.argv[1] == "click":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 1, 1, 0); flush(); t.XTestFakeButtonEvent(d, 1, 0, 0); flush()
+elif sys.argv[1] == "move":
+    t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
 elif sys.argv[1] == "rightclick":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 3, 1, 0); flush(); t.XTestFakeButtonEvent(d, 3, 0, 0); flush()
