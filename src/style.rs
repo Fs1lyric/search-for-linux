@@ -17,6 +17,7 @@ window.search.edge { background: @search_ground; }
 .address-line.empty { color: @greys_frame_faint; }
 .unread-badge { background: rgb(237,61,54); color: white; border-radius: 99px; padding: 0 2px; box-shadow: 0 0 0 1.5px @greys_frame_hover; }
 .tab-shortcut-number { font-size: 11px; font-weight: 500; font-feature-settings: "tnum"; color: alpha(@search_ink, 0.65); }
+.tab-lift { background: @search_ground; border: 1px solid @search_hairline; border-radius: 9px; padding: 0 9px; font-size: 12px; color: @search_ink; box-shadow: 0 4px 12px alpha(black, 0.18); }
 .door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }

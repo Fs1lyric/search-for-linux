@@ -306,6 +306,18 @@ impl Side {
         let browser = self.browser.clone();
         let id = tab.id.clone();
         b.connect_clicked(move |_| browser.select(&id));
+        // A double-click takes a pin that wandered back to its page
+        // (PinIconHome.swift's PinDouble).
+        let twice = gtk::GestureClick::new();
+        let browser = self.browser.clone();
+        let t = tab.clone();
+        twice.connect_pressed(move |_, n, _, _| {
+            let live = browser.active().is_some_and(|a| a.id == t.id);
+            if crate::pin_icon_home::goes_home(n, live, false, crate::pin_icon_home::wandered(&t)) {
+                browser.go_home(&t);
+            }
+        });
+        b.add_controller(twice);
         self.menu(&b, tab);
         b.upcast()
     }
@@ -458,6 +470,7 @@ impl Side {
         let id = tab.id.clone();
         source
             .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
+        crate::tab_lift::carry(&source, tab);
         w.add_controller(source);
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let browser = self.browser.clone();
