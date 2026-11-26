@@ -209,6 +209,17 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   HAND-OFF, next in order: TabDrag (uses tab_groups::resolve/leaving, now marked dead until then), TabOffers,
   PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
 
+- 2026-11-26 (7): tab_drag ← TabDrag (logic only, with SplitZonesTests + PairSeparateTests ported: edge
+  bands, settle, preview, pair separation, finish), split.rs gains Browser.canSplit/canJoin/pair/leaveSplit/
+  dropTabIntoStrip/joins. Each test passes alone; run together they abort/hang (looks like the shared
+  WebKit-threads problem; check with `--test-threads=1` and compare move_picked). NOT WIRED YET: side.rs
+  drag-begin → tab_drag::shared().start, drag-cancel/end → call_off; a DropControllerMotion on the window
+  content → moved(); stage panes + single page register_widget(Kind::Stage), side rows + column
+  register_widget(Kind::Strip); stage DropTarget (capture phase) → finish → pair; row drop → Strip → 
+  drop_tab_into_strip; split.rs drop layer (SplitDropHint bands + SplitDropPreview halves) watching
+  shared(); rows of a parting pair at 0.35 opacity. putAway/bringBack owed until TabPress.
+  HAND-OFF: finish that wiring, then TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.

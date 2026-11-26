@@ -205,7 +205,7 @@ impl Browser {
     }
 
     /// A group lasts as long as its tabs.
-    fn remove_empty_group(&self, id: Option<&str>) {
+    pub(crate) fn remove_empty_group(&self, id: Option<&str>) {
         let Some(id) = id else { return };
         if self
             .tabs
