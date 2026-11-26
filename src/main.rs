@@ -36,6 +36,7 @@ mod session;
 mod settings;
 mod shield;
 mod side;
+mod site_search;
 mod sleep;
 mod spaces;
 mod split;
