@@ -153,13 +153,13 @@ impl Stage {
             child = c.next_sibling();
             let name = self.pages.page(&c).name().map(|n| n.to_string()).unwrap_or_default();
             let gone = name != "blank" && !ids.contains(&name);
-            let slept = self.browser.tab(&name).is_some_and(|t| t.built().is_none());
+            let slept = self.browser.tab(&name).is_some_and(|t| t.built().is_none() || t.floating.get());
             if gone || slept {
                 self.pages.remove(&c);
             }
         }
         match active {
-            Some(t) if !t.is_blank() => {
+            Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
                 if view.parent().is_none() {
                     self.pages.add_named(&view, Some(&t.id));

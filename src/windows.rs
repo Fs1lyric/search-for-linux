@@ -14,6 +14,7 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
+    static FLOAT: std::cell::RefCell<Option<Rc<crate::float::Float>>> = const { std::cell::RefCell::new(None) };
     static QUESTIONS: std::cell::RefCell<Option<Rc<crate::page_questions::Questions>>> = const { std::cell::RefCell::new(None) };
 }
 
@@ -48,6 +49,8 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::page_find::PageFind::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let float = crate::float::Float::new(&browser);
+    FLOAT.with(|f| *f.borrow_mut() = Some(float));
     let questions = crate::page_questions::Questions::new(&browser);
     stage.root.add_overlay(&questions.bar);
     stage.root.add_overlay(&questions.ask_bar);
@@ -324,6 +327,18 @@ fn actions(w: &Rc<Window>) {
         b1.open(Some("search://downloads"), false);
     });
     let b1 = b.clone();
+    add(win, "float", move || {
+        FLOAT.with(|f| {
+            if let Some(f) = f.borrow().as_ref() {
+                if f.floating.borrow().is_some() {
+                    f.land();
+                } else if let Some(t) = b1.active() {
+                    f.lift(&t.id, false);
+                }
+            }
+        });
+    });
+    let b1 = b.clone();
     add(win, "reader", move || {
         if let Some(t) = b1.active() {
             t.toggle_reader(|_| {});
@@ -459,6 +474,7 @@ fn actions(w: &Rc<Window>) {
         ("win.reload", vec!["<Control>r", "F5"]),
         ("win.reload-hard", vec!["<Control><Alt>r"]),
         ("win.reader", vec!["<Control><Shift>r"]),
+        ("win.float", vec!["<Control><Shift>p"]),
         ("win.hide", vec!["<Control><Shift>h"]),
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),

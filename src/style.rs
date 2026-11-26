@@ -78,6 +78,10 @@ popover.menu contents { border-radius: 10px; }
 .side.wash-3 { background: alpha(rgb(244,158,51), 0.07); border-radius: 0; }
 .side.wash-4 { background: alpha(rgb(229,84,102), 0.07); border-radius: 0; }
 .side.wash-5 { background: alpha(rgb(158,102,229), 0.07); border-radius: 0; }
+window.float { background: black; }
+.float-bar { padding: 4px; border-radius: 12px; background: alpha(black, 0.55); }
+.float-bar .door { color: white; }
+.float-bar .door:hover { background: alpha(white, 0.15); }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 
