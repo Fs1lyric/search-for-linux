@@ -85,6 +85,16 @@ window.float { background: black; }
 .pane { }
 .pane.focused { box-shadow: inset 0 0 0 2px alpha(@search_ink, 0.18); }
 paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @search_frame; }
+.tab-bar { background: @search_ground; padding: 0 6px; box-shadow: inset 0 -1px @search_hairline; }
+.strip-tab { padding: 0 7px 0 11px; border-radius: 9px; min-height: 30px; }
+.strip-tab:hover { background: @greys_white_hover; }
+.strip-tab.live { background: @greys_white_wash; }
+.strip-tab .tab-title { color: @greys_white_muted; }
+.strip-tab.live .tab-title { color: @search_ink; }
+.strip-tab:hover .tab-close { opacity: 1; }
+.strip-pin { min-width: 30px; min-height: 30px; padding: 0; border-radius: 9px; background: none; border: none; box-shadow: none; }
+.strip-pin:hover { background: @greys_white_hover; }
+.strip-pin.live { background: @greys_white_wash; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 "#;
 
