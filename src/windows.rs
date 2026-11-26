@@ -68,6 +68,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::page_find::PageFind::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    stage
+        .root
+        .add_overlay(&crate::tab_switcher::overlay(&browser));
     let peek = crate::peek::Peek::new(&browser);
     stage.root.add_overlay(&peek.root);
     PEEK.with(|x| *x.borrow_mut() = Some(peek));
@@ -165,9 +168,39 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let held = gtk::EventControllerKey::new();
     held.set_propagation_phase(gtk::PropagationPhase::Capture);
     let b = browser.clone();
-    held.connect_key_pressed(move |_, key, _, _| {
+    held.connect_key_pressed(move |_, key, _, mods| {
         if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
             b.set_command_held(true);
+        }
+        // ⌃Tab's switcher (TabSwitcher.swift): ⌃⇧Tab walks back.
+        let ctrl = mods.contains(gdk::ModifierType::CONTROL_MASK);
+        if ctrl && matches!(key, gdk::Key::Tab | gdk::Key::ISO_Left_Tab) {
+            b.recent_step(mods.contains(gdk::ModifierType::SHIFT_MASK));
+            return glib::Propagation::Stop;
+        }
+        if b.switcher.borrow().active() {
+            use crate::tab_switcher::Direction;
+            let dir = match key {
+                gdk::Key::Left => Some(Direction::Left),
+                gdk::Key::Right => Some(Direction::Right),
+                gdk::Key::Up => Some(Direction::Up),
+                gdk::Key::Down => Some(Direction::Down),
+                _ => None,
+            };
+            if let Some(d) = dir {
+                b.switcher.borrow_mut().move_by(d);
+                b.tell(crate::browser::Event::Switcher);
+                return glib::Propagation::Stop;
+            }
+            if key == gdk::Key::Escape {
+                b.switcher.borrow_mut().cancel();
+                b.tell(crate::browser::Event::Switcher);
+                return glib::Propagation::Stop;
+            }
+            if key == gdk::Key::Return {
+                b.recent_finish();
+                return glib::Propagation::Stop;
+            }
         }
         glib::Propagation::Proceed
     });
@@ -175,6 +208,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     held.connect_key_released(move |_, key, _, _| {
         if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
             b.set_command_held(false);
+            b.recent_finish();
         }
     });
     window.add_controller(held);
@@ -182,6 +216,8 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     window.connect_is_active_notify(move |w| {
         if !w.is_active() {
             b.set_command_held(false);
+            b.switcher.borrow_mut().cancel();
+            b.tell(crate::browser::Event::Switcher);
         }
     });
     window.present();
@@ -455,6 +491,8 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add(win, "next-tab", move || b1.step(1));
+    let b1 = b.clone();
+    add(win, "recent-tab", move || b1.recent_step(false));
     let b1 = b.clone();
     add(win, "previous-tab", move || b1.step(-1));
     for n in 1..=9 {

@@ -18,6 +18,12 @@ window.search.edge { background: @search_ground; }
 .unread-badge { background: rgb(237,61,54); color: white; border-radius: 99px; padding: 0 2px; box-shadow: 0 0 0 1.5px @greys_frame_hover; }
 .tab-shortcut-number { font-size: 11px; font-weight: 500; font-feature-settings: "tnum"; color: alpha(@search_ink, 0.65); }
 .tab-lift { background: @search_ground; border: 1px solid @search_hairline; border-radius: 9px; padding: 0 9px; font-size: 12px; color: @search_ink; box-shadow: 0 4px 12px alpha(black, 0.18); }
+.tab-switcher-shade { background: alpha(black, 0.12); }
+.tab-switcher { padding: 16px; border-radius: 18px; background: alpha(@search_ground, 0.92); box-shadow: 0 10px 40px alpha(black, 0.2), inset 0 0 0 1px @search_hairline; }
+.tab-card { padding: 8px; border-radius: 12px; }
+.tab-card.picked { background: @greys_frame_hover; box-shadow: inset 0 0 0 2px alpha(@search_ink, 0.35); }
+.tab-card-picture { border-radius: 7px; background: @greys_frame_hover; }
+.tab-card-title { font-size: 12px; color: @search_ink; }
 .door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }

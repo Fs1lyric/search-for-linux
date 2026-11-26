@@ -62,6 +62,7 @@ mod tab_bar;
 mod tab_group;
 mod tab_lift;
 mod tab_shortcut_hint;
+mod tab_switcher;
 mod trim;
 mod unread_badge;
 mod vault;
