@@ -279,6 +279,27 @@ fn actions(w: &Rc<Window>) {
         b1.open(Some("search://downloads"), false);
     });
     let b1 = b.clone();
+    add(win, "reader", move || {
+        if let Some(t) = b1.active() {
+            t.toggle_reader(|_| {});
+        }
+    });
+    let b1 = b.clone();
+    add(win, "hide", move || {
+        if let Some(t) = b1.active() {
+            if t.picking.get() { t.stop_picking() } else { t.start_picking() }
+        }
+    });
+    let b1 = b.clone();
+    add(win, "unhide-last", move || {
+        if let Some(t) = b1.active() {
+            if let Some(h) = crate::curtain::host(t.address().as_deref()) {
+                crate::curtain::with(|c| c.undo(&h));
+                t.reload_veils();
+            }
+        }
+    });
+    let b1 = b.clone();
     add(win, "mute", move || {
         if let Some(t) = b1.active() {
             t.set_muted(!t.muted.get());
@@ -352,7 +373,9 @@ fn actions(w: &Rc<Window>) {
         ("win.back", vec!["<Alt>Left", "<Control>bracketleft"]),
         ("win.forward", vec!["<Alt>Right", "<Control>bracketright"]),
         ("win.reload", vec!["<Control>r", "F5"]),
-        ("win.reload-hard", vec!["<Control><Shift>r"]),
+        ("win.reload-hard", vec!["<Control><Alt>r"]),
+        ("win.reader", vec!["<Control><Shift>r"]),
+        ("win.hide", vec!["<Control><Shift>h"]),
         ("win.zoom-in", vec!["<Control>plus", "<Control>equal"]),
         ("win.zoom-out", vec!["<Control>minus"]),
         ("win.zoom-reset", vec!["<Control>0"]),
