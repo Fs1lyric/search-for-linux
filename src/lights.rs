@@ -42,3 +42,26 @@ pub fn end_controls() -> gtk::Widget {
     c.connect_empty_notify(move |_| set());
     c.upcast()
 }
+
+/// Lights, vertical (SideIcons.swift's band): the window's buttons one over
+/// the other, for the column of icons, which has no room for them in a
+/// row. GTK's window controls only lie in a row, so these are the window's
+/// own actions as buttons.
+pub fn stacked() -> gtk::Widget {
+    let b = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    b.add_css_class("lights-stacked");
+    b.set_halign(gtk::Align::Center);
+    b.set_margin_top(8);
+    for (icon, action, tip) in [
+        ("window-close-symbolic", "window.close", "Close"),
+        ("window-minimize-symbolic", "window.minimize", "Minimize"),
+        ("window-maximize-symbolic", "window.toggle-maximized", "Zoom"),
+    ] {
+        let d = gtk::Button::from_icon_name(icon);
+        d.add_css_class("light");
+        d.set_tooltip_text(Some(tip));
+        d.set_action_name(Some(action));
+        b.append(&d);
+    }
+    b.upcast()
+}

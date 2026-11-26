@@ -4,6 +4,7 @@
 use crate::browser::{BrowserRef, Event};
 use crate::prefs;
 use crate::tab::{Change, TabRef};
+use crate::design::metrics;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::RefCell;
@@ -58,6 +59,50 @@ pub fn mark(tab: &TabRef, size: i32) -> gtk::Widget {
     letter.upcast()
 }
 
+/// IconTiles.tip: the title, then what a row would have said beside it.
+pub fn icon_tip(tab: &TabRef, address: Option<&crate::at_rest::AtRest>) -> String {
+    let label = tab.label();
+    let mut lines = vec![if label.is_empty() { "New Tab".to_string() } else { label }];
+    if let Some(a) = address {
+        lines.push(format!("{}{}{}", a.lead, a.name, a.tail));
+    }
+    let mut marks = vec![];
+    if tab.shy {
+        marks.push("Private");
+    }
+    if !tab.loading.get() && tab.muted.get() {
+        marks.push("Muted");
+    }
+    if !marks.is_empty() {
+        lines.push(marks.join(" · "));
+    }
+    lines.join("\n")
+}
+
+/// A group in the column of icons: its first letter, small, where the row
+/// had its name — pressed to fold or unfold it, the name in its tooltip
+/// (IconGroupBracket's heading; GroupHeading.compactHeight).
+fn icon_group_heading(browser: &BrowserRef, group: &crate::tab_group::TabGroup) -> gtk::Widget {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.add_css_class("group-heading");
+    row.add_css_class("compact");
+    row.set_widget_name(&format!("group:{}", group.id));
+    row.set_size_request(metrics::ICON_TILE as i32, 18);
+    row.set_halign(gtk::Align::Start);
+    row.set_margin_start(10);
+    let name = if group.name.is_empty() { "Group" } else { group.name.as_str() };
+    row.set_tooltip_text(Some(name));
+    let letter: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+    let l = gtk::Label::new(Some(&letter));
+    l.set_hexpand(true);
+    row.append(&l);
+    let click = gtk::GestureClick::new();
+    let (b, id) = (browser.clone(), group.id.clone());
+    click.connect_released(move |_, _, _, _| b.toggle_tab_group(&id));
+    row.add_controller(click);
+    row.upcast()
+}
+
 pub struct Side {
     pub root: gtk::Box,
     pins: gtk::FlowBox,
@@ -65,6 +110,10 @@ pub struct Side {
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
     space_row: gtk::Box,
+    band: gtk::Box,
+    helm: gtk::Box,
+    line: gtk::Widget,
+    foot: gtk::Box,
 }
 
 impl Side {
@@ -86,6 +135,7 @@ impl Side {
         room.set_hexpand(true);
         band.append(&room);
         band.append(&crate::lights::end_controls());
+        band.append(&crate::lights::stacked());
         let handle = gtk::WindowHandle::new();
         handle.set_child(Some(&band));
         root.append(&handle);
@@ -139,6 +189,10 @@ impl Side {
             browser: browser.clone(),
             rows: RefCell::new(vec![]),
             space_row,
+            band: band.clone(),
+            helm: helm.clone(),
+            line: line.clone().upcast(),
+            foot: foot.clone(),
         });
         // The column's ground, under every row (Side.swift's SplitDropZone
         // with no tab): a carried pair's half let go there comes apart at
@@ -183,6 +237,7 @@ impl Side {
             }
         });
         side.pin_carry();
+        side.lay_out();
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -334,10 +389,14 @@ impl Side {
         // in none (TabGroups.swift; Browser.visibleTabs(in:)).
         let groups = self.browser.tab_groups.borrow().clone();
         for g in &groups {
-            self.list
-                .append(&crate::tab_groups::heading(&self.browser, g));
+            if crate::browser_tab_edit::icon_column() {
+                self.list.append(&icon_group_heading(&self.browser, g));
+            } else {
+                self.list
+                    .append(&crate::tab_groups::heading(&self.browser, g));
+            }
             for t in self.browser.visible_tabs_in(g) {
-                let w = self.row(&t, active.as_deref() == Some(t.id.as_str()));
+                let w = self.row_or_tile(&t, active.as_deref() == Some(t.id.as_str()));
                 w.add_css_class("in-group");
                 self.list.append(&w);
                 rows.push((t.id.clone(), w));
@@ -347,7 +406,7 @@ impl Side {
         // plainly isn't in it.
         let mut air = !groups.is_empty();
         for t in self.browser.tabs_in(None) {
-            let w = self.row(&t, active.as_deref() == Some(t.id.as_str()));
+            let w = self.row_or_tile(&t, active.as_deref() == Some(t.id.as_str()));
             if std::mem::take(&mut air) {
                 w.set_margin_top(crate::tab_groups::AIR);
             }
@@ -824,6 +883,167 @@ impl Side {
             None => row.append(&close),
         }
 
+        self.press(&row, tab);
+        self.menu(&row, tab);
+        self.drag(&row, tab);
+        row.upcast()
+    }
+
+    /// The column as icons only (SideIcons.swift; Settings › Appearance ›
+    /// Tabs, Icons only): a fixed narrow width, the window's buttons and
+    /// back, forward and reload stacked at the top, no address line (a
+    /// click on the tile you're on opens the field over the page), the foot
+    /// stacked too.
+    pub fn lay_out(&self) {
+        let icons = crate::browser_tab_edit::icon_column();
+        if icons {
+            self.root.add_css_class("icons");
+            self.root.set_size_request(metrics::ICON_COLUMN as i32, -1);
+        } else {
+            self.root.remove_css_class("icons");
+            self.root.set_size_request(metrics::SIDE_MIN as i32, -1);
+        }
+        let o = if icons { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+        self.band.set_orientation(o);
+        self.band.set_size_request(
+            -1,
+            if icons { metrics::ICON_LIGHTS as i32 } else { metrics::strip(false, true) as i32 },
+        );
+        let mut c = self.band.first_child();
+        while let Some(w) = c {
+            if w.is::<gtk::WindowControls>() {
+                w.set_visible(!icons && !w.downcast_ref::<gtk::WindowControls>().is_some_and(|c| c.is_empty()));
+            } else if w.has_css_class("lights-stacked") {
+                w.set_visible(icons);
+                // First in the band: the lights stacked at its top.
+                if icons {
+                    self.band.reorder_child_after(&w, None::<&gtk::Widget>);
+                }
+            }
+            c = w.next_sibling();
+        }
+        self.helm.set_orientation(o);
+        self.helm.set_margin_start(if icons { 0 } else { 10 });
+        self.helm.set_halign(if icons { gtk::Align::Center } else { gtk::Align::Fill });
+        self.helm.set_margin_bottom(if icons { 8 } else { 0 });
+        self.line.set_visible(!icons);
+        self.foot.set_orientation(o);
+        self.space_row.set_orientation(o);
+        self.pins.set_min_children_per_line(if icons { 1 } else { 4 });
+        self.pins.set_max_children_per_line(if icons { 1 } else { 12 });
+        self.rebuild();
+    }
+
+    fn row_or_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+        if crate::browser_tab_edit::icon_column() {
+            self.icon_tile(tab, live)
+        } else {
+            self.row(tab, live)
+        }
+    }
+
+    /// IconTile: one tab as a tile of the column of icons. Its site's mark
+    /// (the ring while it loads, the + for a blank tab), ⌘'s number while
+    /// Ctrl is held, a cross on the tab you're on under the pointer, the
+    /// speaker in its corner, and the title as a tooltip: nothing grows or
+    /// slides out under the pointer.
+    fn icon_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+        let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        tile.add_css_class("icon-tile");
+        if live {
+            tile.add_css_class("live");
+        }
+        if self.browser.selected.borrow().contains(&tab.id) {
+            tile.add_css_class("picked");
+        }
+        let size = metrics::ICON_TILE as i32;
+        tile.set_size_request(size, size);
+        tile.set_halign(gtk::Align::Start);
+        tile.set_margin_start(10);
+        let rest = if live {
+            crate::at_rest::AtRest::said(
+                tab.rest_address().as_deref(),
+                prefs::with(|p| p.shows_address()),
+            )
+        } else {
+            None
+        };
+        tile.set_tooltip_text(Some(&icon_tip(tab, rest.as_ref())));
+        let over = gtk::Overlay::new();
+        over.set_hexpand(true);
+        let mark_of = |tab: &TabRef| -> gtk::Widget {
+            if tab.loading.get() {
+                let spin = gtk::Spinner::new();
+                spin.set_spinning(true);
+                spin.set_size_request(14, 14);
+                spin.upcast()
+            } else if tab.is_blank() {
+                let l = gtk::Label::new(Some("+"));
+                l.add_css_class("plus");
+                l.upcast()
+            } else {
+                let m = mark(tab, 16);
+                m.set_opacity(if live { 1.0 } else { 0.85 });
+                m
+            }
+        };
+        let face: gtk::Widget = match self.browser.tab_shortcut_numbers().get(&tab.id) {
+            Some(n) => crate::tab_shortcut_hint::number(*n).upcast(),
+            None => mark_of(tab),
+        };
+        face.set_halign(gtk::Align::Center);
+        face.set_valign(gtk::Align::Center);
+        over.set_child(Some(&face));
+        // The speaker of a tile: small, in its bottom corner; a press mutes
+        // or unmutes (CornerSpeaker).
+        if !tab.loading.get() && tab.muted.get() {
+            let speaker = gtk::Button::from_icon_name("audio-volume-muted-symbolic");
+            speaker.add_css_class("corner-speaker");
+            speaker.set_tooltip_text(Some("Unmute Tab"));
+            speaker.set_halign(gtk::Align::End);
+            speaker.set_valign(gtk::Align::End);
+            let t = tab.clone();
+            speaker.connect_clicked(move |_| t.set_muted(!t.muted.get()));
+            over.add_overlay(&speaker);
+        }
+        tile.append(&over);
+        // Only the tab already on screen wears a cross, so picking another
+        // tile cannot close it with that same press.
+        if live && tab.pin.borrow().is_none() {
+            let close = gtk::Button::from_icon_name("window-close-symbolic");
+            close.add_css_class("tile-close");
+            close.set_halign(gtk::Align::Center);
+            close.set_valign(gtk::Align::Center);
+            close.set_visible(false);
+            let (b, id) = (self.browser.clone(), tab.id.clone());
+            close.connect_clicked(move |_| b.close(&id));
+            over.add_overlay(&close);
+            let hover = gtk::EventControllerMotion::new();
+            let (c, f) = (close.downgrade(), face.downgrade());
+            hover.connect_enter(move |_, _, _| {
+                if let (Some(c), Some(f)) = (c.upgrade(), f.upgrade()) {
+                    c.set_visible(true);
+                    f.set_opacity(0.0);
+                }
+            });
+            let (c, f) = (close.downgrade(), face.downgrade());
+            hover.connect_leave(move |_| {
+                if let (Some(c), Some(f)) = (c.upgrade(), f.upgrade()) {
+                    c.set_visible(false);
+                    f.set_opacity(1.0);
+                }
+            });
+            tile.add_controller(hover);
+        }
+        self.press(&tile, tab);
+        self.menu(&tile, tab);
+        self.drag(&tile, tab);
+        tile.upcast()
+    }
+
+    /// A row's or a tile's press (TabPress, OneClick, ModifiedTabClick,
+    /// MiddleClick).
+    fn press(&self, row: &gtk::Box, tab: &TabRef) {
         let click = gtk::GestureClick::new();
         click.set_button(0);
         let browser = self.browser.clone();
@@ -863,12 +1083,29 @@ impl Side {
             _ => {}
         });
         row.add_controller(click);
-        self.menu(&row, tab);
-        self.drag(&row, tab);
-        row.upcast()
     }
 
     fn new_tab_row(&self) -> gtk::Widget {
+        if crate::browser_tab_edit::icon_column() {
+            // Icons only: the + alone, in a tile's place.
+            let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            tile.add_css_class("icon-tile");
+            tile.add_css_class("new-tab");
+            tile.set_size_request(metrics::ICON_TILE as i32, metrics::ICON_TILE as i32);
+            tile.set_halign(gtk::Align::Start);
+            tile.set_margin_start(10);
+            tile.set_margin_top(GAP);
+            tile.set_tooltip_text(Some("New Tab"));
+            let plus = gtk::Label::new(Some("+"));
+            plus.add_css_class("plus");
+            plus.set_hexpand(true);
+            tile.append(&plus);
+            let click = gtk::GestureClick::new();
+            let browser = self.browser.clone();
+            click.connect_released(move |_, _, _, _| browser.new_tab());
+            tile.add_controller(click);
+            return tile.upcast();
+        }
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         row.add_css_class("tab-row");
         row.add_css_class("new-tab");
@@ -1134,5 +1371,43 @@ impl Side {
             true
         });
         w.add_controller(target);
+    }
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use crate::move_picked::tests::on_webkit;
+
+    /// IconColumnTests: a fixed narrow width, a pulled width kept, not
+    /// used; the tooltip is the title, then what the row says at rest.
+    #[test]
+    fn tiles_of_a_fixed_narrow_width() {
+        let (sidebar, icons) = crate::prefs::with(|p| (p.sidebar(), p.side_icons()));
+        crate::prefs::with(|p| {
+            p.set_sidebar(true);
+            p.set_side_icons(true);
+        });
+        let width = crate::prefs::with(|p| p.column_width());
+        let kept = crate::prefs::with(|p| p.side_width());
+        crate::prefs::with(|p| {
+            p.set_sidebar(sidebar);
+            p.set_side_icons(icons);
+        });
+        assert_eq!(width, crate::design::metrics::ICON_COLUMN);
+        assert!(kept >= crate::design::metrics::SIDE_MIN, "a pulled width is kept, not used");
+    }
+
+    #[test]
+    fn the_tip_is_the_title_then_the_address() {
+        on_webkit(|| {
+            let t = crate::tab::Tab::new(false, "test-icons");
+            t.restore("https://example.com/four", "four", None);
+            assert_eq!(super::icon_tip(&t, None), "four");
+            let rest = crate::at_rest::AtRest::said(Some("https://example.com/four"), true);
+            let tip = super::icon_tip(&t, rest.as_ref());
+            assert!(tip.starts_with("four\n") && tip.contains("example.com"), "{tip}");
+            let blank = crate::tab::Tab::new(false, "test-icons");
+            assert_eq!(super::icon_tip(&blank, None), "New Tab");
+        });
     }
 }

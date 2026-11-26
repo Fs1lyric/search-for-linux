@@ -441,6 +441,15 @@ impl Preferences {
             .unwrap_or(SIDE);
         w.clamp(SIDE_MIN, SIDE_MAX)
     }
+    /// Prefs.columnWidth: the column of icons' own width, else the one
+    /// pulled (kept while icons only, not used).
+    pub fn column_width(&self) -> f64 {
+        if self.sidebar() && self.side_icons() {
+            crate::design::metrics::ICON_COLUMN
+        } else {
+            self.side_width()
+        }
+    }
     pub fn set_side_width(&self, v: f64) {
         self.put("sidebar.width", v.into());
     }

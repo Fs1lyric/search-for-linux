@@ -91,6 +91,17 @@ window.search.edge { background: @search_ground; }
 .grip { min-width: 9px; background: none; }
 paned.search-paned > separator { min-width: 0; background: none; border: none; box-shadow: none; }
 popover.menu contents { border-radius: 10px; }
+.lights-stacked .light { min-width: 14px; min-height: 14px; padding: 2px; border-radius: 999px; background: alpha(@search_ink, 0.07); color: @search_muted; -gtk-icon-size: 9px; }
+.side.icons .side-foot { padding: 6px 0; }
+.icon-tile { border-radius: 9px; }
+.icon-tile:hover { background: @search_hover; }
+.icon-tile.live { background: @greys_frame_pin_live; }
+.icon-tile.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
+.icon-tile.in-group { box-shadow: inset 2px 0 0 alpha(@search_ink, 0.18); }
+.icon-tile .plus { color: @search_muted; font-size: 15px; }
+.icon-tile .tile-close { min-width: 15px; min-height: 15px; padding: 0; border-radius: 999px; background: alpha(@search_ink, 0.07); color: @search_muted; -gtk-icon-size: 8px; }
+.icon-tile .corner-speaker { min-width: 13px; min-height: 13px; padding: 0; margin: -3px; border-radius: 999px; background: @search_ground; box-shadow: inset 0 0 0 1px @search_hairline; color: @search_muted; -gtk-icon-size: 7px; }
+.group-heading.compact { font-size: 10px; font-weight: 600; color: @search_muted; border-radius: 6px; }
 .pin-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); }
 .row-ghost { background: @search_hover; border-radius: 9px; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.16); padding-left: 10px; color: @search_muted; }
 popover.pin-preview > contents { background: none; border: none; box-shadow: none; padding: 6px; }

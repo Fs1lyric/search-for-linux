@@ -243,6 +243,12 @@ pub mod metrics {
     pub const SIDE_MIN: f64 = 176.0;
     pub const NARROW_LINE: f64 = 200.0;
     pub const SIDE_MAX: f64 = 440.0;
+    /// SideIcons.swift: the column of icons: a tile's 32 and 10 either side.
+    pub const ICON_COLUMN: f64 = 52.0;
+    /// One tab's tile in it, and one pinned square's.
+    pub const ICON_TILE: f64 = 32.0;
+    /// The band the window's buttons take, stacked, at its top.
+    pub const ICON_LIGHTS: f64 = 80.0;
 }
 
 pub mod grip {
