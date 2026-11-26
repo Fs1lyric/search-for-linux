@@ -136,7 +136,7 @@ impl Page {
     }
 }
 
-const INDEX: &str = include_str!("../assets/settings.json");
+pub(crate) const INDEX: &str = include_str!("../assets/settings.json");
 
 fn page_title(p: &str) -> &str {
     match p {

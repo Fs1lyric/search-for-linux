@@ -277,6 +277,7 @@ impl Side {
 
     fn rebuild(&self) {
         crate::pin_drop::set_crossing(None);
+        crate::pin_preview::hide();
         while let Some(c) = self.pins.first_child() {
             self.pins.remove(&c);
         }
@@ -393,7 +394,10 @@ impl Side {
             b.add_css_class("live");
         }
         b.set_size_request(PIN_TILE, PIN_TILE);
-        b.set_tooltip_text(Some(&tab.label()));
+        // The card says it while previews are on (Side.swift's .help).
+        if !prefs::with(|p| p.pin_previews()) {
+            b.set_tooltip_text(Some(&tab.label()));
+        }
         let show_icons = prefs::with(|p| p.glyph()) == prefs::Glyph::Icons;
         if let (true, Some(_)) = (show_icons, tab.icon.borrow().as_ref()) {
             // The page's count hung from the icon (UnreadBadge.swift).
@@ -427,6 +431,21 @@ impl Side {
         b.add_controller(twice);
         self.menu(&b, tab);
         self.carry_square(b.upcast_ref(), tab);
+        // A glance at the pin, the pointer resting on it (PinPreview.swift).
+        let motion = gtk::EventControllerMotion::new();
+        let (br, t, sq) = (self.browser.clone(), tab.clone(), b.downgrade());
+        motion.connect_enter(move |_, _, _| {
+            if let Some(sq) = sq.upgrade() {
+                crate::pin_preview::hover(true, &t, sq.upcast_ref(), &br);
+            }
+        });
+        let (br, t, sq) = (self.browser.clone(), tab.clone(), b.downgrade());
+        motion.connect_leave(move |_| {
+            if let Some(sq) = sq.upgrade() {
+                crate::pin_preview::hover(false, &t, sq.upcast_ref(), &br);
+            }
+        });
+        b.add_controller(motion);
         b.upcast()
     }
 
