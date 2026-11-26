@@ -252,6 +252,30 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    let wref = win.clone();
+    add(win, "import", move || {
+        let said = match crate::import::bring_over(&b1, true) {
+            Some((from, got)) => {
+                let mut s = format!("From {from}: {} pages of history, {} passwords, {} pins.", got.history, got.passwords, got.pins);
+                for t in got.trouble {
+                    s += &format!(" {t}");
+                }
+                s
+            }
+            None => "No Firefox, Zen or LibreWolf profile here to bring things over from.".into(),
+        };
+        crate::dialogs::tell(&wref, "Bring Things Over", &said);
+    });
+    let b1 = b.clone();
+    add(win, "clear-history", move || {
+        crate::history::with(|h| h.forget_all());
+        let _ = &b1;
+    });
+    let w2 = win.clone();
+    crate::settings::on_action(move |a| {
+        let _ = gtk::prelude::WidgetExt::activate_action(&w2, &format!("win.{a}"), None);
+    });
+    let b1 = b.clone();
     add(win, "copy-clean-link", move || {
         if let (Some(a), Some(d)) = (b1.active().and_then(|t| t.address()), gdk::Display::default()) {
             d.clipboard().set_text(&crate::clean_link::clean(&a));

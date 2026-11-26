@@ -6,6 +6,16 @@ use gtk::prelude::*;
 pub const APP_ID: &str = "app.searchbrowser.Search";
 
 pub fn run() {
+    // `--import-check`: what a bring-over would find, as counts only.
+    if std::env::args().any(|a| a == "--import-check") {
+        for s in crate::import::SOURCES.iter() {
+            for p in s.profiles().into_iter().take(1) {
+                let logins = std::fs::read_to_string(p.join("logins.json")).map(|j| crate::import::sealed_logins(&j).len()).unwrap_or(0);
+                println!("{}: history {}, bookmarks {}, pins {}, sealed logins {}", s.name, crate::import::history(&p).len(), crate::import::bookmarks(&p).len(), crate::import::zen_pins(&p).len(), logins);
+            }
+        }
+        return;
+    }
     // Plain rendering where the GPU path is known to stall under Xvfb or
     // old drivers; WebKit decides otherwise.
     let app = gtk::Application::builder()

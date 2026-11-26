@@ -277,6 +277,21 @@ impl Browser {
         self.tell(Event::Tabs);
     }
 
+    /// A pin brought over from another browser: asleep at its page until
+    /// clicked, after the pins already here.
+    pub fn add_pin(&self, url: &str, title: &str) -> TabRef {
+        let tab = Tab::new(false, &self.space.borrow());
+        self.adopt(&tab);
+        tab.restore(url, title, None);
+        *tab.pin.borrow_mut() = Some(crate::tab::monogram_for(Some(url)));
+        *tab.home.borrow_mut() = Some(url.to_string());
+        *tab.pin_id.borrow_mut() = Some(crate::ids::uuid());
+        let at = self.tabs.borrow().iter().position(|t| t.pin.borrow().is_none()).unwrap_or(self.tabs.borrow().len());
+        self.tabs.borrow_mut().insert(at, tab.clone());
+        self.tell(Event::Tabs);
+        tab
+    }
+
     /// Moves a tab to `to` among all the tabs.
     pub fn move_tab(&self, id: &str, to: usize) {
         let Some(i) = self.index(id) else { return };

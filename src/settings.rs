@@ -35,6 +35,24 @@ struct Item {
     switch: Option<String>,
 }
 
+thread_local! {
+    static ACTIONS: std::cell::RefCell<Option<Box<dyn Fn(&str)>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Where Settings' buttons go (the window's commands).
+pub fn on_action(f: impl Fn(&str) + 'static) {
+    ACTIONS.with(|a| *a.borrow_mut() = Some(Box::new(f)));
+}
+
+/// Rows that are a button: their row id and the window command they run.
+fn button(id: &str) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        "general.import" => ("Bring Over…", "import"),
+        "clear.history" | "privacy.clearHistory" => ("Clear History", "clear-history"),
+        _ => return None,
+    })
+}
+
 const INDEX: &str = include_str!("../assets/settings.json");
 
 fn page_title(p: &str) -> &str {
@@ -112,6 +130,8 @@ pub fn page() -> String {
                         .map(|(raw, t)| format!(r#"<option value="{r}" {s}>{t}</option>"#, r = esc(raw), t = esc(t), s = if *raw == now { "selected" } else { "" }))
                         .collect();
                     format!(r#"<select data-key="{k}">{opts}</select>"#, k = esc(&key))
+                } else if let Some((label, action)) = button(&it.id) {
+                    format!(r#"<button data-action="{action}">{label}</button>"#)
                 } else {
                     String::new()
                 };
@@ -147,6 +167,7 @@ h3{{font-size:12px;font-weight:500;color:{muted};margin:18px 0 6px}}
 .title{{font-weight:500}}
 .detail{{color:{muted};font-size:12px}}
 .later{{color:{muted};font-size:11px;white-space:nowrap}}
+button{{font:inherit;color:{ground};background:{ink};border:0;border-radius:999px;padding:4px 12px;white-space:nowrap}}
 select{{font:inherit;color:{ink};background:{ground};border:1px solid {hair};border-radius:7px;padding:3px 6px}}
 .switch{{position:relative;width:30px;height:18px;flex:none}}
 .switch input{{opacity:0;width:0;height:0}}
@@ -159,6 +180,7 @@ select{{font:inherit;color:{ink};background:{ground};border:1px solid {hair};bor
 <script>
 const tell=(key,value)=>window.webkit.messageHandlers.searchSettings.postMessage(JSON.stringify({{key,value}}));
 document.querySelectorAll('input[data-key]').forEach(i=>i.addEventListener('change',()=>tell(i.dataset.key,i.checked)));
+document.querySelectorAll('button[data-action]').forEach(b=>b.addEventListener('click',()=>{{tell('action',b.dataset.action);b.textContent='…'}}));
 document.querySelectorAll('select[data-key]').forEach(s=>s.addEventListener('change',()=>tell(s.dataset.key,s.value)));
 document.getElementById('find').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();
 document.querySelectorAll('.row').forEach(r=>r.classList.toggle('hidden',q&&!r.textContent.toLowerCase().includes(q)));
@@ -171,6 +193,12 @@ document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r
 pub fn told(message: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else { return };
     let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else { return };
+    if key == "action" {
+        if let Some(a) = value.as_str() {
+            ACTIONS.with(|f| if let Some(f) = f.borrow().as_ref() { f(a) });
+        }
+        return;
+    }
     if let Some(b) = value.as_bool() {
         prefs::with(|p| p.set_bool_by_key(key, b));
         return;
