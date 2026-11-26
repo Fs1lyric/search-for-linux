@@ -202,6 +202,8 @@ impl Browser {
         let back = self.parked.borrow_mut().remove(id);
         match back {
             Some((tabs, active)) if !tabs.is_empty() => {
+                // The shared pins may have changed while it was parked.
+                let tabs = self.reconcile_pins(tabs, id);
                 *self.tabs.borrow_mut() = tabs;
                 self.tell(Event::Tabs);
                 match active {

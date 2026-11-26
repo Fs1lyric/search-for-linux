@@ -34,6 +34,7 @@ mod page_find;
 mod page_questions;
 mod peek;
 mod pin_icon_home;
+mod pins;
 mod plate;
 mod platform;
 mod prefs;

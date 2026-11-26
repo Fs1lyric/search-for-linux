@@ -418,6 +418,8 @@ impl Side {
         let id = tab.id.clone();
         let pinned = tab.pin.borrow().is_some();
         let muted = tab.muted.get();
+        let everywhere = tab.everywhere.get();
+        let shares = browser.shows_shared_pins();
         let w2 = w.as_ref().clone();
         click.connect_pressed(move |_, _, x, y| {
             let menu = gtk::gio::Menu::new();
@@ -425,6 +427,20 @@ impl Side {
                 Some(if pinned { "Unpin Tab" } else { "Pin Tab" }),
                 Some(&format!("win.tab-pin::{id}")),
             );
+            // Pins every space shows (Pins.swift).
+            if pinned && shares {
+                if everywhere {
+                    menu.append(
+                        Some("Only in This Space"),
+                        Some(&format!("win.pin-keep-here::{id}")),
+                    );
+                } else {
+                    menu.append(
+                        Some("Keep in Every Space"),
+                        Some(&format!("win.pin-everywhere::{id}")),
+                    );
+                }
+            }
             menu.append(
                 Some("Duplicate Tab"),
                 Some(&format!("win.tab-duplicate::{id}")),

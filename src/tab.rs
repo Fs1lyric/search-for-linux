@@ -42,6 +42,8 @@ pub struct Tab {
     /// The letter a pinned tab wears; none for an ordinary tab.
     pub pin: RefCell<Option<String>>,
     pub pin_id: RefCell<Option<String>>,
+    /// A pin every space shows (Pins.shared).
+    pub everywhere: Cell<bool>,
     /// A pin's own page, the one it was pinned at.
     pub home: RefCell<Option<String>>,
     pub listed: Cell<Option<bool>>,
@@ -94,6 +96,7 @@ impl Tab {
             loading: Cell::new(false),
             pin: RefCell::new(None),
             pin_id: RefCell::new(None),
+            everywhere: Cell::new(false),
             home: RefCell::new(None),
             listed: Cell::new(None),
             name: RefCell::new(None),
