@@ -22,6 +22,7 @@ mod keyword;
 mod local_text;
 mod omnibox;
 mod peek;
+mod plate;
 mod page_find;
 mod page_questions;
 mod prefs;
