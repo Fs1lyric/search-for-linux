@@ -253,3 +253,8 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   row→grid, square→rows, hover card. Tests: on_webkit inits GTK; a test changing a pref must put it back
   (the test world's settings.json is shared with headless runs). 208/208.
   HAND-OFF: SideIcons, SidePanel, then B04 → B13 per FILES.md.
+- 2026-11-26 (11): side_icons ← SideIcons (inside side.rs: lay_out() switches the column on "sidebar.icons";
+  icon_tile, icon_tip, compact group heading; lights::stacked() since GtkWindowControls can't stack;
+  prefs.column_width). Owed: IconPair (a split as one tile of two marks; halves are separate tiles now),
+  the recording dot and PeekBadge corner. Headless-checked. 210/210.
+  HAND-OFF: SidePanel, then B04 → B13 per FILES.md.
