@@ -1,3 +1,7 @@
+mod design;
+mod local_text;
+mod window_title;
+
 use gtk::prelude::*;
 use webkit6::prelude::*;
 
