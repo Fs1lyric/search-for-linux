@@ -23,6 +23,15 @@ B = [
 ]
 src = os.path.join(up, "Sources/Search")
 files = {f[:-6]: sum(1 for _ in open(os.path.join(src, f), errors="ignore")) for f in os.listdir(src) if f.endswith(".swift")}
+import re, glob
+# A file is ticked when a module's first doc line names it as ported ("//! Port of X.swift and Y.swift: ...").
+NOPORT = {"DateOrder"}  # needs no port: Rust has no such bug
+ported = set(NOPORT)
+for rs in glob.glob(os.path.join(os.path.dirname(__file__), "..", "src", "**", "*.rs"), recursive=True):
+    first = open(rs).readline()
+    if first.startswith("//! Port of"):
+        head = re.split(r"[:(]", first, maxsplit=1)[0]
+        ported |= set(re.findall(r"(\w+)\.swift", head))
 left = dict(files); out = []
 for name, pats in B:
     got = sorted({f for f in left for p in pats.split() if fnmatch.fnmatch(f, p)})
@@ -35,6 +44,7 @@ tot = 0
 for name, fl in out:
     n = sum(l for _, l in fl); tot += n
     print(f"## {name} — {len(fl)} files, {n:,} lines\n")
-    for f, l in fl: print(f"- [ ] `{f}.swift` ({l:,})")
+    for f, l in fl: print(f"- [{'x' if f in ported else ' '}] `{f}.swift` ({l:,})")
     print()
+print(f"**Ported: {len(ported & set(files))} of {len(files)} files.**\n")
 print(f"**Total: {len(files)} files, {tot:,} lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.")
