@@ -193,6 +193,12 @@ document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r
 pub fn told(message: &str) {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else { return };
     let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else { return };
+    if key == "unhide" {
+        if let Some((host, selector)) = value.as_str().and_then(|v| v.split_once('|')) {
+            crate::curtain::with(|c| c.restore(selector, host));
+        }
+        return;
+    }
     if key == "action" {
         if let Some(a) = value.as_str() {
             ACTIONS.with(|f| if let Some(f) = f.borrow().as_ref() { f(a) });
