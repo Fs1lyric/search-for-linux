@@ -2,13 +2,25 @@
 //! and the few that get through skipped. The scripts are upstream's own
 //! (assets/js/YouTubeAds.*.js, copied by upstream-map/js_extract.py).
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-pub const HOSTS: [&str; 6] =
-    ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtube-nocookie.com", "www.youtube-nocookie.com"];
+pub const HOSTS: [&str; 6] = [
+    "youtube.com",
+    "www.youtube.com",
+    "m.youtube.com",
+    "music.youtube.com",
+    "youtube-nocookie.com",
+    "www.youtube-nocookie.com",
+];
 
-pub const PATHS: [&str; 6] =
-    ["/api/stats/ads", "/pagead/", "/ptracking", "/get_midroll_info", "/youtubei/v1/player/ad_break", "/pcs/activeview"];
+pub const PATHS: [&str; 6] = [
+    "/api/stats/ads",
+    "/pagead/",
+    "/ptracking",
+    "/get_midroll_info",
+    "/youtubei/v1/player/ad_break",
+    "/pcs/activeview",
+];
 
 pub const STAND_IN_PATTERN: &str = r"/^https?:\/\/(?:googleads\.g\.doubleclick\.net\/pagead\/id|(?:[^\/]+\.)?youtube\.com(?:\/api\/stats\/ads|\/pagead\/|\/ptracking|\/api\/stats\/qoe\?.*adformat=))/";
 
@@ -28,12 +40,16 @@ pub fn host_list(hosts: &[String]) -> String {
 }
 
 pub fn filter(path: &str) -> String {
-    format!(r"^https?://([^/]+\.)?youtube\.com{}", path.replace('.', r"\."))
+    format!(
+        r"^https?://([^/]+\.)?youtube\.com{}",
+        path.replace('.', r"\.")
+    )
 }
 
 /// The page-world script (strips ad fields from what YouTube parses).
 pub fn page(hosts: &[String]) -> String {
-    PAGE.replace("{{hostList(hosts)}}", &host_list(hosts)).replace("{{standInPattern}}", STAND_IN_PATTERN)
+    PAGE.replace("{{hostList(hosts)}}", &host_list(hosts))
+        .replace("{{standInPattern}}", STAND_IN_PATTERN)
 }
 
 /// Search's own-world script (skips an ad that still plays).
@@ -67,10 +83,16 @@ pub fn scripts(site: Option<&str>) -> Vec<webkit6::UserScript> {
 }
 
 pub fn rules() -> Vec<Value> {
-    let mut rules: Vec<Value> = PATHS.iter().map(|p| json!({"trigger": {"url-filter": filter(p)}, "action": {"type": "block"}})).collect();
+    let mut rules: Vec<Value> = PATHS
+        .iter()
+        .map(|p| json!({"trigger": {"url-filter": filter(p)}, "action": {"type": "block"}}))
+        .collect();
     rules.push(json!({"trigger": {"url-filter": r"^https?://([^/]+\.)?youtube\.com/api/stats/qoe\?.*adformat="}, "action": {"type": "block"}}));
     let youtube = ["*youtube.com", "*youtube-nocookie.com"];
-    for f in [r"^https?://([^/]+\.)?google\.com/pagead/", r"^https?://imasdk\.googleapis\.com/"] {
+    for f in [
+        r"^https?://([^/]+\.)?google\.com/pagead/",
+        r"^https?://imasdk\.googleapis\.com/",
+    ] {
         rules.push(json!({"trigger": {"url-filter": f, "if-domain": youtube}, "action": {"type": "block"}}));
     }
     rules.push(json!({"trigger": {"url-filter": r"^https?://static\.doubleclick\.net/instream/ad_status\.js", "if-domain": youtube}, "action": {"type": "ignore-previous-rules"}}));
@@ -88,7 +110,10 @@ mod tests {
         assert!(!p.contains("{{"), "every hole filled");
         assert!(p.contains(r#"["youtube.com"]"#));
         assert!(!skipper(&h).contains("{{"));
-        assert_eq!(filter("/pagead/"), r"^https?://([^/]+\.)?youtube\.com/pagead/");
+        assert_eq!(
+            filter("/pagead/"),
+            r"^https?://([^/]+\.)?youtube\.com/pagead/"
+        );
         assert_eq!(rules().len(), 10);
     }
 }

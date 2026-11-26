@@ -102,7 +102,18 @@ impl Stage {
         failure.set_visible(false);
         root.add_overlay(&failure);
 
-        let stage = Rc::new(Stage { root, card, pages, line, failure, failure_text, browser: browser.clone(), shown: RefCell::new(None), split_key: RefCell::new(None), split_name: RefCell::new(None) });
+        let stage = Rc::new(Stage {
+            root,
+            card,
+            pages,
+            line,
+            failure,
+            failure_text,
+            browser: browser.clone(),
+            shown: RefCell::new(None),
+            split_key: RefCell::new(None),
+            split_name: RefCell::new(None),
+        });
         stage.apply_layout();
         let weak = Rc::downgrade(&stage);
         browser.watch(move |b, e| {
@@ -132,7 +143,11 @@ impl Stage {
     /// edges, its corners 10 round.
     fn apply_layout(&self) {
         let cards = prefs::with(|p| p.cards() && p.sidebar());
-        let gap = if cards { crate::design::metrics::CARD_GAP as i32 } else { 0 };
+        let gap = if cards {
+            crate::design::metrics::CARD_GAP as i32
+        } else {
+            0
+        };
         self.card.set_margin_top(gap);
         self.card.set_margin_bottom(gap);
         self.card.set_margin_end(gap);
@@ -149,13 +164,27 @@ impl Stage {
     fn show(&self) {
         let active = self.browser.active();
         // Pages no longer in this window leave the stack.
-        let ids: Vec<String> = self.browser.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+        let ids: Vec<String> = self
+            .browser
+            .tabs
+            .borrow()
+            .iter()
+            .map(|t| t.id.clone())
+            .collect();
         let mut child = self.pages.first_child();
         while let Some(c) = child {
             child = c.next_sibling();
-            let name = self.pages.page(&c).name().map(|n| n.to_string()).unwrap_or_default();
+            let name = self
+                .pages
+                .page(&c)
+                .name()
+                .map(|n| n.to_string())
+                .unwrap_or_default();
             let gone = name != "blank" && !name.starts_with("split-") && !ids.contains(&name);
-            let slept = self.browser.tab(&name).is_some_and(|t| t.built().is_none() || t.floating.get());
+            let slept = self
+                .browser
+                .tab(&name)
+                .is_some_and(|t| t.built().is_none() || t.floating.get());
             if gone || slept {
                 self.pages.remove(&c);
             }
@@ -201,9 +230,24 @@ impl Stage {
     /// Every page in a split, each in its pane (an empty one shows blank).
     fn show_split(&self, pair: &crate::split::TabSplit) {
         // The same split already up, its pages built: only the outline moves.
-        let key = format!("{}|{}|{}", pair.tabs.join(","), pair.axis, pair.tabs.iter().map(|t| self.browser.tab(t).is_some_and(|t| t.is_blank()).to_string()).collect::<Vec<_>>().join(","));
+        let key = format!(
+            "{}|{}|{}",
+            pair.tabs.join(","),
+            pair.axis,
+            pair.tabs
+                .iter()
+                .map(|t| self
+                    .browser
+                    .tab(t)
+                    .is_some_and(|t| t.is_blank())
+                    .to_string())
+                .collect::<Vec<_>>()
+                .join(",")
+        );
         if let Some(name) = self.split_name.borrow().clone() {
-            if self.split_key.borrow().as_deref() == Some(key.as_str()) && self.pages.child_by_name(&name).is_some() {
+            if self.split_key.borrow().as_deref() == Some(key.as_str())
+                && self.pages.child_by_name(&name).is_some()
+            {
                 self.outline(pair);
                 self.pages.set_visible_child_name(&name);
                 return;
@@ -212,10 +256,16 @@ impl Stage {
         *self.split_key.borrow_mut() = Some(key);
         self.unsplit();
         let horizontal = pair.axis != "vertical";
-        let orient = if horizontal { gtk::Orientation::Horizontal } else { gtk::Orientation::Vertical };
+        let orient = if horizontal {
+            gtk::Orientation::Horizontal
+        } else {
+            gtk::Orientation::Vertical
+        };
         let mut panes: Vec<gtk::Widget> = vec![];
         for id in &pair.tabs {
-            let Some(t) = self.browser.tab(id) else { continue };
+            let Some(t) = self.browser.tab(id) else {
+                continue;
+            };
             let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
             frame.add_css_class("pane");
             if pair.focused.as_deref() == Some(id.as_str()) {
@@ -250,7 +300,13 @@ impl Stage {
         }
         // Panes nest right to left, each pair a Paned, at their shares.
         let mut tail: Option<gtk::Widget> = None;
-        for (i, w) in panes.into_iter().enumerate().collect::<Vec<_>>().into_iter().rev() {
+        for (i, w) in panes
+            .into_iter()
+            .enumerate()
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+        {
             tail = Some(match tail {
                 None => w,
                 Some(rest) => {
@@ -259,7 +315,8 @@ impl Stage {
                     p.set_start_child(Some(&w));
                     p.set_end_child(Some(&rest));
                     p.set_wide_handle(true);
-                    let share = pair.sizes.get(i).copied().unwrap_or(0.5) / pair.sizes[i..].iter().sum::<f64>().max(0.01);
+                    let share = pair.sizes.get(i).copied().unwrap_or(0.5)
+                        / pair.sizes[i..].iter().sum::<f64>().max(0.01);
                     p.set_resize_start_child(true);
                     p.set_resize_end_child(true);
                     p.set_shrink_start_child(false);
@@ -282,7 +339,12 @@ impl Stage {
             *self.split_name.borrow_mut() = Some(name);
         }
         self.failure.set_visible(false);
-        if let Some(f) = pair.focused.as_ref().and_then(|f| self.browser.tab(f)).and_then(|t| t.built()) {
+        if let Some(f) = pair
+            .focused
+            .as_ref()
+            .and_then(|f| self.browser.tab(f))
+            .and_then(|t| t.built())
+        {
             if !self.browser.editing.get() {
                 f.grab_focus();
             }
@@ -301,7 +363,14 @@ impl Stage {
                 c = x.next_sibling();
             }
         }
-        let Some(split) = self.split_name.borrow().clone().and_then(|n| self.pages.child_by_name(&n)) else { return };
+        let Some(split) = self
+            .split_name
+            .borrow()
+            .clone()
+            .and_then(|n| self.pages.child_by_name(&n))
+        else {
+            return;
+        };
         let mut found = vec![];
         panes(&split, &mut found);
         for (w, id) in found.iter().zip(&pair.tabs) {
@@ -321,7 +390,12 @@ impl Stage {
         let mut c = self.pages.first_child();
         while let Some(x) = c {
             c = x.next_sibling();
-            if self.pages.page(&x).name().is_some_and(|n| n.starts_with("split-")) {
+            if self
+                .pages
+                .page(&x)
+                .name()
+                .is_some_and(|n| n.starts_with("split-"))
+            {
                 olds.push(x);
             }
         }

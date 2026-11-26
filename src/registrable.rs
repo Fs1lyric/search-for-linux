@@ -4,8 +4,13 @@
 pub fn domain(host: &str, is_suffix: Option<&dyn Fn(&str) -> bool>) -> String {
     let name = host.to_lowercase().trim_matches('.').to_string();
     let labels: Vec<&str> = name.split('.').filter(|l| !l.is_empty()).collect();
-    let address = name.contains(':') || labels.iter().all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_digit()));
-    let Some(is_suffix) = is_suffix else { return name };
+    let address = name.contains(':')
+        || labels
+            .iter()
+            .all(|l| !l.is_empty() && l.chars().all(|c| c.is_ascii_digit()));
+    let Some(is_suffix) = is_suffix else {
+        return name;
+    };
     if address || labels.len() <= 1 || is_suffix(&name) {
         return name;
     }

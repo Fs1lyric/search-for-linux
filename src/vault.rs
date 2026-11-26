@@ -37,7 +37,9 @@ impl Kept {
 }
 
 fn label() -> String {
-    crate::store::world().map(|w| format!("Search ({w})")).unwrap_or_else(|| "Search".into())
+    crate::store::world()
+        .map(|w| format!("Search ({w})"))
+        .unwrap_or_else(|| "Search".into())
 }
 
 fn schema() -> libsecret::Schema {
@@ -45,7 +47,13 @@ fn schema() -> libsecret::Schema {
     libsecret::Schema::new(
         SCHEMA,
         libsecret::SchemaFlags::NONE,
-        HashMap::from([("server", S), ("account", S), ("label", S), ("used", S), ("clear", S)]),
+        HashMap::from([
+            ("server", S),
+            ("account", S),
+            ("label", S),
+            ("used", S),
+            ("clear", S),
+        ]),
     )
 }
 
@@ -64,7 +72,12 @@ pub fn registrable(host: &str) -> String {
 /// Whether a sign-in kept for `server` is offered on `host`: the same host,
 /// or (wide) the same registrable domain.
 pub fn belongs(server: &str, host: &str, wide: bool, domain: Option<&str>) -> bool {
-    server == host || (wide && registrable(server) == domain.map(String::from).unwrap_or_else(|| registrable(host)))
+    server == host
+        || (wide
+            && registrable(server)
+                == domain
+                    .map(String::from)
+                    .unwrap_or_else(|| registrable(host)))
 }
 
 /// A test run keeps its sign-ins in a file of its own, never in the
@@ -76,7 +89,10 @@ fn test_file() -> Option<std::path::PathBuf> {
 type Row = HashMap<String, String>;
 
 fn test_rows() -> Vec<Row> {
-    test_file().and_then(|f| std::fs::read(f).ok()).and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default()
+    test_file()
+        .and_then(|f| std::fs::read(f).ok())
+        .and_then(|d| serde_json::from_slice(&d).ok())
+        .unwrap_or_default()
 }
 
 fn test_write(rows: &[Row]) {
@@ -88,14 +104,27 @@ fn test_write(rows: &[Row]) {
 
 fn rows(extra: &[(&str, &str)]) -> Vec<(HashMap<String, String>, ())> {
     if test_file().is_some() {
-        return test_rows().into_iter().filter(|r| extra.iter().all(|(k, v)| r.get(*k).map(String::as_str) == Some(*v))).map(|r| (r, ())).collect();
+        return test_rows()
+            .into_iter()
+            .filter(|r| {
+                extra
+                    .iter()
+                    .all(|(k, v)| r.get(*k).map(String::as_str) == Some(*v))
+            })
+            .map(|r| (r, ()))
+            .collect();
     }
     let l = label();
     let mut attrs: HashMap<&str, &str> = HashMap::from([("label", l.as_str())]);
     for (k, v) in extra {
         attrs.insert(k, v);
     }
-    match libsecret::password_search_sync(Some(&schema()), attrs, libsecret::SearchFlags::ALL | libsecret::SearchFlags::UNLOCK, gtk::gio::Cancellable::NONE) {
+    match libsecret::password_search_sync(
+        Some(&schema()),
+        attrs,
+        libsecret::SearchFlags::ALL | libsecret::SearchFlags::UNLOCK,
+        gtk::gio::Cancellable::NONE,
+    ) {
         Ok(items) => items.into_iter().map(|i| (i.attributes(), ())).collect(),
         Err(e) => {
             eprintln!("Vault: keyring list failed ({})", e.message());
@@ -114,7 +143,10 @@ fn kept_from(attrs: &HashMap<String, String>) -> Option<Kept> {
 }
 
 pub fn kept_for(host: &str) -> Vec<Kept> {
-    rows(&[("server", host)]).iter().filter_map(|(a, _)| kept_from(a)).collect()
+    rows(&[("server", host)])
+        .iter()
+        .filter_map(|(a, _)| kept_from(a))
+        .collect()
 }
 
 /// This host's sign-ins first, then its domain's, the newest first in each.
@@ -145,16 +177,31 @@ pub fn all() -> Vec<Kept> {
 
 pub fn secret(host: &str, user: &str) -> Option<String> {
     if test_file().is_some() {
-        return test_rows().into_iter().find(|r| r.get("server").map(String::as_str) == Some(host) && r.get("account").map(String::as_str) == Some(user)).and_then(|r| r.get("secret").cloned());
+        return test_rows()
+            .into_iter()
+            .find(|r| {
+                r.get("server").map(String::as_str) == Some(host)
+                    && r.get("account").map(String::as_str) == Some(user)
+            })
+            .and_then(|r| r.get("secret").cloned());
     }
     let l = label();
     let attrs = HashMap::from([("label", l.as_str()), ("server", host), ("account", user)]);
-    libsecret::password_lookup_sync(Some(&schema()), attrs, gtk::gio::Cancellable::NONE).ok().flatten().map(|s| s.to_string())
+    libsecret::password_lookup_sync(Some(&schema()), attrs, gtk::gio::Cancellable::NONE)
+        .ok()
+        .flatten()
+        .map(|s| s.to_string())
 }
 
 pub fn login(kept: &Kept) -> Option<Login> {
     let password = secret(&kept.host, &kept.user)?;
-    Some(Login { host: kept.host.clone(), user: kept.user.clone(), password, used: kept.used, clear: kept.clear })
+    Some(Login {
+        host: kept.host.clone(),
+        user: kept.user.clone(),
+        password,
+        used: kept.used,
+        clear: kept.clear,
+    })
 }
 
 /// Saves (or updates) a sign-in. Nothing without a host and a password.
@@ -167,38 +214,69 @@ pub fn save(host: &str, user: &str, password: &str, used: Option<f64>, clear: bo
     forget(host, user);
     let l = label();
     let used = used.map(|u| format!("{u}")).unwrap_or_default();
-    let mut attrs = HashMap::from([("label", l.as_str()), ("server", host), ("account", user), ("clear", if clear { "1" } else { "0" })]);
+    let mut attrs = HashMap::from([
+        ("label", l.as_str()),
+        ("server", host),
+        ("account", user),
+        ("clear", if clear { "1" } else { "0" }),
+    ]);
     if !used.is_empty() {
         attrs.insert("used", used.as_str());
     }
     if test_file().is_some() {
         let mut rows = test_rows();
-        let mut r: Row = attrs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let mut r: Row = attrs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
         r.insert("secret".into(), password.into());
         rows.push(r);
         test_write(&rows);
         return true;
     }
-    let shown = if user.is_empty() { host.to_string() } else { format!("{user} — {host}") };
-    libsecret::password_store_sync(Some(&schema()), attrs, Some(libsecret::COLLECTION_DEFAULT), &format!("{l}: {shown}"), password, gtk::gio::Cancellable::NONE)
-        .map_err(|e| eprintln!("Vault: keyring save failed ({})", e.message()))
-        .is_ok()
+    let shown = if user.is_empty() {
+        host.to_string()
+    } else {
+        format!("{user} — {host}")
+    };
+    libsecret::password_store_sync(
+        Some(&schema()),
+        attrs,
+        Some(libsecret::COLLECTION_DEFAULT),
+        &format!("{l}: {shown}"),
+        password,
+        gtk::gio::Cancellable::NONE,
+    )
+    .map_err(|e| eprintln!("Vault: keyring save failed ({})", e.message()))
+    .is_ok()
 }
 
 pub fn now_1970() -> f64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
 }
 
 /// A sign-in was just used: its time moves to now.
 pub fn touch(login: &Login) {
-    save(&login.host, &login.user, &login.password, Some(now_1970()), login.clear);
+    save(
+        &login.host,
+        &login.user,
+        &login.password,
+        Some(now_1970()),
+        login.clear,
+    );
 }
 
 pub fn forget(host: &str, user: &str) -> bool {
     if test_file().is_some() {
         let mut rows = test_rows();
         let before = rows.len();
-        rows.retain(|r| !(r.get("server").map(String::as_str) == Some(host) && r.get("account").map(String::as_str) == Some(user)));
+        rows.retain(|r| {
+            !(r.get("server").map(String::as_str) == Some(host)
+                && r.get("account").map(String::as_str) == Some(user))
+        });
         test_write(&rows);
         return rows.len() != before;
     }
@@ -210,7 +288,10 @@ pub fn forget(host: &str, user: &str) -> bool {
 const NEVER_KEY: &str = "passwords.never";
 
 pub fn never() -> BTreeSet<String> {
-    crate::store::settings().strings(NEVER_KEY).into_iter().collect()
+    crate::store::settings()
+        .strings(NEVER_KEY)
+        .into_iter()
+        .collect()
 }
 
 /// "Never for this site": the offer to save isn't made there again.
@@ -231,7 +312,11 @@ pub fn host_of(text: &str) -> String {
     url::Url::parse(t)
         .ok()
         .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
-        .or_else(|| url::Url::parse(&format!("https://{t}")).ok().and_then(|u| u.host_str().map(|h| h.to_lowercase())))
+        .or_else(|| {
+            url::Url::parse(&format!("https://{t}"))
+                .ok()
+                .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
+        })
         .unwrap_or_else(|| t.to_lowercase())
 }
 
@@ -239,10 +324,15 @@ pub fn host_of(text: &str) -> String {
 /// url, username and password columns, by any of the names they go by.
 pub fn take_csv(text: &str) -> (usize, usize) {
     let rows = parse_csv(text);
-    let Some(header) = rows.first() else { return (0, 0) };
+    let Some(header) = rows.first() else {
+        return (0, 0);
+    };
     let header: Vec<String> = header.iter().map(|h| h.trim().to_lowercase()).collect();
     let column = |names: &[&str]| header.iter().position(|h| names.contains(&h.as_str()));
-    let (Some(url), Some(pass)) = (column(&["url", "website", "login_uri", "origin", "hostname"]), column(&["password", "login_password"])) else {
+    let (Some(url), Some(pass)) = (
+        column(&["url", "website", "login_uri", "origin", "hostname"]),
+        column(&["password", "login_password"]),
+    ) else {
         return (0, rows.len().saturating_sub(1));
     };
     let user = column(&["username", "user", "login_username", "email", "login"]);
@@ -251,7 +341,9 @@ pub fn take_csv(text: &str) -> (usize, usize) {
         let host = row.get(url).map(|u| host_of(u)).unwrap_or_default();
         let password = row.get(pass).cloned().unwrap_or_default();
         let name = user.and_then(|u| row.get(u)).cloned().unwrap_or_default();
-        let clear = row.get(url).is_some_and(|u| u.trim().starts_with("http://"));
+        let clear = row
+            .get(url)
+            .is_some_and(|u| u.trim().starts_with("http://"));
         if !host.is_empty() && !password.is_empty() && save(&host, &name, &password, None, clear) {
             kept += 1;
         } else {
@@ -321,14 +413,19 @@ mod tests {
         assert!(save("t.example", "me", "pw2", Some(5.0), false));
         assert_eq!(secret("t.example", "me").as_deref(), Some("pw2"));
         assert_eq!(kept_for("t.example").len(), 1);
-        assert!(kept_matching("login.t.example", true).iter().any(|k| k.user == "me"));
+        assert!(
+            kept_matching("login.t.example", true)
+                .iter()
+                .any(|k| k.user == "me")
+        );
         assert!(forget("t.example", "me"));
         assert!(kept_for("t.example").is_empty());
     }
 
     #[test]
     fn csv_reads_quotes_and_commas() {
-        let rows = parse_csv("name,url,username,password\n\"A, Inc\",https://a.com/login,me,\"p\"\"w\"\n");
+        let rows =
+            parse_csv("name,url,username,password\n\"A, Inc\",https://a.com/login,me,\"p\"\"w\"\n");
         assert_eq!(rows[1], vec!["A, Inc", "https://a.com/login", "me", "p\"w"]);
         assert_eq!(host_of("https://A.com/login"), "a.com");
         assert_eq!(host_of("b.org"), "b.org");

@@ -83,7 +83,13 @@ impl Plate {
             // Without a foot, room below the content instead.
             content.set_margin_bottom(20);
         }
-        Plate { root, content, foot, foot_rule, title: title_label }
+        Plate {
+            root,
+            content,
+            foot,
+            foot_rule,
+            title: title_label,
+        }
     }
 
     /// The foot shown, below its hairline.
@@ -179,7 +185,11 @@ pub fn quick(title: &str, act: impl Fn() + 'static) -> gtk::Button {
 /// The filled or plain round button in a foot ("Pill").
 pub fn pill(title: &str, filled: bool, act: impl Fn() + 'static) -> gtk::Button {
     let b = gtk::Button::with_label(title);
-    b.add_css_class(if filled { "plate-pill-filled" } else { "plate-pill" });
+    b.add_css_class(if filled {
+        "plate-pill-filled"
+    } else {
+        "plate-pill"
+    });
     b.connect_clicked(move |_| act());
     b
 }

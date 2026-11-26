@@ -27,7 +27,9 @@ pub fn now() -> f64 {
         - REFERENCE
 }
 
-fn lenient<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<Option<T>, D::Error> {
+fn lenient<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
     let v = Value::deserialize(d)?;
     Ok(serde_json::from_value(v).ok())
 }
@@ -53,23 +55,58 @@ pub struct Entry {
     /// A pin's own page, the one it was pinned at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<String>,
-    #[serde(rename = "groupID", default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "groupID",
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub group_id: Option<String>,
-    #[serde(rename = "pinID", default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "pinID",
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub pin_id: Option<String>,
     /// When you last left the tab.
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub touched: Option<f64>,
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub let_go: Option<f64>,
     /// A pin kept as a row. None for a square.
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub listed: Option<bool>,
-    #[serde(default, deserialize_with = "lenient_bool", skip_serializing_if = "is_false")]
+    #[serde(
+        default,
+        deserialize_with = "lenient_bool",
+        skip_serializing_if = "is_false"
+    )]
     pub muted: bool,
-    #[serde(rename = "twinID", default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "twinID",
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub twin_id: Option<String>,
-    #[serde(default, deserialize_with = "lenient", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "lenient",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub lifted: Option<String>,
 }
 
@@ -95,16 +132,27 @@ impl<'de> Deserialize<'de> for Split {
     /// still reads.
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
-        let o = v.as_object().ok_or_else(|| serde::de::Error::custom("split"))?;
-        let (tabs, sizes) = if let Some(tabs) = o.get("tabs").and_then(|t| serde_json::from_value::<Vec<usize>>(t.clone()).ok()) {
+        let o = v
+            .as_object()
+            .ok_or_else(|| serde::de::Error::custom("split"))?;
+        let (tabs, sizes) = if let Some(tabs) = o
+            .get("tabs")
+            .and_then(|t| serde_json::from_value::<Vec<usize>>(t.clone()).ok())
+        {
             let sizes = o
                 .get("sizes")
                 .and_then(|s| serde_json::from_value(s.clone()).ok())
                 .unwrap_or_else(|| even(tabs.len()));
             (tabs, sizes)
         } else {
-            let left = o.get("left").and_then(Value::as_u64).ok_or_else(|| serde::de::Error::custom("left"))? as usize;
-            let right = o.get("right").and_then(Value::as_u64).ok_or_else(|| serde::de::Error::custom("right"))? as usize;
+            let left = o
+                .get("left")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| serde::de::Error::custom("left"))? as usize;
+            let right = o
+                .get("right")
+                .and_then(Value::as_u64)
+                .ok_or_else(|| serde::de::Error::custom("right"))? as usize;
             let f = o.get("fraction").and_then(Value::as_f64).unwrap_or(0.5);
             (vec![left, right], vec![f, 1.0 - f])
         };
@@ -115,13 +163,22 @@ impl<'de> Deserialize<'de> for Split {
             .unwrap_or("horizontal")
             .to_string();
         let focused = o.get("focused").and_then(Value::as_u64).map(|f| f as usize);
-        Ok(Split { tabs, axis, sizes, focused })
+        Ok(Split {
+            tabs,
+            axis,
+            sizes,
+            focused,
+        })
     }
 }
 
 /// Equal shares for `n` panes.
 pub fn even(n: usize) -> Vec<f64> {
-    if n == 0 { vec![] } else { vec![1.0 / n as f64; n] }
+    if n == 0 {
+        vec![]
+    } else {
+        vec![1.0 / n as f64; n]
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -135,24 +192,49 @@ pub struct Shape {
 
 impl Default for Shape {
     fn default() -> Self {
-        Shape { tabs: vec![], active: 0, groups: None, splits: vec![] }
+        Shape {
+            tabs: vec![],
+            active: 0,
+            groups: None,
+            splits: vec![],
+        }
     }
 }
 
 impl<'de> Deserialize<'de> for Shape {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = Value::deserialize(d)?;
-        let o = v.as_object().ok_or_else(|| serde::de::Error::custom("shape"))?;
-        let tabs = serde_json::from_value(o.get("tabs").cloned().unwrap_or(Value::Null)).map_err(serde::de::Error::custom)?;
-        let active = o.get("active").and_then(Value::as_i64).ok_or_else(|| serde::de::Error::custom("active"))?;
-        let groups = o.get("groups").and_then(|g| serde_json::from_value(g.clone()).ok());
-        let splits = o.get("splits").and_then(|s| serde_json::from_value(s.clone()).ok()).unwrap_or_default();
-        Ok(Shape { tabs, active, groups, splits })
+        let o = v
+            .as_object()
+            .ok_or_else(|| serde::de::Error::custom("shape"))?;
+        let tabs = serde_json::from_value(o.get("tabs").cloned().unwrap_or(Value::Null))
+            .map_err(serde::de::Error::custom)?;
+        let active = o
+            .get("active")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| serde::de::Error::custom("active"))?;
+        let groups = o
+            .get("groups")
+            .and_then(|g| serde_json::from_value(g.clone()).ok());
+        let splits = o
+            .get("splits")
+            .and_then(|s| serde_json::from_value(s.clone()).ok())
+            .unwrap_or_default();
+        Ok(Shape {
+            tabs,
+            active,
+            groups,
+            splits,
+        })
     }
 }
 
 fn file(space: &str) -> PathBuf {
-    store::file(&if space == FIRST_SPACE { "session.json".to_string() } else { format!("session-{space}.json") })
+    store::file(&if space == FIRST_SPACE {
+        "session.json".to_string()
+    } else {
+        format!("session-{space}.json")
+    })
 }
 
 /// A row as a fresh start leaves it: pins, named tabs and the tabs in groups;
@@ -163,7 +245,9 @@ pub fn fresh(shape: &Shape) -> Shape {
     let mut places = std::collections::HashMap::new();
     let mut tabs = Vec::new();
     for (i, e) in shape.tabs.iter().enumerate() {
-        let kept = e.pin.is_some() || e.name.is_some() || e.group_id.as_deref().is_some_and(|g| grouped.contains(&g));
+        let kept = e.pin.is_some()
+            || e.name.is_some()
+            || e.group_id.as_deref().is_some_and(|g| grouped.contains(&g));
         if !kept {
             continue;
         }
@@ -172,13 +256,20 @@ pub fn fresh(shape: &Shape) -> Shape {
     }
     let kept_groups: Vec<_> = groups
         .into_iter()
-        .filter(|g| tabs.iter().any(|t| t.group_id.as_deref() == Some(g.id.as_str())))
+        .filter(|g| {
+            tabs.iter()
+                .any(|t| t.group_id.as_deref() == Some(g.id.as_str()))
+        })
         .collect();
     let splits = shape
         .splits
         .iter()
         .filter_map(|p| {
-            let moved: Vec<usize> = p.tabs.iter().filter_map(|t| places.get(t).copied()).collect();
+            let moved: Vec<usize> = p
+                .tabs
+                .iter()
+                .filter_map(|t| places.get(t).copied())
+                .collect();
             (moved.len() == p.tabs.len()).then(|| Split {
                 tabs: moved,
                 focused: p.focused.and_then(|f| places.get(&f).copied()),
@@ -186,7 +277,12 @@ pub fn fresh(shape: &Shape) -> Shape {
             })
         })
         .collect();
-    Shape { tabs, active: -1, groups: (!kept_groups.is_empty()).then_some(kept_groups), splits }
+    Shape {
+        tabs,
+        active: -1,
+        groups: (!kept_groups.is_empty()).then_some(kept_groups),
+        splits,
+    }
 }
 
 /// Settings › General › Start with a fresh window, at launch.
@@ -209,7 +305,9 @@ pub fn erase(space: &str) {
 
 pub fn read(space: &str) -> Shape {
     let f = file(space);
-    let Ok(data) = std::fs::read(&f) else { return Shape::default() };
+    let Ok(data) = std::fs::read(&f) else {
+        return Shape::default();
+    };
     match serde_json::from_slice(&data) {
         Ok(s) => s,
         Err(_) => {
@@ -231,7 +329,11 @@ mod tests {
     use super::*;
 
     fn e(url: &str) -> Entry {
-        Entry { url: url.into(), title: url.into(), ..Default::default() }
+        Entry {
+            url: url.into(),
+            title: url.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -242,7 +344,10 @@ mod tests {
         let s: Shape = serde_json::from_str(json).unwrap();
         assert_eq!(s.tabs.len(), 2);
         assert_eq!(s.tabs[0].touched, Some(786000000.5));
-        assert_eq!(s.tabs[0].group_id, None, "a bad group id is no group, not a bad file");
+        assert_eq!(
+            s.tabs[0].group_id, None,
+            "a bad group id is no group, not a bad file"
+        );
         assert!(!s.tabs[1].muted);
         assert!(s.groups.is_none());
         assert_eq!(s.splits[0].tabs, vec![0, 1]);
@@ -252,9 +357,17 @@ mod tests {
 
     #[test]
     fn writes_only_what_is_set() {
-        let s = Shape { tabs: vec![e("https://a.com")], active: 0, groups: None, splits: vec![] };
+        let s = Shape {
+            tabs: vec![e("https://a.com")],
+            active: 0,
+            groups: None,
+            splits: vec![],
+        };
         let out = serde_json::to_string(&s).unwrap();
-        assert_eq!(out, r#"{"tabs":[{"url":"https://a.com","title":"https://a.com"}],"active":0,"splits":[]}"#);
+        assert_eq!(
+            out,
+            r#"{"tabs":[{"url":"https://a.com","title":"https://a.com"}],"active":0,"splits":[]}"#
+        );
     }
 
     #[test]
@@ -268,14 +381,30 @@ mod tests {
         let shape = Shape {
             tabs: vec![pin, e("https://x.com"), named, grouped, e("https://y.com")],
             active: 1,
-            groups: Some(vec![TabGroupRecord { id: "G".into(), rest: Default::default() }]),
+            groups: Some(vec![TabGroupRecord {
+                id: "G".into(),
+                rest: Default::default(),
+            }]),
             splits: vec![
-                Split { tabs: vec![0, 2], axis: "horizontal".into(), sizes: even(2), focused: Some(2) },
-                Split { tabs: vec![1, 3], axis: "horizontal".into(), sizes: even(2), focused: None },
+                Split {
+                    tabs: vec![0, 2],
+                    axis: "horizontal".into(),
+                    sizes: even(2),
+                    focused: Some(2),
+                },
+                Split {
+                    tabs: vec![1, 3],
+                    axis: "horizontal".into(),
+                    sizes: even(2),
+                    focused: None,
+                },
             ],
         };
         let f = fresh(&shape);
-        assert_eq!(f.tabs.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), ["https://p.com", "https://n.com", "https://g.com"]);
+        assert_eq!(
+            f.tabs.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(),
+            ["https://p.com", "https://n.com", "https://g.com"]
+        );
         assert_eq!(f.active, -1);
         assert_eq!(f.splits.len(), 1);
         assert_eq!(f.splits[0].tabs, vec![0, 1]);

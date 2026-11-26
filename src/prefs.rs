@@ -67,7 +67,13 @@ pub enum TabLife {
 }
 
 impl TabLife {
-    pub const ALL: [TabLife; 5] = [TabLife::Never, TabLife::HalfDay, TabLife::Day, TabLife::Week, TabLife::Month];
+    pub const ALL: [TabLife; 5] = [
+        TabLife::Never,
+        TabLife::HalfDay,
+        TabLife::Day,
+        TabLife::Week,
+        TabLife::Month,
+    ];
     pub fn from_raw(v: i64) -> Option<TabLife> {
         TabLife::ALL.into_iter().find(|t| *t as i64 == v)
     }
@@ -105,7 +111,8 @@ pub mod sidebar_default {
             return;
         }
         store.set(SETTLED_KEY, true);
-        if !fresh(testing) || store.object("sidebar").is_some() || store.object("manner").is_some() {
+        if !fresh(testing) || store.object("sidebar").is_some() || store.object("manner").is_some()
+        {
             return;
         }
         if ran_before || TRACES.iter().any(|k| store.object(k).is_some()) {
@@ -114,7 +121,9 @@ pub mod sidebar_default {
     }
 
     pub fn ran_before(folder: &Path) -> bool {
-        ["session.json", "windows.json", "pins.json"].iter().any(|f| folder.join(f).exists())
+        ["session.json", "windows.json", "pins.json"]
+            .iter()
+            .any(|f| folder.join(f).exists())
     }
 }
 
@@ -375,7 +384,11 @@ sets! {
 
 impl Preferences {
     pub fn new(store: &'static Settings) -> Preferences {
-        sidebar_default::settle(store, store::testing(), sidebar_default::ran_before(&store::folder()));
+        sidebar_default::settle(
+            store,
+            store::testing(),
+            sidebar_default::ran_before(&store::folder()),
+        );
         Preferences { store }
     }
 
@@ -392,7 +405,10 @@ impl Preferences {
     }
 
     pub fn look(&self) -> Look {
-        self.store.string("look").and_then(|s| Look::from_raw(&s)).unwrap_or(Look::System)
+        self.store
+            .string("look")
+            .and_then(|s| Look::from_raw(&s))
+            .unwrap_or(Look::System)
     }
     pub fn set_look(&self, v: Look) {
         self.put("look", v.raw().into());
@@ -413,7 +429,11 @@ impl Preferences {
 
     pub fn side_width(&self) -> f64 {
         use crate::design::metrics::{SIDE, SIDE_MAX, SIDE_MIN};
-        let w = self.store.object("sidebar.width").and_then(|v| v.as_f64()).unwrap_or(SIDE);
+        let w = self
+            .store
+            .object("sidebar.width")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(SIDE);
         w.clamp(SIDE_MIN, SIDE_MAX)
     }
     pub fn set_side_width(&self, v: f64) {
@@ -421,15 +441,26 @@ impl Preferences {
     }
 
     pub fn side_panel_width(&self) -> f64 {
-        let w = self.store.object("sidepanel.width").and_then(|v| v.as_f64()).unwrap_or(380.0);
+        let w = self
+            .store
+            .object("sidepanel.width")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(380.0);
         w.clamp(SIDE_PANEL_WIDTHS.0, SIDE_PANEL_WIDTHS.1)
     }
     pub fn set_side_panel_width(&self, v: f64) {
-        self.put("sidepanel.width", v.clamp(SIDE_PANEL_WIDTHS.0, SIDE_PANEL_WIDTHS.1).into());
+        self.put(
+            "sidepanel.width",
+            v.clamp(SIDE_PANEL_WIDTHS.0, SIDE_PANEL_WIDTHS.1).into(),
+        );
     }
 
     fn unit(&self, key: &str, def: f64) -> f64 {
-        self.store.object(key).and_then(|v| v.as_f64()).map(|v| v.clamp(0.0, 1.0)).unwrap_or(def)
+        self.store
+            .object(key)
+            .and_then(|v| v.as_f64())
+            .map(|v| v.clamp(0.0, 1.0))
+            .unwrap_or(def)
     }
     pub fn glass_grain(&self) -> f64 {
         self.unit("window.glass.grain", 0.2)
@@ -459,7 +490,13 @@ impl Preferences {
                 self.store
                     .object("pages.120")
                     .and_then(|v| v.as_bool())
-                    .map(|b| if b { FastPages::Always } else { FastPages::Never })
+                    .map(|b| {
+                        if b {
+                            FastPages::Always
+                        } else {
+                            FastPages::Never
+                        }
+                    })
             })
             .unwrap_or(FastPages::OnPower)
     }
@@ -497,7 +534,11 @@ impl Preferences {
     pub fn pins_go_home(&self) -> bool {
         let home = self.store.object("pins.home").and_then(|v| v.as_bool());
         let peek = self.store.object("pins.peek").and_then(|v| v.as_bool());
-        if home.is_none() && peek.is_none() { true } else { home.unwrap_or(false) || peek.unwrap_or(false) }
+        if home.is_none() && peek.is_none() {
+            true
+        } else {
+            home.unwrap_or(false) || peek.unwrap_or(false)
+        }
     }
     pub fn set_pins_go_home(&self, v: bool) {
         self.put("pins.home", v.into());
@@ -509,7 +550,10 @@ impl Preferences {
     }
 
     pub fn page_zoom(&self) -> f64 {
-        self.store.object("pageZoom").and_then(|v| v.as_f64()).unwrap_or(1.0)
+        self.store
+            .object("pageZoom")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0)
     }
     pub fn set_page_zoom(&self, v: f64) {
         self.put("pageZoom", v.into());
@@ -523,7 +567,10 @@ impl Preferences {
             let _ = std::fs::create_dir_all(&d);
             return d;
         }
-        self.store.string("downloads").map(Into::into).unwrap_or_else(xdg_downloads)
+        self.store
+            .string("downloads")
+            .map(Into::into)
+            .unwrap_or_else(xdg_downloads)
     }
     pub fn set_downloads(&self, v: &std::path::Path) {
         self.put("downloads", v.to_string_lossy().as_ref().into());
@@ -531,7 +578,10 @@ impl Preferences {
 
     /// How many of back, forward and reload are shown.
     pub fn helm_doors(&self) -> u32 {
-        [self.hides_back(), self.hides_forward(), self.hides_reload()].iter().filter(|h| !**h).count() as u32
+        [self.hides_back(), self.hides_forward(), self.hides_reload()]
+            .iter()
+            .filter(|h| !**h)
+            .count() as u32
     }
 
     pub fn ai_models(&self) -> std::collections::BTreeMap<String, String> {
@@ -549,7 +599,9 @@ fn xdg_downloads() -> std::path::PathBuf {
     if let Ok(text) = std::fs::read_to_string(dirs) {
         for line in text.lines() {
             if let Some(v) = line.strip_prefix("XDG_DOWNLOAD_DIR=") {
-                let v = v.trim_matches('"').replace("$HOME", &home.to_string_lossy());
+                let v = v
+                    .trim_matches('"')
+                    .replace("$HOME", &home.to_string_lossy());
                 return v.into();
             }
         }
@@ -571,7 +623,8 @@ mod tests {
     use super::*;
 
     fn temp() -> &'static Settings {
-        let p = std::env::temp_dir().join(format!("prefs-{}-{}.json", std::process::id(), rand_id()));
+        let p =
+            std::env::temp_dir().join(format!("prefs-{}-{}.json", std::process::id(), rand_id()));
         Box::leak(Box::new(Settings::at(p)))
     }
     fn rand_id() -> u64 {

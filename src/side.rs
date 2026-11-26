@@ -15,11 +15,19 @@ pub const GAP: i32 = 2;
 pub const PIN_TILE: i32 = 34;
 
 pub fn row_height() -> i32 {
-    if prefs::with(|p| p.roomy_tabs()) { 36 } else { 28 }
+    if prefs::with(|p| p.roomy_tabs()) {
+        36
+    } else {
+        28
+    }
 }
 
 pub fn title_size() -> f64 {
-    if prefs::with(|p| p.roomy_tabs()) { 14.0 } else { 12.5 }
+    if prefs::with(|p| p.roomy_tabs()) {
+        14.0
+    } else {
+        12.5
+    }
 }
 
 /// A site's mark: its icon, or its letter on a faint square (Icons.swift's
@@ -113,7 +121,14 @@ impl Side {
         foot.append(&plus);
         root.append(&foot);
 
-        let side = Rc::new(Side { root, pins, list, browser: browser.clone(), rows: RefCell::new(vec![]), space_row });
+        let side = Rc::new(Side {
+            root,
+            pins,
+            list,
+            browser: browser.clone(),
+            rows: RefCell::new(vec![]),
+            space_row,
+        });
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -123,7 +138,10 @@ impl Side {
                     s.rebuild();
                     s.spaces();
                 }
-                Event::Tab(id, Change::Title | Change::Icon | Change::Pin | Change::Address | Change::Built) => s.refresh(id),
+                Event::Tab(
+                    id,
+                    Change::Title | Change::Icon | Change::Pin | Change::Address | Change::Built,
+                ) => s.refresh(id),
                 Event::Tab(id, Change::Loading) if s.spinning(id) => s.refresh(id),
                 _ => {}
             }
@@ -158,7 +176,10 @@ impl Side {
             let b2 = b.clone();
             click.connect_pressed(move |_, _, _, _| {
                 let menu = gtk::gio::Menu::new();
-                menu.append(Some("Rename Space…"), Some(&format!("win.space-rename::{id}")));
+                menu.append(
+                    Some("Rename Space…"),
+                    Some(&format!("win.space-rename::{id}")),
+                );
                 let colours = gtk::gio::Menu::new();
                 for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
                     colours.append(Some(name), Some(&format!("win.space-colour::{id}|{i}")));
@@ -166,11 +187,17 @@ impl Side {
                 menu.append_submenu(Some("Colour"), &colours);
                 let icons = gtk::gio::Menu::new();
                 for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
-                    icons.append(Some(name), Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])));
+                    icons.append(
+                        Some(name),
+                        Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])),
+                    );
                 }
                 menu.append_submenu(Some("Icon"), &icons);
                 if !first {
-                    menu.append(Some("Delete Space"), Some(&format!("win.space-delete::{id}")));
+                    menu.append(
+                        Some("Delete Space"),
+                        Some(&format!("win.space-delete::{id}")),
+                    );
                 }
                 let pop = gtk::PopoverMenu::from_model(Some(&menu));
                 pop.set_parent(&b2);
@@ -221,18 +248,25 @@ impl Side {
 
     /// Whether a row's spinner no longer says what the tab is doing.
     fn spinning(&self, id: &str) -> bool {
-        let Some(t) = self.browser.tab(id) else { return false };
-        let shown = self.rows.borrow().iter().find(|(r, _)| r == id).map(|(_, w)| {
-            let mut c = w.first_child();
-            let mut spinning = false;
-            while let Some(x) = c {
-                if x.is::<gtk::Spinner>() {
-                    spinning = true;
+        let Some(t) = self.browser.tab(id) else {
+            return false;
+        };
+        let shown = self
+            .rows
+            .borrow()
+            .iter()
+            .find(|(r, _)| r == id)
+            .map(|(_, w)| {
+                let mut c = w.first_child();
+                let mut spinning = false;
+                while let Some(x) = c {
+                    if x.is::<gtk::Spinner>() {
+                        spinning = true;
+                    }
+                    c = x.next_sibling();
                 }
-                c = x.next_sibling();
-            }
-            spinning
-        });
+                spinning
+            });
         shown.is_some_and(|s| s != t.loading.get())
     }
 
@@ -252,7 +286,9 @@ impl Side {
         if let (true, Some(_)) = (show_icons, tab.icon.borrow().as_ref()) {
             b.set_child(Some(&mark(tab, 16)));
         } else {
-            let l = gtk::Label::new(Some(&tab.pin.borrow().clone().unwrap_or_else(|| tab.monogram())));
+            let l = gtk::Label::new(Some(
+                &tab.pin.borrow().clone().unwrap_or_else(|| tab.monogram()),
+            ));
             l.add_css_class("pin-letter");
             b.set_child(Some(&l));
         }
@@ -274,7 +310,14 @@ impl Side {
         }
         row.set_size_request(-1, row_height());
         if !tab.is_blank() {
-            row.append(&mark(tab, if prefs::with(|p| p.roomy_tabs()) { 17 } else { 15 }));
+            row.append(&mark(
+                tab,
+                if prefs::with(|p| p.roomy_tabs()) {
+                    17
+                } else {
+                    15
+                },
+            ));
         }
         let title = gtk::Label::new(Some(&tab.label()));
         title.set_xalign(0.0);
@@ -342,15 +385,33 @@ impl Side {
         let w2 = w.as_ref().clone();
         click.connect_pressed(move |_, _, x, y| {
             let menu = gtk::gio::Menu::new();
-            menu.append(Some(if pinned { "Unpin Tab" } else { "Pin Tab" }), Some(&format!("win.tab-pin::{id}")));
-            menu.append(Some("Duplicate Tab"), Some(&format!("win.tab-duplicate::{id}")));
-            menu.append(Some(if muted { "Unmute Tab" } else { "Mute Tab" }), Some(&format!("win.tab-mute::{id}")));
+            menu.append(
+                Some(if pinned { "Unpin Tab" } else { "Pin Tab" }),
+                Some(&format!("win.tab-pin::{id}")),
+            );
+            menu.append(
+                Some("Duplicate Tab"),
+                Some(&format!("win.tab-duplicate::{id}")),
+            );
+            menu.append(
+                Some(if muted { "Unmute Tab" } else { "Mute Tab" }),
+                Some(&format!("win.tab-mute::{id}")),
+            );
             menu.append(Some("Rename Tab…"), Some(&format!("win.tab-rename::{id}")));
             menu.append(Some("Copy Address"), Some(&format!("win.tab-copy::{id}")));
             let closing = gtk::gio::Menu::new();
-            closing.append(Some(if pinned { "Put Tab Away" } else { "Close Tab" }), Some(&format!("win.tab-close::{id}")));
-            closing.append(Some("Close Other Tabs"), Some(&format!("win.tab-close-others::{id}")));
-            closing.append(Some("Close Tabs Below"), Some(&format!("win.tab-close-below::{id}")));
+            closing.append(
+                Some(if pinned { "Put Tab Away" } else { "Close Tab" }),
+                Some(&format!("win.tab-close::{id}")),
+            );
+            closing.append(
+                Some("Close Other Tabs"),
+                Some(&format!("win.tab-close-others::{id}")),
+            );
+            closing.append(
+                Some("Close Tabs Below"),
+                Some(&format!("win.tab-close-below::{id}")),
+            );
             menu.append_section(None, &closing);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
             pop.set_parent(&w2);
@@ -371,13 +432,16 @@ impl Side {
         let source = gtk::DragSource::new();
         source.set_actions(gdk::DragAction::MOVE);
         let id = tab.id.clone();
-        source.connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
+        source
+            .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&id.to_value())));
         w.add_controller(source);
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let browser = self.browser.clone();
         let onto = tab.id.clone();
         target.connect_drop(move |_, v, _, _| {
-            let Ok(moved) = v.get::<String>() else { return false };
+            let Ok(moved) = v.get::<String>() else {
+                return false;
+            };
             if moved == onto {
                 return false;
             }

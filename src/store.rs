@@ -13,7 +13,7 @@
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
 
 /// A run is a test run if it says so (`SEARCH_PROBE`), or if it is run
@@ -48,7 +48,11 @@ pub fn world_for(testing: bool, asked: Option<&str>) -> Option<String> {
         .chars()
         .filter(|c| (c.is_ascii() && c.is_ascii_alphanumeric()) || *c == '-')
         .collect();
-    Some(if asked.is_empty() || asked == "1" || asked == "test" { "test".into() } else { asked })
+    Some(if asked.is_empty() || asked == "1" || asked == "test" {
+        "test".into()
+    } else {
+        asked
+    })
 }
 
 /// A test run there to be weighed and timed rather than driven.
@@ -66,24 +70,34 @@ pub fn probe_store(world: Option<&str>, kind: u32) -> String {
             hash = (hash ^ b as u32).wrapping_mul(16_777_619);
         }
     }
-    format!("5E4C{:04X}-{:04X}-4000-8000-{:012X}", hash >> 16, hash & 0xFFFF, kind)
+    format!(
+        "5E4C{:04X}-{:04X}-4000-8000-{:012X}",
+        hash >> 16,
+        hash & 0xFFFF,
+        kind
+    )
 }
 
 fn xdg(var: &str, fallback: &str) -> PathBuf {
     std::env::var_os(var)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback))
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback)
+        })
 }
 
 fn world_dir_name() -> String {
-    world().map(|w| format!("search ({w})")).unwrap_or_else(|| "search".into())
+    world()
+        .map(|w| format!("search ({w})"))
+        .unwrap_or_else(|| "search".into())
 }
 
 /// Where the session, pins, history and the rest live.
 pub fn folder() -> PathBuf {
     static F: OnceLock<PathBuf> = OnceLock::new();
-    F.get_or_init(|| xdg("XDG_DATA_HOME", ".local/share").join(world_dir_name())).clone()
+    F.get_or_init(|| xdg("XDG_DATA_HOME", ".local/share").join(world_dir_name()))
+        .clone()
 }
 
 /// WebKit's own data (cookies, caches, local storage) for websites.
@@ -109,7 +123,10 @@ pub fn quarantine(file: &Path) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let stem = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = file
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let aside = file.with_file_name(format!("{stem}.unreadable-{stamp}.json"));
     let _ = std::fs::rename(file, aside);
 }
@@ -143,7 +160,10 @@ impl Settings {
             .ok()
             .and_then(|d| serde_json::from_slice::<Map<String, Value>>(&d).ok())
             .unwrap_or_default();
-        Settings { path, values: Mutex::new(values) }
+        Settings {
+            path,
+            values: Mutex::new(values),
+        }
     }
 
     pub fn object(&self, key: &str) -> Option<Value> {
@@ -153,7 +173,9 @@ impl Settings {
         self.object(key).and_then(|v| v.as_bool()).unwrap_or(false)
     }
     pub fn bool_or(&self, key: &str, default: bool) -> bool {
-        self.object(key).and_then(|v| v.as_bool()).unwrap_or(default)
+        self.object(key)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(default)
     }
     pub fn integer(&self, key: &str) -> i64 {
         self.object(key).and_then(|v| v.as_i64()).unwrap_or(0)
@@ -173,7 +195,8 @@ impl Settings {
             .collect()
     }
     pub fn get<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
-        self.object(key).and_then(|v| serde_json::from_value(v).ok())
+        self.object(key)
+            .and_then(|v| serde_json::from_value(v).ok())
     }
 
     pub fn set(&self, key: &str, value: impl Into<Value>) {
@@ -202,13 +225,17 @@ impl Settings {
 
     fn save(&self) {
         let snapshot = Value::Object(self.values.lock().unwrap().clone());
-        Disk::write(self.path.clone(), false, move || serde_json::to_vec_pretty(&snapshot).ok());
+        Disk::write(self.path.clone(), false, move || {
+            serde_json::to_vec_pretty(&snapshot).ok()
+        });
     }
 
     /// Everything written now, for the way out.
     pub fn flush(&self) {
         let snapshot = Value::Object(self.values.lock().unwrap().clone());
-        Disk::write(self.path.clone(), true, move || serde_json::to_vec_pretty(&snapshot).ok());
+        Disk::write(self.path.clone(), true, move || {
+            serde_json::to_vec_pretty(&snapshot).ok()
+        });
     }
 }
 
@@ -238,7 +265,12 @@ struct DiskState {
 
 fn disk_state() -> &'static Mutex<DiskState> {
     static S: OnceLock<Mutex<DiskState>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(DiskState { newest: HashMap::new(), count: 0 }))
+    S.get_or_init(|| {
+        Mutex::new(DiskState {
+            newest: HashMap::new(),
+            count: 0,
+        })
+    })
 }
 
 fn disk_queue() -> &'static Mutex<Sender<Job>> {
@@ -259,7 +291,11 @@ fn disk_queue() -> &'static Mutex<Sender<Job>> {
 
 impl Disk {
     /// `encode` runs where the write does. `now` writes on the calling thread.
-    pub fn write(file: PathBuf, now: bool, encode: impl FnOnce() -> Option<Vec<u8>> + Send + 'static) {
+    pub fn write(
+        file: PathBuf,
+        now: bool,
+        encode: impl FnOnce() -> Option<Vec<u8>> + Send + 'static,
+    ) {
         let turn = {
             let mut s = disk_state().lock().unwrap();
             s.count += 1;
@@ -274,7 +310,10 @@ impl Disk {
             }
             let Some(data) = encode() else { return };
             let folder = file.parent().map(Path::to_path_buf).unwrap_or_default();
-            let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = file
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let aside = folder.join(format!(".{name}.{turn}.writing"));
             let _ = std::fs::create_dir_all(&folder);
             if std::fs::write(&aside, &data).is_err() {
@@ -330,12 +369,18 @@ mod tests {
         assert_eq!(world_for(false, Some("x")), None);
         assert_eq!(world_for(true, None).as_deref(), Some("test"));
         assert_eq!(world_for(true, Some("1")).as_deref(), Some("test"));
-        assert_eq!(world_for(true, Some("Bench Run!")).as_deref(), Some("benchrun"));
+        assert_eq!(
+            world_for(true, Some("Bench Run!")).as_deref(),
+            Some("benchrun")
+        );
     }
 
     #[test]
     fn probe_store_ids() {
-        assert_eq!(probe_store(Some("test"), 1), "5E4C0000-0000-4000-8000-000000000001");
+        assert_eq!(
+            probe_store(Some("test"), 1),
+            "5E4C0000-0000-4000-8000-000000000001"
+        );
         assert_eq!(probe_store(None, 2), "5E4C0000-0000-4000-8000-000000000002");
         assert_ne!(probe_store(Some("bench"), 1), probe_store(Some("test"), 1));
     }

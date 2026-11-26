@@ -59,7 +59,15 @@ pub enum Kind {
 
 impl Kind {
     pub fn is_place(&self) -> bool {
-        matches!(self, Kind::Open | Kind::Visited | Kind::Bookmark | Kind::Known | Kind::Searched | Kind::Elsewhere)
+        matches!(
+            self,
+            Kind::Open
+                | Kind::Visited
+                | Kind::Bookmark
+                | Kind::Known
+                | Kind::Searched
+                | Kind::Elsewhere
+        )
     }
 }
 
@@ -86,7 +94,9 @@ pub struct History {
 /// A page's identity: scheme and host lower-cased, no user, password or
 /// fragment, an empty path as "/".
 pub fn identity(url: &str) -> String {
-    let Ok(mut u) = url::Url::parse(url) else { return url.to_string() };
+    let Ok(mut u) = url::Url::parse(url) else {
+        return url.to_string();
+    };
     let _ = u.set_username("");
     let _ = u.set_password(None);
     u.set_fragment(None);
@@ -125,7 +135,11 @@ fn trail(searchable: &str) -> Vec<String> {
     let own = searchable.strip_suffix('/').unwrap_or(searchable);
     let path_end = own.find(['?', '#']).unwrap_or(own.len());
     let path = &own[..path_end];
-    let mut t: Vec<String> = path.char_indices().filter(|(_, c)| *c == '/').map(|(i, _)| path[..i].to_string()).collect();
+    let mut t: Vec<String> = path
+        .char_indices()
+        .filter(|(_, c)| *c == '/')
+        .map(|(i, _)| path[..i].to_string())
+        .collect();
     if path_end < own.len() {
         t.push(path.to_string());
     }
@@ -142,9 +156,16 @@ fn page_text(url: &str, title: &str) -> PageText {
     let addr = address::editable(&shown);
     let searchable = stripped(&addr);
     let parsed = url::Url::parse(&shown).ok();
-    let host = parsed.as_ref().and_then(|u| u.host_str()).unwrap_or("").to_lowercase();
+    let host = parsed
+        .as_ref()
+        .and_then(|u| u.host_str())
+        .unwrap_or("")
+        .to_lowercase();
     let bare = host.strip_prefix("www.").unwrap_or(&host).to_string();
-    let path = parsed.as_ref().map(|u| u.path().to_string()).unwrap_or_default();
+    let path = parsed
+        .as_ref()
+        .map(|u| u.path().to_string())
+        .unwrap_or_default();
     PageText {
         address: addr,
         findable: format!("{} {}", title.to_lowercase(), searchable),
@@ -172,7 +193,9 @@ fn score(v: &Visit, now: f64) -> f64 {
 }
 
 fn holds(words: &[Vec<u8>], findable: &str) -> bool {
-    words.iter().all(|w| fuzzy::contains(findable.as_bytes(), w))
+    words
+        .iter()
+        .all(|w| fuzzy::contains(findable.as_bytes(), w))
 }
 
 fn fit(needle: &[u8], words: &[Vec<u8>], address: &str, findable: &str) -> Option<f64> {
@@ -180,14 +203,26 @@ fn fit(needle: &[u8], words: &[Vec<u8>], address: &str, findable: &str) -> Optio
     if text.starts_with(needle) {
         return Some(4.0);
     }
-    let end = text.iter().position(|b| matches!(b, b'/' | b'?' | b'#')).unwrap_or(text.len());
+    let end = text
+        .iter()
+        .position(|b| matches!(b, b'/' | b'?' | b'#'))
+        .unwrap_or(text.len());
     if fuzzy::starts_word(needle, &text[..end]) {
         return Some(3.0);
     }
     if needle.len() < 3 {
         return None;
     }
-    Some(if words.iter().all(|w| fuzzy::starts_word(w, findable.as_bytes())) { 2.0 } else { 1.0 })
+    Some(
+        if words
+            .iter()
+            .all(|w| fuzzy::starts_word(w, findable.as_bytes()))
+        {
+            2.0
+        } else {
+            1.0
+        },
+    )
 }
 
 impl History {
@@ -205,7 +240,9 @@ impl History {
     }
 
     fn load(&mut self) {
-        let Ok(data) = std::fs::read(&self.file) else { return };
+        let Ok(data) = std::fs::read(&self.file) else {
+            return;
+        };
         let Ok(list) = serde_json::from_slice::<Vec<Visit>>(&data) else {
             store::quarantine(&self.file);
             return;
@@ -304,7 +341,13 @@ impl History {
                 }
                 s
             }
-            None => Visit { url: url.clone(), key: key.clone(), title: title.to_string(), count: 1, last: now },
+            None => Visit {
+                url: url.clone(),
+                key: key.clone(),
+                title: title.to_string(),
+                count: 1,
+                last: now,
+            },
         };
         self.visits.insert(key, seen.clone());
         self.remember(&seen);
@@ -331,7 +374,13 @@ impl History {
                 }
                 s
             }
-            None => Visit { url: url.clone(), key: key.clone(), title: title.to_string(), count: count.clamp(0, MOST_VISITS), last },
+            None => Visit {
+                url: url.clone(),
+                key: key.clone(),
+                title: title.to_string(),
+                count: count.clamp(0, MOST_VISITS),
+                last,
+            },
         };
         self.visits.insert(key, v.clone());
         self.remember(&v);
@@ -346,7 +395,9 @@ impl History {
     /// A page's title arrived after its visit was recorded.
     pub fn retitle(&mut self, url: &str, title: &str) {
         let key = identity(url);
-        let Some(mut v) = self.visits.get(&key).cloned() else { return };
+        let Some(mut v) = self.visits.get(&key).cloned() else {
+            return;
+        };
         if title.is_empty() || v.title == title {
             return;
         }
@@ -364,22 +415,38 @@ impl History {
         let mut by_last: Vec<&Visit> = self.visits.values().collect();
         by_last.sort_by(|a, b| b.last.total_cmp(&a.last));
         let mut kept: HashSet<String> = by_last.iter().take(SLACK).map(|v| v.key.clone()).collect();
-        let mut rest: Vec<&Visit> = self.visits.values().filter(|v| !kept.contains(&v.key)).collect();
+        let mut rest: Vec<&Visit> = self
+            .visits
+            .values()
+            .filter(|v| !kept.contains(&v.key))
+            .collect();
         rest.sort_by(|a, b| score(b, now).total_cmp(&score(a, now)));
         kept.extend(rest.iter().take(CAP - SLACK).map(|v| v.key.clone()));
-        let dropped: Vec<String> = self.visits.keys().filter(|k| !kept.contains(*k)).cloned().collect();
+        let dropped: Vec<String> = self
+            .visits
+            .keys()
+            .filter(|k| !kept.contains(*k))
+            .cloned()
+            .collect();
         self.visits.retain(|k, _| kept.contains(k));
         for k in dropped {
             if let Some(old) = self.page_text.remove(&k) {
                 self.credit(&old, -old.weight);
             }
         }
-        self.visited_hosts = self.page_text.values().map(|t| t.host.clone()).filter(|h| !h.is_empty()).collect();
+        self.visited_hosts = self
+            .page_text
+            .values()
+            .map(|t| t.host.clone())
+            .filter(|h| !h.is_empty())
+            .collect();
     }
 
     fn save(&self) {
         let list: Vec<Visit> = self.visits.values().cloned().collect();
-        store::Disk::write(self.file.clone(), false, move || serde_json::to_vec(&list).ok());
+        store::Disk::write(self.file.clone(), false, move || {
+            serde_json::to_vec(&list).ok()
+        });
     }
 
     /// Everything: forgets every visit.
@@ -404,7 +471,9 @@ impl History {
         let mut v: Vec<&Visit> = self
             .visits
             .values()
-            .filter(|v| !(v.title.is_empty() && self.page_text.get(&v.key).is_some_and(|t| t.homepage)))
+            .filter(|v| {
+                !(v.title.is_empty() && self.page_text.get(&v.key).is_some_and(|t| t.homepage))
+            })
             .collect();
         v.sort_by(|a, b| b.last.total_cmp(&a.last));
         v.into_iter().take(8).map(|v| self.trace(v)).collect()
@@ -413,7 +482,11 @@ impl History {
     fn trace(&self, v: &Visit) -> Trace {
         Trace {
             key: v.key.clone(),
-            address: self.page_text.get(&v.key).map(|t| t.address.clone()).unwrap_or_else(|| v.key.clone()),
+            address: self
+                .page_text
+                .get(&v.key)
+                .map(|t| t.address.clone())
+                .unwrap_or_else(|| v.key.clone()),
             title: v.title.clone(),
             url: v.url.clone(),
             last: v.last,
@@ -427,7 +500,13 @@ impl History {
         let mut v: Vec<&Visit> = self
             .visits
             .values()
-            .filter(|v| needle.is_empty() || self.page_text.get(&v.key).is_some_and(|t| t.findable.contains(&needle)))
+            .filter(|v| {
+                needle.is_empty()
+                    || self
+                        .page_text
+                        .get(&v.key)
+                        .is_some_and(|t| t.findable.contains(&needle))
+            })
             .collect();
         v.sort_by(|a, b| b.last.total_cmp(&a.last));
         v.into_iter().map(|v| self.trace(v)).collect()
@@ -440,11 +519,18 @@ impl History {
             return vec![];
         }
         let bytes = needle.as_bytes().to_vec();
-        let words: Vec<Vec<u8>> = needle.split_whitespace().map(|w| w.as_bytes().to_vec()).collect();
+        let words: Vec<Vec<u8>> = needle
+            .split_whitespace()
+            .map(|w| w.as_bytes().to_vec())
+            .collect();
         let fade = (-(session::now() - self.epoch) / FADING).exp();
         let mut best: Vec<(Suggestion, f64)> = vec![];
         let ahead = |score: f64, key: &str, other: &(Suggestion, f64)| {
-            if score == other.1 { key.len() < other.0.key.len() } else { score > other.1 }
+            if score == other.1 {
+                key.len() < other.0.key.len()
+            } else {
+                score > other.1
+            }
         };
         let mut offer = |s: Suggestion, score: f64, best: &mut Vec<(Suggestion, f64)>| {
             if best.len() == limit && best.last().is_some_and(|l| !ahead(score, &s.key, l)) {
@@ -453,14 +539,30 @@ impl History {
             if best.iter().any(|b| b.0.key == s.key) {
                 return;
             }
-            let at = best.iter().position(|o| ahead(score, &s.key, o)).unwrap_or(best.len());
+            let at = best
+                .iter()
+                .position(|o| ahead(score, &s.key, o))
+                .unwrap_or(best.len());
             best.insert(at, (s, score));
             best.truncate(limit);
         };
         let visited = |v: &Visit, t: &PageText, fit: f64| {
-            let popularity = (t.trail.last().and_then(|k| self.weights.get(k)).copied().unwrap_or(0.0) * fade).max(0.0);
+            let popularity = (t
+                .trail
+                .last()
+                .and_then(|k| self.weights.get(k))
+                .copied()
+                .unwrap_or(0.0)
+                * fade)
+                .max(0.0);
             (
-                Suggestion { key: t.address.clone(), title: v.title.clone(), url: v.url.clone(), kind: Kind::Visited, tab: None },
+                Suggestion {
+                    key: t.address.clone(),
+                    title: v.title.clone(),
+                    url: v.url.clone(),
+                    kind: Kind::Visited,
+                    tab: None,
+                },
                 fit * (2.0 + popularity).ln(),
             )
         };
@@ -468,7 +570,12 @@ impl History {
             if !holds(&words, &t.findable) {
                 continue;
             }
-            let (Some(f), Some(v)) = (fit(&bytes, &words, &t.searchable, &t.findable), self.visits.get(key)) else { continue };
+            let (Some(f), Some(v)) = (
+                fit(&bytes, &words, &t.searchable, &t.findable),
+                self.visits.get(key),
+            ) else {
+                continue;
+            };
             let (s, sc) = visited(v, t, f);
             offer(s, sc, &mut best);
         }
@@ -501,7 +608,11 @@ impl History {
             let mut endings = vec![(option.key.clone(), identity(&option.url))];
             if option.key.to_lowercase().starts_with("www.") {
                 if let Ok(mut u) = url::Url::parse(&option.url) {
-                    if let Some(h) = u.host_str().map(String::from).filter(|h| h.to_lowercase().starts_with("www.")) {
+                    if let Some(h) = u
+                        .host_str()
+                        .map(String::from)
+                        .filter(|h| h.to_lowercase().starts_with("www."))
+                    {
                         let _ = u.set_host(Some(&h[4..]));
                         endings.push((option.key[4..].to_string(), identity(u.as_str())));
                     }
@@ -518,7 +629,9 @@ impl History {
                     continue;
                 }
                 let rest = &key[typed.len()..];
-                let Some(done) = address::url(&format!("{typed}{rest}")) else { continue };
+                let Some(done) = address::url(&format!("{typed}{rest}")) else {
+                    continue;
+                };
                 if identity(&done) != target {
                     continue;
                 }
@@ -551,35 +664,66 @@ mod tests {
     use super::*;
 
     fn fresh() -> History {
-        let p = std::env::temp_dir().join(format!("hist-{}-{}.json", std::process::id(), crate::ids::uuid()));
+        let p = std::env::temp_dir().join(format!(
+            "hist-{}-{}.json",
+            std::process::id(),
+            crate::ids::uuid()
+        ));
         History::at(p)
     }
 
     #[test]
     fn identity_drops_what_does_not_matter() {
-        assert_eq!(identity("HTTPS://User:pw@Example.COM#top"), "https://example.com/");
-        assert_eq!(kept("https://me:pw@a.com/x").as_deref(), Some("https://a.com/x"));
+        assert_eq!(
+            identity("HTTPS://User:pw@Example.COM#top"),
+            "https://example.com/"
+        );
+        assert_eq!(
+            kept("https://me:pw@a.com/x").as_deref(),
+            Some("https://a.com/x")
+        );
         assert_eq!(stripped(" https://www.GitHub.com/x"), "github.com/x");
     }
 
     #[test]
     fn trails() {
-        assert_eq!(trail("github.com/a/b"), vec!["github.com", "github.com/a", "github.com/a/b"]);
-        assert_eq!(trail("a.com/x?q=1"), vec!["a.com", "a.com/x", "a.com/x?q=1"]);
+        assert_eq!(
+            trail("github.com/a/b"),
+            vec!["github.com", "github.com/a", "github.com/a/b"]
+        );
+        assert_eq!(
+            trail("a.com/x?q=1"),
+            vec!["a.com", "a.com/x", "a.com/x?q=1"]
+        );
     }
 
     #[test]
     fn visits_are_suggested_and_completed() {
         let mut h = fresh();
-        h.record("https://github.com/driceroland/Search", "driceroland/Search");
+        h.record(
+            "https://github.com/driceroland/Search",
+            "driceroland/Search",
+        );
         h.record("https://www.youtube.com/watch?v=1", "A video");
         let s = h.suggestions("git", 5);
         assert!(s.iter().any(|x| x.key == "github.com"), "{s:?}");
-        assert!(s.iter().any(|x| x.key.starts_with("github.com/driceroland")));
+        assert!(
+            s.iter()
+                .any(|x| x.key.starts_with("github.com/driceroland"))
+        );
         assert_eq!(History::completion("git", &s).as_deref(), Some("hub.com"));
-        assert!(h.suggestions("githb", 5).iter().any(|x| x.key == "github.com"), "a slip still finds it");
+        assert!(
+            h.suggestions("githb", 5)
+                .iter()
+                .any(|x| x.key == "github.com"),
+            "a slip still finds it"
+        );
         assert!(h.suggestions("zzzz", 5).is_empty());
-        assert_eq!(h.recent().len(), 2, "homepages without titles stay out of recent");
+        assert_eq!(
+            h.recent().len(),
+            2,
+            "homepages without titles stay out of recent"
+        );
     }
 
     #[test]

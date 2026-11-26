@@ -27,7 +27,9 @@ pub fn nearly(typed: &[u8], text: &str) -> bool {
 pub fn abbreviates(typed: &str, word: &str) -> bool {
     let mut t = typed.chars();
     let mut w = word.chars();
-    let (Some(first), Some(wf)) = (t.next(), w.next()) else { return false };
+    let (Some(first), Some(wf)) = (t.next(), w.next()) else {
+        return false;
+    };
     if first != wf {
         return false;
     }
@@ -53,7 +55,9 @@ pub fn starts_word(word: &[u8], text: &[u8]) -> bool {
     let anywhere = !in_word(word[0]);
     let mut from = 0;
     while from + word.len() <= text.len() {
-        let Some(off) = text[from..].windows(word.len()).position(|w| w == word) else { return false };
+        let Some(off) = text[from..].windows(word.len()).position(|w| w == word) else {
+            return false;
+        };
         let at = from + off;
         if anywhere || at == 0 || !in_word(text[at - 1]) {
             return true;
@@ -69,7 +73,13 @@ fn in_word(b: u8) -> bool {
 }
 
 fn nearly_bytes(typed: &[u8], text: &[u8]) -> bool {
-    let allowed: usize = if typed.len() < 4 { 0 } else if typed.len() < 8 { 1 } else { 2 };
+    let allowed: usize = if typed.len() < 4 {
+        0
+    } else if typed.len() < 8 {
+        1
+    } else {
+        2
+    };
     if allowed == 0 {
         return false;
     }
@@ -162,7 +172,11 @@ mod tests {
 
     #[test]
     fn match_scores_and_word_starts() {
-        let w = |s: &str| s.split(' ').map(|x| x.as_bytes().to_vec()).collect::<Vec<_>>();
+        let w = |s: &str| {
+            s.split(' ')
+                .map(|x| x.as_bytes().to_vec())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(matches(&w("git hub"), "github"), Some(1));
         assert_eq!(matches(&w("githb"), "github"), Some(0));
         assert_eq!(matches(&w("zzz"), "github"), None);

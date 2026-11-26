@@ -18,10 +18,20 @@ pub struct Bookmark {
 
 impl Bookmark {
     pub fn site(title: &str, url: &str) -> Bookmark {
-        Bookmark { id: crate::ids::uuid(), title: title.into(), url: Some(url.into()), children: None }
+        Bookmark {
+            id: crate::ids::uuid(),
+            title: title.into(),
+            url: Some(url.into()),
+            children: None,
+        }
     }
     pub fn folder(title: &str, children: Vec<Bookmark>) -> Bookmark {
-        Bookmark { id: crate::ids::uuid(), title: title.into(), url: None, children: Some(children) }
+        Bookmark {
+            id: crate::ids::uuid(),
+            title: title.into(),
+            url: None,
+            children: Some(children),
+        }
     }
     pub fn is_folder(&self) -> bool {
         self.url.is_none()
@@ -32,7 +42,10 @@ impl Bookmark {
         if !t.is_empty() {
             return t.to_string();
         }
-        self.url.as_deref().map(crate::address::pretty).unwrap_or_else(|| "Untitled".into())
+        self.url
+            .as_deref()
+            .map(crate::address::pretty)
+            .unwrap_or_else(|| "Untitled".into())
     }
 }
 
@@ -44,19 +57,39 @@ pub struct Bookmarks {
 }
 
 pub fn count(nodes: &[Bookmark]) -> usize {
-    nodes.iter().map(|n| if n.is_folder() { count(n.children.as_deref().unwrap_or_default()) } else { 1 }).sum()
+    nodes
+        .iter()
+        .map(|n| {
+            if n.is_folder() {
+                count(n.children.as_deref().unwrap_or_default())
+            } else {
+                1
+            }
+        })
+        .sum()
 }
 
 pub fn urls(nodes: &[Bookmark]) -> Vec<String> {
     nodes
         .iter()
-        .flat_map(|n| if n.is_folder() { urls(n.children.as_deref().unwrap_or_default()) } else { n.url.clone().into_iter().collect() })
+        .flat_map(|n| {
+            if n.is_folder() {
+                urls(n.children.as_deref().unwrap_or_default())
+            } else {
+                n.url.clone().into_iter().collect()
+            }
+        })
         .collect()
 }
 
 /// Folders with the same name are one folder; a page already there isn't
 /// added again.
-fn merge(incoming: Vec<Bookmark>, nodes: &mut Vec<Bookmark>, added: &mut usize, already: &mut usize) {
+fn merge(
+    incoming: Vec<Bookmark>,
+    nodes: &mut Vec<Bookmark>,
+    added: &mut usize,
+    already: &mut usize,
+) {
     let mut folders: HashMap<String, usize> = HashMap::new();
     for (i, n) in nodes.iter().enumerate() {
         if n.is_folder() {
@@ -127,7 +160,11 @@ impl Bookmarks {
     }
 
     pub fn remove_url(&mut self, url: &str) {
-        let ids: Vec<String> = self.find(|b| b.url.as_deref() == Some(url)).into_iter().map(|b| b.id).collect();
+        let ids: Vec<String> = self
+            .find(|b| b.url.as_deref() == Some(url))
+            .into_iter()
+            .map(|b| b.id)
+            .collect();
         for id in ids {
             self.remove(&id);
         }
@@ -149,18 +186,34 @@ impl Bookmarks {
 
     /// Sites whose title or address hold every word typed, with their folders.
     pub fn matches(&self, text: &str) -> Vec<(Bookmark, Vec<String>)> {
-        let words: Vec<String> = text.to_lowercase().split_whitespace().map(String::from).collect();
+        let words: Vec<String> = text
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
         if words.is_empty() {
             return vec![];
         }
-        fn walk(nodes: &[Bookmark], path: Vec<String>, words: &[String], out: &mut Vec<(Bookmark, Vec<String>)>) {
+        fn walk(
+            nodes: &[Bookmark],
+            path: Vec<String>,
+            words: &[String],
+            out: &mut Vec<(Bookmark, Vec<String>)>,
+        ) {
             for n in nodes {
                 if n.is_folder() {
                     let mut p = path.clone();
                     p.push(n.title.clone());
                     walk(n.children.as_deref().unwrap_or_default(), p, words, out);
                 } else {
-                    let hay = format!("{} {}", n.title.to_lowercase(), n.url.as_deref().map(crate::history::stripped).unwrap_or_default());
+                    let hay = format!(
+                        "{} {}",
+                        n.title.to_lowercase(),
+                        n.url
+                            .as_deref()
+                            .map(crate::history::stripped)
+                            .unwrap_or_default()
+                    );
                     if words.iter().all(|w| hay.contains(w.as_str())) {
                         out.push((n.clone(), path.clone()));
                     }
@@ -190,8 +243,13 @@ impl Bookmarks {
             merge(nodes, &mut roots, &mut added, &mut already);
             self.roots = roots;
         } else {
-            let at = self.roots.iter().position(|r| r.is_folder() && r.title == from);
-            let mut kids = at.and_then(|i| self.roots[i].children.take()).unwrap_or_default();
+            let at = self
+                .roots
+                .iter()
+                .position(|r| r.is_folder() && r.title == from);
+            let mut kids = at
+                .and_then(|i| self.roots[i].children.take())
+                .unwrap_or_default();
             merge(nodes, &mut kids, &mut added, &mut already);
             match at {
                 Some(i) => self.roots[i].children = Some(kids),
@@ -222,7 +280,9 @@ impl Bookmarks {
 
     fn save(&self) {
         let roots = self.roots.clone();
-        crate::store::Disk::write(self.file.clone(), false, move || serde_json::to_vec(&roots).ok());
+        crate::store::Disk::write(self.file.clone(), false, move || {
+            serde_json::to_vec(&roots).ok()
+        });
     }
 }
 
@@ -251,7 +311,10 @@ thread_local! {
 }
 
 pub fn with<R>(f: impl FnOnce(&mut Bookmarks) -> R) -> R {
-    SHARED.with(|b| f(b.borrow_mut().get_or_insert_with(|| Bookmarks::at(crate::store::file("bookmarks.json")))))
+    SHARED.with(|b| {
+        f(b.borrow_mut()
+            .get_or_insert_with(|| Bookmarks::at(crate::store::file("bookmarks.json"))))
+    })
 }
 
 #[cfg(test)]
@@ -259,7 +322,10 @@ mod tests {
     use super::*;
 
     fn fresh() -> Bookmarks {
-        Bookmarks { roots: vec![], file: std::env::temp_dir().join(format!("bm-{}.json", crate::ids::uuid())) }
+        Bookmarks {
+            roots: vec![],
+            file: std::env::temp_dir().join(format!("bm-{}.json", crate::ids::uuid())),
+        }
     }
 
     #[test]
@@ -274,13 +340,21 @@ mod tests {
 
     #[test]
     fn flat_lists_become_folders_and_merge() {
-        let t = tree(vec![(vec!["Work".into()], "Mail".into(), "https://m.com/".into()), (vec![], "News".into(), "https://n.com/".into()), (vec!["Work".into()], "Docs".into(), "https://d.com/".into())]);
+        let t = tree(vec![
+            (vec!["Work".into()], "Mail".into(), "https://m.com/".into()),
+            (vec![], "News".into(), "https://n.com/".into()),
+            (vec!["Work".into()], "Docs".into(), "https://d.com/".into()),
+        ]);
         assert_eq!(t.len(), 2);
         assert_eq!(t[0].children.as_ref().unwrap().len(), 2);
         let mut b = fresh();
         assert_eq!(b.take(t.clone(), "Zen").0, 3);
         let mut more = t;
-        more[0].children.as_mut().unwrap().push(Bookmark::site("New", "https://new.com/"));
+        more[0]
+            .children
+            .as_mut()
+            .unwrap()
+            .push(Bookmark::site("New", "https://new.com/"));
         let (added, already) = b.take(more, "Zen");
         assert_eq!((added, already), (1, 3));
         assert_eq!(b.count(), 4);

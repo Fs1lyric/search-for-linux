@@ -19,13 +19,20 @@ pub fn look() -> crate::design::Look {
     if !s.bool_or("reader.follows", true) {
         return crate::design::Look::Light;
     }
-    s.string("reader.look").and_then(|l| crate::design::Look::from_raw(&l)).unwrap_or(crate::design::Look::System)
+    s.string("reader.look")
+        .and_then(|l| crate::design::Look::from_raw(&l))
+        .unwrap_or(crate::design::Look::System)
 }
 
 pub fn apply(look: crate::design::Look) -> String {
     match look {
-        crate::design::Look::System => "document.documentElement.removeAttribute('data-office-look');".into(),
-        l => format!("document.documentElement.setAttribute('data-office-look','{}');", l.raw()),
+        crate::design::Look::System => {
+            "document.documentElement.removeAttribute('data-office-look');".into()
+        }
+        l => format!(
+            "document.documentElement.setAttribute('data-office-look','{}');",
+            l.raw()
+        ),
     }
 }
 

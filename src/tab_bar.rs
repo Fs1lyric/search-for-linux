@@ -33,11 +33,24 @@ impl TabBar {
         strip.append(&row);
         let root = gtk::WindowHandle::new();
         root.set_child(Some(&strip));
-        let bar = Rc::new(TabBar { root, row, browser: browser.clone() });
+        let bar = Rc::new(TabBar {
+            root,
+            row,
+            browser: browser.clone(),
+        });
         let w = Rc::downgrade(&bar);
         browser.watch(move |_, e| {
             if let Some(b) = w.upgrade() {
-                if matches!(e, Event::Tabs | Event::Active | Event::Space | Event::Tab(_, Change::Title | Change::Icon | Change::Pin | Change::Built)) {
+                if matches!(
+                    e,
+                    Event::Tabs
+                        | Event::Active
+                        | Event::Space
+                        | Event::Tab(
+                            _,
+                            Change::Title | Change::Icon | Change::Pin | Change::Built
+                        )
+                ) {
                     b.rebuild();
                 }
             }
@@ -52,15 +65,25 @@ impl TabBar {
         }
         let active = self.browser.active().map(|t| t.id.clone());
         for t in self.browser.pins() {
-            self.row.append(&self.pin(&t, active.as_deref() == Some(t.id.as_str())));
+            self.row
+                .append(&self.pin(&t, active.as_deref() == Some(t.id.as_str())));
         }
         // Each tab 186 wide, shrinking together to fit, never under 36.
         let tabs = self.browser.ordinary();
         let pins = self.browser.pins().len() as f64;
         let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let _ = &spring;
-        let room = (self.root.width().max(900) as f64) - metrics::HELM - 16.0 - pins * (metrics::PIN_WIDTH + metrics::TAB_GAP) - metrics::PLUS_WIDTH;
-        let each = if tabs.is_empty() { metrics::TAB_WIDTH } else { (room / tabs.len() as f64 - metrics::TAB_GAP).clamp(metrics::TAB_MIN_WIDTH, metrics::TAB_WIDTH) };
+        let room = (self.root.width().max(900) as f64)
+            - metrics::HELM
+            - 16.0
+            - pins * (metrics::PIN_WIDTH + metrics::TAB_GAP)
+            - metrics::PLUS_WIDTH;
+        let each = if tabs.is_empty() {
+            metrics::TAB_WIDTH
+        } else {
+            (room / tabs.len() as f64 - metrics::TAB_GAP)
+                .clamp(metrics::TAB_MIN_WIDTH, metrics::TAB_WIDTH)
+        };
         for t in tabs {
             let w = self.tab(&t, active.as_deref() == Some(t.id.as_str()));
             w.set_size_request(each as i32, BAND);

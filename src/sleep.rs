@@ -28,11 +28,17 @@ impl SleepPace {
 /// Upstream's override for tests (`sleep.after`), else the chosen pace.
 pub fn sleep_after() -> f64 {
     let set = crate::store::settings().double("sleep.after");
-    if set > 0.0 { set } else { prefs::with(|p| p.sleep_pace()).wait() }
+    if set > 0.0 {
+        set
+    } else {
+        prefs::with(|p| p.sleep_pace()).wait()
+    }
 }
 
 pub fn keeps_awake(tab: &TabRef) -> bool {
-    let Some(host) = tab.page_host() else { return false };
+    let Some(host) = tab.page_host() else {
+        return false;
+    };
     prefs::with(|p| p.keeps_sites_awake_on() && p.awake_sites().contains(&host))
 }
 
@@ -53,11 +59,18 @@ impl Browser {
             if web.is_playing_audio() {
                 return Some("playing sound");
             }
-            if web.camera_capture_state() != webkit6::MediaCaptureState::None || web.microphone_capture_state() != webkit6::MediaCaptureState::None {
+            if web.camera_capture_state() != webkit6::MediaCaptureState::None
+                || web.microphone_capture_state() != webkit6::MediaCaptureState::None
+            {
                 return Some("on a call");
             }
         }
-        if self.active().and_then(|a| a.opener.borrow().clone()).as_deref() == Some(tab.id.as_str()) {
+        if self
+            .active()
+            .and_then(|a| a.opener.borrow().clone())
+            .as_deref()
+            == Some(tab.id.as_str())
+        {
             return Some("the page on screen came from it");
         }
         None
@@ -119,13 +132,18 @@ impl Browser {
     }
 
     pub fn close_left_alone(&self) {
-        let Some(wait) = self.close_after() else { return };
+        let Some(wait) = self.close_after() else {
+            return;
+        };
         let since = crate::session::now() - wait;
         let due: Vec<TabRef> = self
             .tabs
             .borrow()
             .iter()
-            .filter(|t| t.touched.get().max(t.let_go.get().unwrap_or(f64::MIN)) <= since && self.stays(t).is_none())
+            .filter(|t| {
+                t.touched.get().max(t.let_go.get().unwrap_or(f64::MIN)) <= since
+                    && self.stays(t).is_none()
+            })
             .cloned()
             .collect();
         for t in due {
@@ -139,7 +157,9 @@ impl Browser {
     pub fn watch_for_sleep(self: &std::rc::Rc<Self>) {
         let me = std::rc::Rc::downgrade(self);
         gtk::glib::timeout_add_seconds_local(60, move || {
-            let Some(b) = me.upgrade() else { return gtk::glib::ControlFlow::Break };
+            let Some(b) = me.upgrade() else {
+                return gtk::glib::ControlFlow::Break;
+            };
             b.sleep_idle();
             b.close_left_alone();
             gtk::glib::ControlFlow::Continue

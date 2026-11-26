@@ -168,67 +168,95 @@ impl Tab {
 
     fn hook(&self, view: &webkit6::WebView) {
         let me = self.me.borrow().clone();
-        view.connect_title_notify({ let me = me.clone(); move |v| {
-            if let Some(t) = me.upgrade() {
-                *t.title.borrow_mut() = v.title().map(|s| s.to_string()).unwrap_or_default();
-                t.tell(Change::Title);
-            }
-        }});
-        view.connect_uri_notify({ let me = me.clone(); move |v| {
-            if let Some(t) = me.upgrade() {
-                let uri = v.uri().map(|s| s.to_string());
-                if uri.as_deref().is_some_and(|u| !u.is_empty()) {
-                    *t.address.borrow_mut() = uri;
-                    t.tell(Change::Address);
+        view.connect_title_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    *t.title.borrow_mut() = v.title().map(|s| s.to_string()).unwrap_or_default();
+                    t.tell(Change::Title);
                 }
             }
-        }});
-        view.connect_favicon_notify({ let me = me.clone(); move |v| {
-            if let Some(t) = me.upgrade() {
-                *t.icon.borrow_mut() = v.favicon();
-                t.tell(Change::Icon);
-            }
-        }});
-        view.connect_estimated_load_progress_notify({ let me = me.clone(); move |v| {
-            if let Some(t) = me.upgrade() {
-                t.progress.set(v.estimated_load_progress());
-                t.tell(Change::Loading);
-            }
-        }});
-        view.connect_is_loading_notify({ let me = me.clone(); move |v| {
-            if let Some(t) = me.upgrade() {
-                t.loading.set(v.is_loading());
-                t.tell(Change::Loading);
-            }
-        }});
-        view.connect_load_changed({ let me = me.clone(); move |v, e| {
-            if let Some(t) = me.upgrade() {
-                if e == webkit6::LoadEvent::Finished {
-                    t.settle_sign_in(true);
-                }
-                if e == webkit6::LoadEvent::Committed {
-                    t.reader.set(false);
-                    *t.field.borrow_mut() = None;
-                    *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
-                    *t.failure.borrow_mut() = None;
+        });
+        view.connect_uri_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    let uri = v.uri().map(|s| s.to_string());
+                    if uri.as_deref().is_some_and(|u| !u.is_empty()) {
+                        *t.address.borrow_mut() = uri;
+                        t.tell(Change::Address);
+                    }
                 }
             }
-        }});
-        view.connect_load_failed({ let me = me.clone(); move |_, _, uri, err| {
-            if let Some(t) = me.upgrade() {
-                if !err.matches(webkit6::NetworkError::Cancelled) {
-                    *t.failure.borrow_mut() = Some(err.message().to_string());
-                    *t.address.borrow_mut() = Some(uri.to_string());
-                    t.tell(Change::Address);
+        });
+        view.connect_favicon_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    *t.icon.borrow_mut() = v.favicon();
+                    t.tell(Change::Icon);
                 }
             }
-            false
-        }});
+        });
+        view.connect_estimated_load_progress_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    t.progress.set(v.estimated_load_progress());
+                    t.tell(Change::Loading);
+                }
+            }
+        });
+        view.connect_is_loading_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    t.loading.set(v.is_loading());
+                    t.tell(Change::Loading);
+                }
+            }
+        });
+        view.connect_load_changed({
+            let me = me.clone();
+            move |v, e| {
+                if let Some(t) = me.upgrade() {
+                    if e == webkit6::LoadEvent::Finished {
+                        t.settle_sign_in(true);
+                    }
+                    if e == webkit6::LoadEvent::Committed {
+                        t.reader.set(false);
+                        *t.field.borrow_mut() = None;
+                        *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
+                        *t.failure.borrow_mut() = None;
+                    }
+                }
+            }
+        });
+        view.connect_load_failed({
+            let me = me.clone();
+            move |_, _, uri, err| {
+                if let Some(t) = me.upgrade() {
+                    if !err.matches(webkit6::NetworkError::Cancelled) {
+                        *t.failure.borrow_mut() = Some(err.message().to_string());
+                        *t.address.borrow_mut() = Some(uri.to_string());
+                        t.tell(Change::Address);
+                    }
+                }
+                false
+            }
+        });
         let me2 = self.me.borrow().clone();
         view.connect_decide_policy(move |_, decision, kind| {
             if kind == webkit6::PolicyDecisionType::NavigationAction {
-                if let (Some(t), Some(d)) = (me2.upgrade(), decision.downcast_ref::<webkit6::NavigationPolicyDecision>()) {
-                    if let Some(uri) = d.navigation_action().and_then(|mut a| a.request()).and_then(|r| r.uri()) {
+                if let (Some(t), Some(d)) = (
+                    me2.upgrade(),
+                    decision.downcast_ref::<webkit6::NavigationPolicyDecision>(),
+                ) {
+                    if let Some(uri) = d
+                        .navigation_action()
+                        .and_then(|mut a| a.request())
+                        .and_then(|r| r.uri())
+                    {
                         t.arm(Some(&uri));
                     }
                 }
@@ -237,14 +265,19 @@ impl Tab {
         });
         view.set_is_muted(self.muted.get());
         // Settings is a page that talks back (settings.rs), only from search://.
-        self.content.register_script_message_handler("searchSettings", None);
+        self.content
+            .register_script_message_handler("searchSettings", None);
         let v = view.downgrade();
-        self.content.connect_script_message_received(Some("searchSettings"), move |_, value| {
-            let ours = v.upgrade().and_then(|v| v.uri()).is_some_and(|u| u.starts_with("search://"));
-            if ours {
-                crate::settings::told(&value.to_str());
-            }
-        });
+        self.content
+            .connect_script_message_received(Some("searchSettings"), move |_, value| {
+                let ours = v
+                    .upgrade()
+                    .and_then(|v| v.uri())
+                    .is_some_and(|u| u.starts_with("search://"));
+                if ours {
+                    crate::settings::told(&value.to_str());
+                }
+            });
     }
 
     pub fn title(&self) -> String {
@@ -267,7 +300,9 @@ impl Tab {
 
     /// At its pinned page: a pin, asleep, at its home.
     pub fn at_pinned_page(&self) -> bool {
-        let (Some(home), Some(addr)) = (self.home.borrow().clone(), self.address()) else { return false };
+        let (Some(home), Some(addr)) = (self.home.borrow().clone(), self.address()) else {
+            return false;
+        };
         self.pin.borrow().is_some() && self.asleep() && same_page(&home, &addr)
     }
 
@@ -319,11 +354,16 @@ impl Tab {
     /// Put to rest at its home (a pin) or where it is: the page goes, the
     /// address stays, and it loads again when shown.
     pub fn rest(&self, home: Option<&str>) {
-        let Some(url) = home.map(String::from).or_else(|| self.address()) else { return };
+        let Some(url) = home.map(String::from).or_else(|| self.address()) else {
+            return;
+        };
         if let Some(h) = home {
             if self.address().as_deref() != Some(h) {
                 *self.address.borrow_mut() = Some(h.to_string());
-                *self.title.borrow_mut() = url::Url::parse(h).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+                *self.title.borrow_mut() = url::Url::parse(h)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_default();
             }
         }
         *self.pending.borrow_mut() = Some(url);
@@ -369,7 +409,11 @@ impl Tab {
         let search = |src: &str, main: bool| {
             webkit6::UserScript::for_world(
                 src,
-                if main { webkit6::UserContentInjectedFrames::TopFrame } else { webkit6::UserContentInjectedFrames::AllFrames },
+                if main {
+                    webkit6::UserContentInjectedFrames::TopFrame
+                } else {
+                    webkit6::UserContentInjectedFrames::AllFrames
+                },
                 webkit6::UserScriptInjectionTime::Start,
                 crate::web::WORLD,
                 &[],
@@ -407,35 +451,52 @@ impl Tab {
 
     fn hear_veils(&self) {
         let me = self.me.borrow().clone();
-        self.content.connect_script_message_received(Some("officeVeil"), move |_, value| {
-            let Some(t) = me.upgrade() else { return };
-            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
-            match crate::curtain::read_message(&body) {
-                Some(crate::curtain::Said::Picked(veil)) => {
-                    let Some(host) = crate::curtain::host(t.address().as_deref()) else { return };
-                    crate::curtain::with(|c| c.hide(veil, &host));
-                    t.apply_veils();
+        self.content
+            .connect_script_message_received(Some("officeVeil"), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                match crate::curtain::read_message(&body) {
+                    Some(crate::curtain::Said::Picked(veil)) => {
+                        let Some(host) = crate::curtain::host(t.address().as_deref()) else {
+                            return;
+                        };
+                        crate::curtain::with(|c| c.hide(veil, &host));
+                        t.apply_veils();
+                    }
+                    Some(crate::curtain::Said::Ended) => t.tell(Change::Picking),
+                    Some(crate::curtain::Said::Trouble(_)) | None => {}
                 }
-                Some(crate::curtain::Said::Ended) => t.tell(Change::Picking),
-                Some(crate::curtain::Said::Trouble(_)) | None => {}
-            }
-        });
+            });
     }
 
     fn hear_dusk(&self) {
         let me = self.me.borrow().clone();
-        self.content.connect_script_message_received(Some(crate::dusk::NAME), move |_, value| {
-            let Some(t) = me.upgrade() else { return };
-            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
-            if let (Some(host), Some(dark)) = (crate::curtain::host(t.address().as_deref()), body.get("dark").and_then(|d| d.as_bool())) {
-                crate::dusk::saw(&host, dark);
-            }
-        });
+        self.content
+            .connect_script_message_received(Some(crate::dusk::NAME), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                if let (Some(host), Some(dark)) = (
+                    crate::curtain::host(t.address().as_deref()),
+                    body.get("dark").and_then(|d| d.as_bool()),
+                ) {
+                    crate::dusk::saw(&host, dark);
+                }
+            });
     }
 
     /// ⇧⌘D: this site darkened or not, from now on.
     pub fn toggle_dusk(&self) {
-        let Some(host) = crate::curtain::host(self.address().as_deref()) else { return };
+        let Some(host) = crate::curtain::host(self.address().as_deref()) else {
+            return;
+        };
         let on = !crate::dusk::wanted(Some(&host));
         crate::dusk::choose(on, &host);
         *self.armed.borrow_mut() = None;
@@ -451,23 +512,32 @@ impl Tab {
 
     fn hear_forms(&self) {
         let me = self.me.borrow().clone();
-        self.content.connect_script_message_received(Some(crate::forms::NAME), move |_, value| {
-            let Some(t) = me.upgrade() else { return };
-            let Ok(body) = serde_json::from_str::<serde_json::Value>(&value.to_json(0).map(|s| s.to_string()).unwrap_or_default()) else { return };
-            if std::env::var_os("SEARCH_TRACE").is_some() {
-                eprintln!("forms: {body}");
-            }
-            match crate::forms::read(&body) {
-                Some(crate::forms::Said::Submit { user, password }) => t.sent_sign_in(&user, &password),
-                Some(crate::forms::Said::Name(user)) => t.gave_name(&user),
-                Some(crate::forms::Said::Settled) => t.settle_sign_in(false),
-                Some(crate::forms::Said::Focus { rect, passwords, .. }) => {
-                    *t.field.borrow_mut() = rect.filter(|_| passwords);
-                    t.tell(Change::Field);
+        self.content
+            .connect_script_message_received(Some(crate::forms::NAME), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                if std::env::var_os("SEARCH_TRACE").is_some() {
+                    eprintln!("forms: {body}");
                 }
-                _ => {}
-            }
-        });
+                match crate::forms::read(&body) {
+                    Some(crate::forms::Said::Submit { user, password }) => {
+                        t.sent_sign_in(&user, &password)
+                    }
+                    Some(crate::forms::Said::Name(user)) => t.gave_name(&user),
+                    Some(crate::forms::Said::Settled) => t.settle_sign_in(false),
+                    Some(crate::forms::Said::Focus {
+                        rect, passwords, ..
+                    }) => {
+                        *t.field.borrow_mut() = rect.filter(|_| passwords);
+                        t.tell(Change::Field);
+                    }
+                    _ => {}
+                }
+            });
     }
 
     fn gave_name(&self, user: &str) {
@@ -475,31 +545,51 @@ impl Tab {
         if user.is_empty() || user.chars().count() > 256 {
             return;
         }
-        *self.named.borrow_mut() = Some((crate::vault::registrable(&host), user.to_string(), crate::session::now()));
+        *self.named.borrow_mut() = Some((
+            crate::vault::registrable(&host),
+            user.to_string(),
+            crate::session::now(),
+        ));
     }
 
     fn given_name(&self) -> Option<String> {
         let (site, user, at) = self.named.borrow().clone()?;
         let host = self.page_host()?;
-        (crate::session::now() - at < 300.0 && crate::vault::registrable(&host) == site).then_some(user)
+        (crate::session::now() - at < 300.0 && crate::vault::registrable(&host) == site)
+            .then_some(user)
     }
 
     pub fn page_host(&self) -> Option<String> {
-        url::Url::parse(&self.page_address()?).ok()?.host_str().map(|h| h.to_lowercase())
+        url::Url::parse(&self.page_address()?)
+            .ok()?
+            .host_str()
+            .map(|h| h.to_lowercase())
     }
 
     fn sent_sign_in(&self, user: &str, password: &str) {
         let Some(host) = self.page_host() else { return };
         let bare = host.strip_prefix("www.").unwrap_or(&host).to_string();
-        let user = if user.is_empty() { self.given_name().unwrap_or_default() } else { user.to_string() };
+        let user = if user.is_empty() {
+            self.given_name().unwrap_or_default()
+        } else {
+            user.to_string()
+        };
         let clear = self.page_address().is_some_and(|a| a.starts_with("http:"));
-        *self.sent.borrow_mut() = Some((bare, user, password.to_string(), clear, crate::session::now()));
+        *self.sent.borrow_mut() = Some((
+            bare,
+            user,
+            password.to_string(),
+            clear,
+            crate::session::now(),
+        ));
     }
 
     /// A sign-in that was sent, offered for saving once it has worked: the
     /// page moved on and has no password box any more.
     pub fn settle_sign_in(&self, navigated: bool) {
-        let Some(sent) = self.sent.borrow().clone() else { return };
+        let Some(sent) = self.sent.borrow().clone() else {
+            return;
+        };
         if crate::session::now() - sent.4 >= 45.0 {
             *self.sent.borrow_mut() = None;
             return;
@@ -528,9 +618,12 @@ impl Tab {
                 if r.ok().is_some_and(|v| v.to_boolean()) {
                     return;
                 }
-                let Some((host, user, password, clear, _)) = t.sent.borrow_mut().take() else { return };
+                let Some((host, user, password, clear, _)) = t.sent.borrow_mut().take() else {
+                    return;
+                };
                 *t.named.borrow_mut() = None;
-                *t.credentials.borrow_mut() = crate::forms::offer_for(&host, &user, &password, clear);
+                *t.credentials.borrow_mut() =
+                    crate::forms::offer_for(&host, &user, &password, clear);
                 t.tell(Change::Offer);
             },
         );
@@ -573,13 +666,19 @@ impl Tab {
     /// Runs a script in Search's own world on the page.
     pub fn in_search(&self, js: &str) {
         if let Some(v) = self.built() {
-            v.evaluate_javascript(js, Some(crate::web::WORLD), None, gtk::gio::Cancellable::NONE, |r| {
-                if std::env::var_os("SEARCH_TRACE").is_some() {
-                    if let Err(e) = r {
-                        eprintln!("in search: {}", e.message());
+            v.evaluate_javascript(
+                js,
+                Some(crate::web::WORLD),
+                None,
+                gtk::gio::Cancellable::NONE,
+                |r| {
+                    if std::env::var_os("SEARCH_TRACE").is_some() {
+                        if let Err(e) = r {
+                            eprintln!("in search: {}", e.message());
+                        }
                     }
-                }
-            });
+                },
+            );
         }
     }
 
@@ -596,7 +695,9 @@ impl Tab {
     /// ⇧⌘R: reading mode on (the article, under upstream's sheet), or off
     /// (the page again).
     pub fn toggle_reader(&self, done: impl FnOnce(bool) + 'static) {
-        let Some(view) = self.built() else { return done(false) };
+        let Some(view) = self.built() else {
+            return done(false);
+        };
         if self.reader.get() {
             self.reader.set(false);
             view.reload();
@@ -613,7 +714,9 @@ impl Tab {
             None,
             gtk::gio::Cancellable::NONE,
             move |r| {
-                let worked = r.ok().is_some_and(|v| v.is_string() && v.to_str() == "read");
+                let worked = r
+                    .ok()
+                    .is_some_and(|v| v.is_string() && v.to_str() == "read");
                 if let (true, Some(t)) = (worked, me.upgrade()) {
                     t.reader.set(true);
                 }
@@ -682,15 +785,29 @@ impl Tab {
 /// The letter for an address: a file's name's first letter, else the host's
 /// without www, else a dot.
 pub fn monogram_for(address: Option<&str>) -> String {
-    let Some(a) = address else { return "•".into() };
-    let Ok(u) = url::Url::parse(a) else { return "•".into() };
+    let Some(a) = address else {
+        return "•".into();
+    };
+    let Ok(u) = url::Url::parse(a) else {
+        return "•".into();
+    };
     if u.scheme() == "file" {
-        let name = u.path_segments().and_then(|mut s| s.next_back().map(String::from)).unwrap_or_default();
+        let name = u
+            .path_segments()
+            .and_then(|mut s| s.next_back().map(String::from))
+            .unwrap_or_default();
         let name = name.trim_matches(|c| c == '/' || c == '.');
-        return name.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "•".into());
+        return name
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().to_string())
+            .unwrap_or_else(|| "•".into());
     }
     let host = u.host_str().unwrap_or("").replace("www.", "");
-    host.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_else(|| "•".into())
+    host.chars()
+        .next()
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "•".into())
 }
 
 /// Whether two addresses are the same page: equal but for a trailing slash

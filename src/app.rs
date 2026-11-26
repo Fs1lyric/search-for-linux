@@ -10,8 +10,17 @@ pub fn run() {
     if std::env::args().any(|a| a == "--import-check") {
         for s in crate::import::SOURCES.iter() {
             for p in s.profiles().into_iter().take(1) {
-                let logins = std::fs::read_to_string(p.join("logins.json")).map(|j| crate::import::sealed_logins(&j).len()).unwrap_or(0);
-                println!("{}: history {}, bookmarks {}, pins {}, sealed logins {}", s.name, crate::import::history(&p).len(), crate::import::bookmarks(&p).len(), crate::import::zen_pins(&p).len(), logins);
+                let logins = std::fs::read_to_string(p.join("logins.json"))
+                    .map(|j| crate::import::sealed_logins(&j).len())
+                    .unwrap_or(0);
+                println!(
+                    "{}: history {}, bookmarks {}, pins {}, sealed logins {}",
+                    s.name,
+                    crate::import::history(&p).len(),
+                    crate::import::bookmarks(&p).len(),
+                    crate::import::zen_pins(&p).len(),
+                    logins
+                );
             }
         }
         return;
@@ -19,7 +28,11 @@ pub fn run() {
     // Plain rendering where the GPU path is known to stall under Xvfb or
     // old drivers; WebKit decides otherwise.
     let app = gtk::Application::builder()
-        .application_id(if crate::store::testing() { "app.searchbrowser.Search.test" } else { APP_ID })
+        .application_id(if crate::store::testing() {
+            "app.searchbrowser.Search.test"
+        } else {
+            APP_ID
+        })
         .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     app.connect_startup(|_| {
@@ -59,13 +72,22 @@ pub fn run() {
 /// Steps for a headless run (SEARCH_OPEN="url:…;wait:2;cmd:new-tab;type:…;shot:path;quit").
 pub fn script(w: &std::rc::Rc<crate::windows::Window>, steps: &str) {
     let sep = if steps.contains('\n') { '\n' } else { ';' };
-    let steps: Vec<String> = steps.split(sep).map(String::from).filter(|s| !s.is_empty()).collect();
+    let steps: Vec<String> = steps
+        .split(sep)
+        .map(String::from)
+        .filter(|s| !s.is_empty())
+        .collect();
     run_steps(w.clone(), steps, 0);
 }
 
 fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usize) {
-    let Some(step) = steps.get(i).cloned() else { return };
-    let (kind, arg) = step.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((step.clone(), String::new()));
+    let Some(step) = steps.get(i).cloned() else {
+        return;
+    };
+    let (kind, arg) = step
+        .split_once(':')
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .unwrap_or((step.clone(), String::new()));
     let mut delay = 0.3;
     match kind.as_str() {
         "url" => {
@@ -73,7 +95,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         }
         "wait" => delay = arg.parse().unwrap_or(1.0),
         "cmd" => {
-            let _ = gtk::prelude::WidgetExt::activate_action(&w.window, &format!("win.{arg}"), None);
+            let _ =
+                gtk::prelude::WidgetExt::activate_action(&w.window, &format!("win.{arg}"), None);
         }
         "type" => {
             *w.browser.typed.borrow_mut() = arg.clone();
@@ -85,17 +108,33 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 let mut chain = vec![];
                 let mut at = t.built().map(|v| v.upcast::<gtk::Widget>());
                 while let Some(x) = at {
-                    chain.push(format!("{}{}{}x{}{}", x.type_().name(), if x.is_visible() { "" } else { "(hidden)" }, x.width(), x.height(), if x.is_mapped() { "" } else { "(unmapped)" }));
+                    chain.push(format!(
+                        "{}{}{}x{}{}",
+                        x.type_().name(),
+                        if x.is_visible() { "" } else { "(hidden)" },
+                        x.width(),
+                        x.height(),
+                        if x.is_mapped() { "" } else { "(unmapped)" }
+                    ));
                     at = x.parent();
                 }
-                eprintln!("tree {}: {} [{}x{}]", t.label(), chain.join(" < "), t.built().map(|v| v.width()).unwrap_or(0), t.built().map(|v| v.height()).unwrap_or(0));
+                eprintln!(
+                    "tree {}: {} [{}x{}]",
+                    t.label(),
+                    chain.join(" < "),
+                    t.built().map(|v| v.width()).unwrap_or(0),
+                    t.built().map(|v| v.height()).unwrap_or(0)
+                );
             }
         }
         "x" => {
             // Real clicks and keys through XTEST (tools/xin.py), for tests.
             let tool = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/xin.py");
             let args: Vec<&str> = arg.splitn(3, ' ').collect();
-            let _ = std::process::Command::new("python3").arg(tool).args(&args).status();
+            let _ = std::process::Command::new("python3")
+                .arg(tool)
+                .args(&args)
+                .status();
         }
         "js" => {
             if let Some(v) = w.browser.active().and_then(|t| t.built()) {
@@ -131,7 +170,9 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         }
         _ => {}
     }
-    gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(delay), move || run_steps(w, steps, i + 1));
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(delay), move || {
+        run_steps(w, steps, i + 1)
+    });
 }
 
 pub fn shot(window: &gtk::ApplicationWindow, path: &str) {
@@ -144,9 +185,15 @@ pub fn shot_any(window: &gtk::Window, path: &str) {
     let (w, h) = (window.width(), window.height());
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
-    let Some(node) = snapshot.to_node() else { return };
-    let Some(native) = window.native() else { return };
-    let Some(renderer) = native.renderer() else { return };
+    let Some(node) = snapshot.to_node() else {
+        return;
+    };
+    let Some(native) = window.native() else {
+        return;
+    };
+    let Some(renderer) = native.renderer() else {
+        return;
+    };
     let texture = renderer.render_texture(&node, None);
     let _ = texture.save_to_png(path);
 }

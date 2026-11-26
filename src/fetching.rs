@@ -12,7 +12,11 @@ thread_local! {
 
 /// A free name in `folder` for `name`: "file.pdf", then "file 2.pdf"…
 pub fn free_name(folder: &std::path::Path, name: &str) -> std::path::PathBuf {
-    let name = if name.trim().is_empty() { "download" } else { name };
+    let name = if name.trim().is_empty() {
+        "download"
+    } else {
+        name
+    };
     let first = folder.join(name);
     if !first.exists() {
         return first;
@@ -21,7 +25,10 @@ pub fn free_name(folder: &std::path::Path, name: &str) -> std::path::PathBuf {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
         _ => (name, ""),
     };
-    (2..).map(|n| folder.join(format!("{stem} {n}{ext}"))).find(|p| !p.exists()).unwrap()
+    (2..)
+        .map(|n| folder.join(format!("{stem} {n}{ext}")))
+        .find(|p| !p.exists())
+        .unwrap()
 }
 
 pub fn attach(session: &webkit6::NetworkSession) {
@@ -40,7 +47,11 @@ pub fn attach(session: &webkit6::NetworkSession) {
         });
         download.connect_finished(|d| {
             if let Some(dest) = d.destination() {
-                let url = d.request().and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
+                let url = d
+                    .request()
+                    .and_then(|r| r.uri())
+                    .map(|u| u.to_string())
+                    .unwrap_or_default();
                 RECENT.with(|r| r.borrow_mut().insert(0, (dest.to_string(), url)));
             }
         });

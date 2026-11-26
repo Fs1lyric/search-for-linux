@@ -17,7 +17,11 @@ const MARK: &str = "SEARCHWORDSGOHERE";
 
 impl Keyword {
     pub fn new(keyword: &str, template: &str) -> Keyword {
-        Keyword { id: crate::ids::uuid(), keyword: keyword.into(), template: template.into() }
+        Keyword {
+            id: crate::ids::uuid(),
+            keyword: keyword.into(),
+            template: template.into(),
+        }
     }
 
     pub fn name(&self) -> String {
@@ -50,8 +54,12 @@ pub fn accepts(template: &str) -> bool {
     if !engine::accepts(t) || t.matches("%s").count() != 1 {
         return false;
     }
-    let Ok(u) = url::Url::parse(&t.replace("%s", MARK)) else { return false };
-    u.path().contains(MARK) || u.query().is_some_and(|q| q.contains(MARK)) || u.fragment().is_some_and(|f| f.contains(MARK))
+    let Ok(u) = url::Url::parse(&t.replace("%s", MARK)) else {
+        return false;
+    };
+    u.path().contains(MARK)
+        || u.query().is_some_and(|q| q.contains(MARK))
+        || u.fragment().is_some_and(|f| f.contains(MARK))
 }
 
 /// Why `word` and `template` can't be saved alongside `keywords` yet.
@@ -63,8 +71,15 @@ pub fn problem(word: &str, template: &str, keywords: &[Keyword]) -> Option<Strin
     if word.chars().any(char::is_whitespace) {
         return Some("One word, with no spaces in it".into());
     }
-    if let Some(taken) = keywords.iter().find(|k| k.keyword.to_lowercase() == word.to_lowercase()) {
-        return Some(format!("{} already goes to {}", taken.keyword, taken.name()));
+    if let Some(taken) = keywords
+        .iter()
+        .find(|k| k.keyword.to_lowercase() == word.to_lowercase())
+    {
+        return Some(format!(
+            "{} already goes to {}",
+            taken.keyword,
+            taken.name()
+        ));
     }
     if !accepts(template) {
         return Some("An http or https address with %s once, where the words go".into());
@@ -78,7 +93,10 @@ mod tests {
 
     #[test]
     fn keyword_sends_the_rest() {
-        let ks = vec![Keyword::new("yt", "https://www.youtube.com/results?search_query=%s")];
+        let ks = vec![Keyword::new(
+            "yt",
+            "https://www.youtube.com/results?search_query=%s",
+        )];
         let (k, rest) = Keyword::find("YT cute cats", &ks).unwrap();
         assert_eq!(k.keyword, "yt");
         assert_eq!(rest, "cute cats");
@@ -92,8 +110,14 @@ mod tests {
         assert!(accepts("https://example.com/search?q=%s"));
         assert!(!accepts("https://%s.example.com/"));
         assert!(!accepts("https://example.com/%s/%s"));
-        let ks = vec![Keyword::new("yt", "https://www.youtube.com/results?search_query=%s")];
-        assert_eq!(problem("YT", "https://x.com/?q=%s", &ks).unwrap(), "yt already goes to youtube.com");
+        let ks = vec![Keyword::new(
+            "yt",
+            "https://www.youtube.com/results?search_query=%s",
+        )];
+        assert_eq!(
+            problem("YT", "https://x.com/?q=%s", &ks).unwrap(),
+            "yt already goes to youtube.com"
+        );
         assert!(problem("w", "https://en.wikipedia.org/w/index.php?search=%s", &ks).is_none());
     }
 }

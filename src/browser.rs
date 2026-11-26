@@ -92,7 +92,13 @@ impl Browser {
         for w in self.watchers.borrow().iter() {
             w(self, &e);
         }
-        if matches!(e, Event::Tabs | Event::Active | Event::Tab(_, Change::Address) | Event::Tab(_, Change::Title)) {
+        if matches!(
+            e,
+            Event::Tabs
+                | Event::Active
+                | Event::Tab(_, Change::Address)
+                | Event::Tab(_, Change::Title)
+        ) {
             self.save_soon();
         }
     }
@@ -113,11 +119,21 @@ impl Browser {
     }
 
     pub fn pins(&self) -> Vec<TabRef> {
-        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_some()).cloned().collect()
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_some())
+            .cloned()
+            .collect()
     }
 
     pub fn ordinary(&self) -> Vec<TabRef> {
-        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_none()).cloned().collect()
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_none())
+            .cloned()
+            .collect()
     }
 
     pub fn adopt_tab(&self, tab: &TabRef) {
@@ -151,7 +167,12 @@ impl Browser {
         }
         *self.active_id.borrow_mut() = Some(id.to_string());
         tab.touched.set(session::now());
-        let in_split = self.splits.borrow().iter().find(|s| s.contains(id)).cloned();
+        let in_split = self
+            .splits
+            .borrow()
+            .iter()
+            .find(|s| s.contains(id))
+            .cloned();
         if let Some(mut pair) = in_split {
             pair.focused = Some(id.to_string());
             for t in pair.tabs.clone() {
@@ -173,7 +194,10 @@ impl Browser {
     /// one in front, at the top of the list, or at its end.
     fn new_place(&self) -> usize {
         let tabs = self.tabs.borrow();
-        let first_ordinary = tabs.iter().position(|t| t.pin.borrow().is_none()).unwrap_or(tabs.len());
+        let first_ordinary = tabs
+            .iter()
+            .position(|t| t.pin.borrow().is_none())
+            .unwrap_or(tabs.len());
         match prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last())) {
             (_, true) | (prefs::NewTabPlace::End, _) => tabs.len(),
             (prefs::NewTabPlace::Top, _) => first_ordinary,
@@ -230,7 +254,11 @@ impl Browser {
         self.switching.set(false);
         self.for_new_tab.set(false);
         self.editing.set(true);
-        *self.typed.borrow_mut() = self.active().and_then(|t| t.address()).map(|a| address::editable(&a)).unwrap_or_default();
+        *self.typed.borrow_mut() = self
+            .active()
+            .and_then(|t| t.address())
+            .map(|a| address::editable(&a))
+            .unwrap_or_default();
         self.tell(Event::Field);
     }
 
@@ -256,7 +284,11 @@ impl Browser {
             return;
         }
         if !tab.is_blank() {
-            self.ghosts.borrow_mut().push(Ghost { entry: tab.entry(), index: i, at: session::now() });
+            self.ghosts.borrow_mut().push(Ghost {
+                entry: tab.entry(),
+                index: i,
+                at: session::now(),
+            });
             let mut g = self.ghosts.borrow_mut();
             let n = g.len();
             if n > 50 {
@@ -277,13 +309,27 @@ impl Browser {
     fn front_after_closing(&self, i: usize, closed: &TabRef) {
         let tabs = self.tabs.borrow().clone();
         let back = if prefs::with(|p| p.close_goes_back()) {
-            closed.opener.borrow().clone().and_then(|o| tabs.iter().find(|t| t.id == o).cloned())
+            closed
+                .opener
+                .borrow()
+                .clone()
+                .and_then(|o| tabs.iter().find(|t| t.id == o).cloned())
         } else {
             None
         };
         let next = back
-            .or_else(|| tabs.iter().filter(|t| t.pin.borrow().is_none() && t.id != closed.id).nth(i.saturating_sub(self.pins().len())).cloned())
-            .or_else(|| tabs.iter().rev().find(|t| t.pin.borrow().is_none() && t.id != closed.id).cloned());
+            .or_else(|| {
+                tabs.iter()
+                    .filter(|t| t.pin.borrow().is_none() && t.id != closed.id)
+                    .nth(i.saturating_sub(self.pins().len()))
+                    .cloned()
+            })
+            .or_else(|| {
+                tabs.iter()
+                    .rev()
+                    .find(|t| t.pin.borrow().is_none() && t.id != closed.id)
+                    .cloned()
+            });
         match next {
             Some(n) => self.select(&n.id),
             None => {
@@ -295,7 +341,9 @@ impl Browser {
 
     /// ⇧⌘T: the last tab closed, back where it was.
     pub fn reopen(&self) {
-        let Some(g) = self.ghosts.borrow_mut().pop() else { return };
+        let Some(g) = self.ghosts.borrow_mut().pop() else {
+            return;
+        };
         let tab = Tab::from_entry(&g.entry, &self.space.borrow());
         self.adopt(&tab);
         let at = g.index.min(self.tabs.borrow().len());
@@ -316,13 +364,19 @@ impl Browser {
             *t.pin.borrow_mut() = None;
             *t.home.borrow_mut() = None;
             *t.pin_id.borrow_mut() = None;
-            let at = tabs.iter().position(|x| x.pin.borrow().is_none()).unwrap_or(tabs.len());
+            let at = tabs
+                .iter()
+                .position(|x| x.pin.borrow().is_none())
+                .unwrap_or(tabs.len());
             tabs.insert(at, t);
         } else {
             *t.pin.borrow_mut() = Some(tab.monogram());
             *t.home.borrow_mut() = tab.address();
             *t.pin_id.borrow_mut() = Some(crate::ids::uuid());
-            let at = tabs.iter().position(|x| x.pin.borrow().is_none()).unwrap_or(tabs.len());
+            let at = tabs
+                .iter()
+                .position(|x| x.pin.borrow().is_none())
+                .unwrap_or(tabs.len());
             tabs.insert(at, t);
         }
         drop(tabs);
@@ -338,7 +392,12 @@ impl Browser {
         *tab.pin.borrow_mut() = Some(crate::tab::monogram_for(Some(url)));
         *tab.home.borrow_mut() = Some(url.to_string());
         *tab.pin_id.borrow_mut() = Some(crate::ids::uuid());
-        let at = self.tabs.borrow().iter().position(|t| t.pin.borrow().is_none()).unwrap_or(self.tabs.borrow().len());
+        let at = self
+            .tabs
+            .borrow()
+            .iter()
+            .position(|t| t.pin.borrow().is_none())
+            .unwrap_or(self.tabs.borrow().len());
         self.tabs.borrow_mut().insert(at, tab.clone());
         self.tell(Event::Tabs);
         tab
@@ -358,7 +417,11 @@ impl Browser {
     /// ⌘1…⌘8 the tab at that place, ⌘9 the last.
     pub fn select_number(&self, n: usize) {
         let tabs = self.tabs.borrow().clone();
-        let pick = if n == 9 { tabs.last().cloned() } else { tabs.get(n.saturating_sub(1)).cloned() };
+        let pick = if n == 9 {
+            tabs.last().cloned()
+        } else {
+            tabs.get(n.saturating_sub(1)).cloned()
+        };
         if let Some(t) = pick {
             self.select(&t.id);
         }
@@ -370,7 +433,10 @@ impl Browser {
         if tabs.is_empty() {
             return;
         }
-        let at = self.active().and_then(|a| tabs.iter().position(|t| t.id == a.id)).unwrap_or(0) as isize;
+        let at = self
+            .active()
+            .and_then(|a| tabs.iter().position(|t| t.id == a.id))
+            .unwrap_or(0) as isize;
         let n = tabs.len() as isize;
         let next = ((at + by) % n + n) % n;
         self.select(&tabs[next as usize].id);
@@ -408,7 +474,9 @@ impl Browser {
 
     /// Return in the field: a new tab, or the page in front, goes there.
     pub fn commit(&self, typed: &str) {
-        let Some(url) = self.destination(typed) else { return };
+        let Some(url) = self.destination(typed) else {
+            return;
+        };
         crate::history::visit(&url, None);
         let new = self.for_new_tab.get() || self.active().is_none();
         self.end_editing();
@@ -436,7 +504,9 @@ impl Browser {
         let front = if saved.tabs.is_empty() || saved.active < 0 {
             None
         } else {
-            tabs.get(saved.active as usize).cloned().or_else(|| tabs.iter().find(|t| t.pin.borrow().is_none()).cloned())
+            tabs.get(saved.active as usize)
+                .cloned()
+                .or_else(|| tabs.iter().find(|t| t.pin.borrow().is_none()).cloned())
         };
         self.tell(Event::Tabs);
         if let Some(f) = front {
@@ -446,8 +516,15 @@ impl Browser {
 
     pub fn shape(&self) -> Shape {
         let tabs = self.tabs.borrow();
-        let entries: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).map(|t| t.entry()).collect();
-        let kept: Vec<_> = tabs.iter().filter(|t| !t.is_blank() || t.pin.borrow().is_some()).collect();
+        let entries: Vec<_> = tabs
+            .iter()
+            .filter(|t| !t.is_blank() || t.pin.borrow().is_some())
+            .map(|t| t.entry())
+            .collect();
+        let kept: Vec<_> = tabs
+            .iter()
+            .filter(|t| !t.is_blank() || t.pin.borrow().is_some())
+            .collect();
         let kept_ids: Vec<String> = kept.iter().map(|t| t.id.clone()).collect();
         let active = self
             .active_id
@@ -456,7 +533,12 @@ impl Browser {
             .and_then(|id| kept.iter().position(|t| &t.id == id))
             .map(|i| i as i64)
             .unwrap_or(-1);
-        Shape { tabs: entries, active, groups: None, splits: self.split_records(&kept_ids) }
+        Shape {
+            tabs: entries,
+            active,
+            groups: None,
+            splits: self.split_records(&kept_ids),
+        }
     }
 
     pub fn save_now(&self) {

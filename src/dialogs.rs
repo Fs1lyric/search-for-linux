@@ -3,8 +3,18 @@
 use gtk::prelude::*;
 
 /// A sheet with one line to type in, OK and Cancel.
-pub fn ask_text(parent: &impl IsA<gtk::Window>, title: &str, now: &str, done: impl Fn(&str) + 'static) {
-    let w = gtk::Window::builder().transient_for(parent).modal(true).title(title).resizable(false).build();
+pub fn ask_text(
+    parent: &impl IsA<gtk::Window>,
+    title: &str,
+    now: &str,
+    done: impl Fn(&str) + 'static,
+) {
+    let w = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(title)
+        .resizable(false)
+        .build();
     w.add_css_class("search");
     let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
     b.set_margin_top(18);
@@ -46,7 +56,12 @@ pub fn ask_text(parent: &impl IsA<gtk::Window>, title: &str, now: &str, done: im
 
 /// A sheet that says one thing, with OK.
 pub fn tell(parent: &impl IsA<gtk::Window>, title: &str, text: &str) {
-    let w = gtk::Window::builder().transient_for(parent).modal(true).title(title).resizable(false).build();
+    let w = gtk::Window::builder()
+        .transient_for(parent)
+        .modal(true)
+        .title(title)
+        .resizable(false)
+        .build();
     w.add_css_class("search");
     let b = gtk::Box::new(gtk::Orientation::Vertical, 12);
     for m in [&b] {

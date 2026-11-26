@@ -28,9 +28,15 @@ impl PageFind {
         root.append(&entry);
         root.append(&count);
         root.set_visible(false);
-        let f = PageFind { root, entry, count, browser: browser.clone() };
+        let f = PageFind {
+            root,
+            entry,
+            count,
+            browser: browser.clone(),
+        };
         let me = f.clone();
-        f.entry.connect_changed(move |e| me.search(&e.text(), false));
+        f.entry
+            .connect_changed(move |e| me.search(&e.text(), false));
         let me = f.clone();
         f.entry.connect_activate(move |_| me.next(true));
         let keys = gtk::EventControllerKey::new();
@@ -51,7 +57,10 @@ impl PageFind {
     }
 
     fn controller(&self) -> Option<webkit6::FindController> {
-        self.browser.active().and_then(|t| t.built()).and_then(|v| v.find_controller())
+        self.browser
+            .active()
+            .and_then(|t| t.built())
+            .and_then(|v| v.find_controller())
     }
 
     pub fn show(&self) {
@@ -92,7 +101,11 @@ impl PageFind {
 
     fn next(&self, forward: bool) {
         if let Some(c) = self.controller() {
-            if forward { c.search_next() } else { c.search_previous() }
+            if forward {
+                c.search_next()
+            } else {
+                c.search_previous()
+            }
         }
     }
 }

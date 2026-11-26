@@ -20,9 +20,25 @@ pub struct Source {
 }
 
 pub const SOURCES: [Source; 3] = [
-    Source { name: "Zen", folders: &[".config/zen", ".zen", ".var/app/app.zen_browser.zen/.zen"] },
-    Source { name: "Firefox", folders: &[".mozilla/firefox", ".config/mozilla/firefox", ".var/app/org.mozilla.firefox/.mozilla/firefox"] },
-    Source { name: "LibreWolf", folders: &[".librewolf", ".var/app/io.gitlab.librewolf-community/.librewolf"] },
+    Source {
+        name: "Zen",
+        folders: &[".config/zen", ".zen", ".var/app/app.zen_browser.zen/.zen"],
+    },
+    Source {
+        name: "Firefox",
+        folders: &[
+            ".mozilla/firefox",
+            ".config/mozilla/firefox",
+            ".var/app/org.mozilla.firefox/.mozilla/firefox",
+        ],
+    },
+    Source {
+        name: "LibreWolf",
+        folders: &[
+            ".librewolf",
+            ".var/app/io.gitlab.librewolf-community/.librewolf",
+        ],
+    },
 ];
 
 impl Source {
@@ -34,9 +50,21 @@ impl Source {
             let root = home.join(f);
             let ini = std::fs::read_to_string(root.join("profiles.ini")).unwrap_or_default();
             let default = default_profile(&ini);
-            let Ok(entries) = std::fs::read_dir(&root) else { continue };
-            let mut found: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.join("places.sqlite").is_file()).collect();
-            found.sort_by_key(|p| std::cmp::Reverse(std::fs::metadata(p.join("places.sqlite")).and_then(|m| m.modified()).ok()));
+            let Ok(entries) = std::fs::read_dir(&root) else {
+                continue;
+            };
+            let mut found: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.join("places.sqlite").is_file())
+                .collect();
+            found.sort_by_key(|p| {
+                std::cmp::Reverse(
+                    std::fs::metadata(p.join("places.sqlite"))
+                        .and_then(|m| m.modified())
+                        .ok(),
+                )
+            });
             if let Some(d) = default {
                 if let Some(i) = found.iter().position(|p| p.ends_with(&d)) {
                     let p = found.remove(i);
@@ -110,10 +138,14 @@ mod tempfile_like {
             for side in ["-wal", "-shm"] {
                 let s = PathBuf::from(format!("{}{side}", file.display()));
                 if s.is_file() {
-                    let _ = std::fs::copy(&s, dir.join(format!("{}{side}", name.to_string_lossy())));
+                    let _ =
+                        std::fs::copy(&s, dir.join(format!("{}{side}", name.to_string_lossy())));
                 }
             }
-            Some(Copy { file: dir.join(name), dir })
+            Some(Copy {
+                file: dir.join(name),
+                dir,
+            })
         }
     }
     impl Drop for Copy {
@@ -129,24 +161,51 @@ fn web(url: &str) -> bool {
 
 /// History: address, title, visits, last visit (seconds since 1970).
 pub fn history(profile: &Path) -> Vec<(String, String, i64, f64)> {
-    let Some(copy) = copy_of(&profile.join("places.sqlite")) else { return vec![] };
-    let Ok(db) = rusqlite::Connection::open_with_flags(&copy.file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { return vec![] };
+    let Some(copy) = copy_of(&profile.join("places.sqlite")) else {
+        return vec![];
+    };
+    let Ok(db) = rusqlite::Connection::open_with_flags(
+        &copy.file,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ) else {
+        return vec![];
+    };
     let Ok(mut st) = db.prepare("select url, coalesce(title,''), visit_count, coalesce(last_visit_date,0) from moz_places where hidden = 0 and visit_count > 0 order by last_visit_date desc limit 20000") else { return vec![] };
-    st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)? as f64 / 1_000_000.0)))
-        .map(|rows| rows.flatten().filter(|r| web(&r.0)).collect())
-        .unwrap_or_default()
+    st.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, i64>(3)? as f64 / 1_000_000.0,
+        ))
+    })
+    .map(|rows| rows.flatten().filter(|r| web(&r.0)).collect())
+    .unwrap_or_default()
 }
 
 /// Bookmarks: (folder path, title, address).
 pub fn bookmarks(profile: &Path) -> Vec<(Vec<String>, String, String)> {
-    let Some(copy) = copy_of(&profile.join("places.sqlite")) else { return vec![] };
-    let Ok(db) = rusqlite::Connection::open_with_flags(&copy.file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY) else { return vec![] };
+    let Some(copy) = copy_of(&profile.join("places.sqlite")) else {
+        return vec![];
+    };
+    let Ok(db) = rusqlite::Connection::open_with_flags(
+        &copy.file,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ) else {
+        return vec![];
+    };
     let Ok(mut st) = db.prepare("select b.id, b.parent, b.type, coalesce(b.title,''), coalesce(p.url,'') from moz_bookmarks b left join moz_places p on p.id = b.fk order by b.parent, b.position") else { return vec![] };
     let rows: Vec<(i64, i64, i64, String, String)> = st
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .query_map([], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
         .map(|rows| rows.flatten().collect())
         .unwrap_or_default();
-    let folders: std::collections::HashMap<i64, (i64, String)> = rows.iter().filter(|r| r.2 == 2).map(|r| (r.0, (r.1, r.3.clone()))).collect();
+    let folders: std::collections::HashMap<i64, (i64, String)> = rows
+        .iter()
+        .filter(|r| r.2 == 2)
+        .map(|r| (r.0, (r.1, r.3.clone())))
+        .collect();
     let path = |mut at: i64| {
         let mut p = vec![];
         let mut guard = 0;
@@ -163,7 +222,10 @@ pub fn bookmarks(profile: &Path) -> Vec<(Vec<String>, String, String)> {
         p.reverse();
         p
     };
-    rows.iter().filter(|r| r.2 == 1 && web(&r.4)).map(|r| (path(r.1), r.3.clone(), r.4.clone())).collect()
+    rows.iter()
+        .filter(|r| r.2 == 1 && web(&r.4))
+        .map(|r| (path(r.1), r.3.clone(), r.4.clone()))
+        .collect()
 }
 
 /// Zen's pins and Essentials, from its session file: (title, address,
@@ -177,7 +239,13 @@ pub fn zen_pins(profile: &Path) -> Vec<(String, String, bool)> {
         files.extend(b);
     }
     for f in files {
-        let Some(top) = std::fs::read(&f).ok().and_then(|d| moz_lz4(&d)).and_then(|d| serde_json::from_slice::<Value>(&d).ok()) else { continue };
+        let Some(top) = std::fs::read(&f)
+            .ok()
+            .and_then(|d| moz_lz4(&d))
+            .and_then(|d| serde_json::from_slice::<Value>(&d).ok())
+        else {
+            continue;
+        };
         let pins = parse_zen(&top);
         if !pins.is_empty() {
             return pins;
@@ -197,22 +265,57 @@ fn truthy(v: Option<&Value>) -> bool {
 
 pub fn parse_zen(top: &Value) -> Vec<(String, String, bool)> {
     let mut out: Vec<(String, String, bool)> = vec![];
-    for tab in top.get("tabs").and_then(|t| t.as_array()).into_iter().flatten() {
+    for tab in top
+        .get("tabs")
+        .and_then(|t| t.as_array())
+        .into_iter()
+        .flatten()
+    {
         let essential = truthy(tab.get("zenEssential"));
-        if !(tab.get("pinned").and_then(|p| p.as_bool()) == Some(true) || essential) || truthy(tab.get("zenIsGlance")) || truthy(tab.get("zenIsEmpty")) {
+        if !(tab.get("pinned").and_then(|p| p.as_bool()) == Some(true) || essential)
+            || truthy(tab.get("zenIsGlance"))
+            || truthy(tab.get("zenIsEmpty"))
+        {
             continue;
         }
-        if tab.get("zenLiveFolderItemId").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty()) {
+        if tab
+            .get("zenLiveFolderItemId")
+            .and_then(|v| v.as_str())
+            .is_some_and(|s| !s.is_empty())
+        {
             continue;
         }
-        let entries: Vec<&Value> = tab.get("entries").and_then(|e| e.as_array()).map(|a| a.iter().collect()).unwrap_or_default();
-        let index = tab.get("index").and_then(|i| i.as_i64()).map(|i| (i.clamp(1, entries.len().max(1) as i64) - 1) as usize).unwrap_or(entries.len().saturating_sub(1));
+        let entries: Vec<&Value> = tab
+            .get("entries")
+            .and_then(|e| e.as_array())
+            .map(|a| a.iter().collect())
+            .unwrap_or_default();
+        let index = tab
+            .get("index")
+            .and_then(|i| i.as_i64())
+            .map(|i| (i.clamp(1, entries.len().max(1) as i64) - 1) as usize)
+            .unwrap_or(entries.len().saturating_sub(1));
         let current = entries.get(index);
-        let initial = tab.get("_zenPinnedInitialState").and_then(|s| s.get("entry"));
-        let url = initial.and_then(|i| i.get("url")).and_then(|u| u.as_str()).filter(|u| web(u))
-            .or_else(|| current.and_then(|c| c.get("url")).and_then(|u| u.as_str()).filter(|u| web(u)));
+        let initial = tab
+            .get("_zenPinnedInitialState")
+            .and_then(|s| s.get("entry"));
+        let url = initial
+            .and_then(|i| i.get("url"))
+            .and_then(|u| u.as_str())
+            .filter(|u| web(u))
+            .or_else(|| {
+                current
+                    .and_then(|c| c.get("url"))
+                    .and_then(|u| u.as_str())
+                    .filter(|u| web(u))
+            });
         let Some(url) = url else { continue };
-        let named = |v: Option<&Value>| v.and_then(|t| t.as_str()).map(str::trim).filter(|t| !t.is_empty()).map(String::from);
+        let named = |v: Option<&Value>| {
+            v.and_then(|t| t.as_str())
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(String::from)
+        };
         let title = named(tab.get("zenStaticLabel"))
             .or_else(|| named(initial.and_then(|i| i.get("title"))))
             .or_else(|| named(current.and_then(|c| c.get("title"))))
@@ -227,8 +330,13 @@ pub fn parse_zen(top: &Value) -> Vec<(String, String, bool)> {
 
 /// Brings everything over from the first browser that has a profile, into
 /// `browser`: history, passwords, and (Zen) its pins and Essentials as pins.
-pub fn bring_over(browser: &crate::browser::Browser, with_passwords: bool) -> Option<(String, Brought)> {
-    let (source, profile) = SOURCES.iter().find_map(|s| s.profiles().into_iter().next().map(|p| (s.name, p)))?;
+pub fn bring_over(
+    browser: &crate::browser::Browser,
+    with_passwords: bool,
+) -> Option<(String, Brought)> {
+    let (source, profile) = SOURCES
+        .iter()
+        .find_map(|s| s.profiles().into_iter().next().map(|p| (s.name, p)))?;
     let mut b = Brought::default();
     let visits = history(&profile);
     crate::history::with(|h| {
@@ -238,7 +346,10 @@ pub fn bring_over(browser: &crate::browser::Browser, with_passwords: bool) -> Op
         h.settle();
     });
     b.history = visits.len();
-    b.bookmarks = crate::bookmarks::with(|m| m.take(crate::bookmarks::tree(bookmarks(&profile)), source).0);
+    b.bookmarks = crate::bookmarks::with(|m| {
+        m.take(crate::bookmarks::tree(bookmarks(&profile)), source)
+            .0
+    });
     // A test run's vault is a plain file: real passwords never go there.
     if with_passwords && !crate::store::testing() {
         match passwords(&profile) {
@@ -247,7 +358,11 @@ pub fn bring_over(browser: &crate::browser::Browser, with_passwords: bool) -> Op
         }
     }
     if source == "Zen" {
-        let have: Vec<String> = browser.pins().iter().filter_map(|t| t.home.borrow().clone()).collect();
+        let have: Vec<String> = browser
+            .pins()
+            .iter()
+            .filter_map(|t| t.home.borrow().clone())
+            .collect();
         for (title, url, _) in zen_pins(&profile) {
             if have.contains(&url) {
                 continue;
@@ -270,14 +385,20 @@ pub struct Sealed {
 }
 
 pub fn sealed_logins(json: &str) -> Vec<Sealed> {
-    let Ok(v) = serde_json::from_str::<Value>(json) else { return vec![] };
+    let Ok(v) = serde_json::from_str::<Value>(json) else {
+        return vec![];
+    };
     v.get("logins")
         .and_then(|l| l.as_array())
         .into_iter()
         .flatten()
         .filter_map(|l| {
             let host = crate::vault::host_of(l.get("hostname")?.as_str()?);
-            Some(Sealed { host, user: l.get("encryptedUsername")?.as_str()?.into(), password: l.get("encryptedPassword")?.as_str()?.into() })
+            Some(Sealed {
+                host,
+                user: l.get("encryptedUsername")?.as_str()?.into(),
+                password: l.get("encryptedPassword")?.as_str()?.into(),
+            })
         })
         .collect()
 }
@@ -295,7 +416,10 @@ pub fn never_hosts(json: &str) -> Vec<String> {
 fn base64(text: &str) -> Option<Vec<u8>> {
     let mut out = vec![];
     let (mut acc, mut bits) = (0u32, 0);
-    for c in text.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+    for c in text
+        .bytes()
+        .filter(|c| !c.is_ascii_whitespace() && *c != b'=')
+    {
         let v = match c {
             b'A'..=b'Z' => c - b'A',
             b'a'..=b'z' => c - b'a' + 26,
@@ -330,17 +454,34 @@ pub struct Nss {
 
 impl Nss {
     pub fn open(profile: &Path) -> Result<Nss, String> {
-        let candidates = ["libnss3.so", "/usr/lib/libnss3.so", "/opt/zen-browser-bin/libnss3.so", "/usr/lib/firefox/libnss3.so"];
-        let lib = candidates.iter().find_map(|p| unsafe { libloading::Library::new(*p).ok() }).ok_or("NSS (libnss3) isn't installed")?;
-        let dir = std::ffi::CString::new(format!("sql:{}", profile.display())).map_err(|e| e.to_string())?;
+        let candidates = [
+            "libnss3.so",
+            "/usr/lib/libnss3.so",
+            "/opt/zen-browser-bin/libnss3.so",
+            "/usr/lib/firefox/libnss3.so",
+        ];
+        let lib = candidates
+            .iter()
+            .find_map(|p| unsafe { libloading::Library::new(*p).ok() })
+            .ok_or("NSS (libnss3) isn't installed")?;
+        let dir = std::ffi::CString::new(format!("sql:{}", profile.display()))
+            .map_err(|e| e.to_string())?;
         unsafe {
-            let init: libloading::Symbol<unsafe extern "C" fn(*const std::os::raw::c_char) -> i32> = lib.get(b"NSS_Init").map_err(|e| e.to_string())?;
+            let init: libloading::Symbol<unsafe extern "C" fn(*const std::os::raw::c_char) -> i32> =
+                lib.get(b"NSS_Init").map_err(|e| e.to_string())?;
             if init(dir.as_ptr()) != 0 {
                 return Err("couldn't open the profile's key store".into());
             }
-            let slot_fn: libloading::Symbol<unsafe extern "C" fn() -> *mut std::ffi::c_void> = lib.get(b"PK11_GetInternalKeySlot").map_err(|e| e.to_string())?;
-            let check: libloading::Symbol<unsafe extern "C" fn(*mut std::ffi::c_void, *const std::os::raw::c_char) -> i32> = lib.get(b"PK11_CheckUserPassword").map_err(|e| e.to_string())?;
-            let free_slot: libloading::Symbol<unsafe extern "C" fn(*mut std::ffi::c_void)> = lib.get(b"PK11_FreeSlot").map_err(|e| e.to_string())?;
+            let slot_fn: libloading::Symbol<unsafe extern "C" fn() -> *mut std::ffi::c_void> = lib
+                .get(b"PK11_GetInternalKeySlot")
+                .map_err(|e| e.to_string())?;
+            let check: libloading::Symbol<
+                unsafe extern "C" fn(*mut std::ffi::c_void, *const std::os::raw::c_char) -> i32,
+            > = lib
+                .get(b"PK11_CheckUserPassword")
+                .map_err(|e| e.to_string())?;
+            let free_slot: libloading::Symbol<unsafe extern "C" fn(*mut std::ffi::c_void)> =
+                lib.get(b"PK11_FreeSlot").map_err(|e| e.to_string())?;
             let slot = slot_fn();
             if slot.is_null() {
                 return Err("no key slot in the profile".into());
@@ -357,15 +498,30 @@ impl Nss {
 
     pub fn open_sealed(&self, sealed: &str) -> Option<String> {
         let mut raw = base64(sealed)?;
-        let mut input = SecItem { kind: 0, data: raw.as_mut_ptr(), len: raw.len() as u32 };
-        let mut output = SecItem { kind: 0, data: std::ptr::null_mut(), len: 0 };
+        let mut input = SecItem {
+            kind: 0,
+            data: raw.as_mut_ptr(),
+            len: raw.len() as u32,
+        };
+        let mut output = SecItem {
+            kind: 0,
+            data: std::ptr::null_mut(),
+            len: 0,
+        };
         unsafe {
-            let dec: libloading::Symbol<unsafe extern "C" fn(*mut SecItem, *mut SecItem, *mut std::ffi::c_void) -> i32> = self.lib.get(b"PK11SDR_Decrypt").ok()?;
-            let free: libloading::Symbol<unsafe extern "C" fn(*mut SecItem, i32)> = self.lib.get(b"SECITEM_ZfreeItem").ok()?;
+            let dec: libloading::Symbol<
+                unsafe extern "C" fn(*mut SecItem, *mut SecItem, *mut std::ffi::c_void) -> i32,
+            > = self.lib.get(b"PK11SDR_Decrypt").ok()?;
+            let free: libloading::Symbol<unsafe extern "C" fn(*mut SecItem, i32)> =
+                self.lib.get(b"SECITEM_ZfreeItem").ok()?;
             if dec(&mut input, &mut output, std::ptr::null_mut()) != 0 || output.data.is_null() {
                 return None;
             }
-            let text = String::from_utf8_lossy(std::slice::from_raw_parts(output.data, output.len as usize)).to_string();
+            let text = String::from_utf8_lossy(std::slice::from_raw_parts(
+                output.data,
+                output.len as usize,
+            ))
+            .to_string();
             free(&mut output, 0);
             Some(text)
         }
@@ -375,7 +531,10 @@ impl Nss {
 impl Drop for Nss {
     fn drop(&mut self) {
         unsafe {
-            if let Ok(shut) = self.lib.get::<unsafe extern "C" fn() -> i32>(b"NSS_Shutdown") {
+            if let Ok(shut) = self
+                .lib
+                .get::<unsafe extern "C" fn() -> i32>(b"NSS_Shutdown")
+            {
                 shut();
             }
         }
@@ -394,7 +553,8 @@ pub struct Brought {
 
 /// Saved logins: opened and put in the vault; the sites marked never, kept.
 pub fn passwords(profile: &Path) -> Result<(usize, usize), String> {
-    let json = std::fs::read_to_string(profile.join("logins.json")).map_err(|_| "no saved passwords".to_string())?;
+    let json = std::fs::read_to_string(profile.join("logins.json"))
+        .map_err(|_| "no saved passwords".to_string())?;
     let sealed = sealed_logins(&json);
     if sealed.is_empty() {
         return Ok((0, 0));
@@ -420,8 +580,14 @@ mod tests {
     #[test]
     fn profiles_ini() {
         let ini = "[Install4F96D1932A9F858E]\nDefault=l0vehg9v.Default (release)\nLocked=1\n\n[Profile0]\nName=x\nPath=other\nDefault=1\n";
-        assert_eq!(default_profile(ini).as_deref(), Some("l0vehg9v.Default (release)"));
-        assert_eq!(default_profile("[Profile0]\nPath=abc\nDefault=1\n").as_deref(), Some("abc"));
+        assert_eq!(
+            default_profile(ini).as_deref(),
+            Some("l0vehg9v.Default (release)")
+        );
+        assert_eq!(
+            default_profile("[Profile0]\nPath=abc\nDefault=1\n").as_deref(),
+            Some("abc")
+        );
     }
 
     #[test]
@@ -442,13 +608,26 @@ mod tests {
             {"pinned":true,"zenIsGlance":true,"entries":[{"url":"https://g.com/"}]},
             {"pinned":false,"entries":[{"url":"https://open.com/"}]},
             {"pinned":true,"entries":[{"url":"about:blank"}]}]}"#).unwrap();
-        assert_eq!(parse_zen(&top), vec![("A".into(), "https://a.com/".into(), false), ("Mail".into(), "https://mail.com/".into(), true)]);
+        assert_eq!(
+            parse_zen(&top),
+            vec![
+                ("A".into(), "https://a.com/".into(), false),
+                ("Mail".into(), "https://mail.com/".into(), true)
+            ]
+        );
     }
 
     #[test]
     fn logins_file() {
         let j = r#"{"logins":[{"hostname":"https://A.com","encryptedUsername":"MDI=","encryptedPassword":"MDM="}],"disabledHosts":["https://b.com"]}"#;
-        assert_eq!(sealed_logins(j), vec![Sealed { host: "a.com".into(), user: "MDI=".into(), password: "MDM=".into() }]);
+        assert_eq!(
+            sealed_logins(j),
+            vec![Sealed {
+                host: "a.com".into(),
+                user: "MDI=".into(),
+                password: "MDM=".into()
+            }]
+        );
         assert_eq!(never_hosts(j), vec!["b.com"]);
         assert_eq!(base64("aGk=").unwrap(), b"hi");
     }

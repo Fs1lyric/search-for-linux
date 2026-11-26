@@ -61,8 +61,14 @@ fn worth(now: u64, after: u64) -> bool {
 
 /// What the system monitor calls Memory for this process: its resident set.
 pub fn footprint() -> u64 {
-    let Ok(statm) = std::fs::read_to_string("/proc/self/statm") else { return 0 };
-    let pages: u64 = statm.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
+    let Ok(statm) = std::fs::read_to_string("/proc/self/statm") else {
+        return 0;
+    };
+    let pages: u64 = statm
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     pages * unsafe { sysconf(SC_PAGESIZE) }.max(0) as u64
 }
 

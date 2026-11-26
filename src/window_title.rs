@@ -11,11 +11,20 @@ pub fn name(page: &str, private: bool) -> String {
         return "Private Tab".into();
     }
     let trimmed = page.trim();
-    if trimmed.is_empty() { "Search".into() } else { trimmed.into() }
+    if trimmed.is_empty() {
+        "Search".into()
+    } else {
+        trimmed.into()
+    }
 }
 
 /// Names the window for the tab in front, if it changed.
-pub fn set(window: &impl gtk::prelude::GtkWindowExt, tab_name: Option<&str>, tab_title: &str, private: bool) {
+pub fn set(
+    window: &impl gtk::prelude::GtkWindowExt,
+    tab_name: Option<&str>,
+    tab_title: &str,
+    private: bool,
+) {
     let title = name(tab_name.unwrap_or(tab_title), private);
     if window.title().as_deref() != Some(title.as_str()) {
         window.set_title(Some(&title));
