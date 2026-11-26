@@ -10,6 +10,7 @@ mod keyword;
 mod local_text;
 mod prefs;
 mod registrable;
+mod session;
 mod store;
 mod window_title;
 
