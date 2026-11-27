@@ -94,3 +94,4 @@ mod wheel_glide;
 mod find;
 mod hidden;
 mod link_chooser;
+mod link_chooser_panel;
