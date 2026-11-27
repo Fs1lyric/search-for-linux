@@ -321,14 +321,55 @@ fn hook_pages(w: &Rc<Window>) {
     let browser = Rc::downgrade(&w.browser);
     let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
         let b = browser.clone();
-        view.connect_create(move |_, action| {
+        let opener = Rc::downgrade(tab);
+        view.connect_create(move |v, action| {
             let b = b.upgrade()?;
+            let opener = opener.upgrade()?;
+            // A window the page asks for: only for a click or a key just
+            // before (PopupGesture), or from a site you allow pop-ups from
+            // (BlockedPopups.swift).
+            let now = crate::popup_gesture::uptime();
+            let frame = action
+                .request()
+                .and_then(|r| r.uri())
+                .and_then(|u| url::Url::parse(&u).ok());
+            let clicked = crate::popup_gesture::with(&opener.id, |g| g.take(None, true, now));
+            if !clicked {
+                // A second window for a click that already had its one: the
+                // duplicate one click must not make, said nowhere.
+                if crate::popup_gesture::with(&opener.id, |g| g.spent(now)) {
+                    return None;
+                }
+                // WebKitGTK hands no asking frame over: the page's own site
+                // is what an allowed site is matched against.
+                let top = opener.page_address();
+                let (scheme, host) = top
+                    .as_deref()
+                    .and_then(|a| url::Url::parse(a).ok())
+                    .map(|u| {
+                        (
+                            u.scheme().to_string(),
+                            u.host_str().unwrap_or("").to_string(),
+                        )
+                    })
+                    .unwrap_or_default();
+                if !b.popups_allowed(&opener, &scheme, &host, top.as_deref()) {
+                    opener.note_blocked(
+                        action.request().and_then(|r| r.uri()).as_deref(),
+                    );
+                    return None;
+                }
+            }
+            let _ = (v, frame);
             let uri = action
                 .request()
                 .and_then(|r| r.uri())
                 .map(|u| u.to_string())?;
             let behind = prefs::with(|p| !p.front_links_beside());
             let tab = b.open(Some(&uri), behind && false);
+            if clicked {
+                crate::popup_gesture::with(&opener.id, |g| g.opened(&tab.id));
+            }
             Some(tab.web().upcast())
         });
         let t = Rc::downgrade(tab);
