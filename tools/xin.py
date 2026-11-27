@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Real clicks and keys for headless checks (no xdotool here): XTEST over ctypes.
-# Usage: xin.py click X Y | press X Y | release | glide X0 Y0 X1 Y1 | type TEXT | key KEYSYM[+KEYSYM…]  (XTEST on $DISPLAY)
+# Usage: xin.py click X Y | middle X Y | press X Y | release | glide X0 Y0 X1 Y1 | type TEXT | key KEYSYM[+KEYSYM…]  (XTEST on $DISPLAY)
 import ctypes, sys, time
 x = ctypes.CDLL("libX11.so.6"); t = ctypes.CDLL("libXtst.so.6")
 x.XOpenDisplay.restype = ctypes.c_void_p
@@ -15,6 +15,9 @@ if sys.argv[1] == "shiftclick":
 elif sys.argv[1] == "click":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 1, 1, 0); flush(); t.XTestFakeButtonEvent(d, 1, 0, 0); flush()
+elif sys.argv[1] == "middle":
+    t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
+    t.XTestFakeButtonEvent(d, 2, 1, 0); flush(); t.XTestFakeButtonEvent(d, 2, 0, 0); flush()
 elif sys.argv[1] == "press":
     t.XTestFakeMotionEvent(d, -1, int(sys.argv[2]), int(sys.argv[3]), 0); flush()
     t.XTestFakeButtonEvent(d, 1, 1, 0); flush()

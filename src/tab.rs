@@ -504,6 +504,16 @@ impl Tab {
         if !css.is_empty() {
             c.add_script(&search(&crate::curtain::style(&css), true));
         }
+        if crate::auto_scroll::on() {
+            c.add_script(&webkit6::UserScript::for_world(
+                crate::auto_scroll::SCRIPT,
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::End,
+                crate::web::WORLD,
+                &[],
+                &[],
+            ));
+        }
         crate::shield::tune(c, host.as_deref());
     }
 
@@ -701,6 +711,12 @@ impl Tab {
             gtk::gio::Cancellable::NONE,
             |_| {},
         );
+    }
+
+    /// The next document's scripts made again (a switch they depend on changed).
+    pub fn rearm(&self) {
+        *self.armed.borrow_mut() = None;
+        self.arm(None);
     }
 
     /// What is hidden on this site, put on the page now.

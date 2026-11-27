@@ -44,6 +44,11 @@ pub fn front() -> Option<Rc<Window>> {
     })
 }
 
+/// Every window open, oldest first.
+pub fn all() -> Vec<Rc<Window>> {
+    ALL.with(|a| a.borrow().clone())
+}
+
 pub fn open(app: &gtk::Application) -> Rc<Window> {
     let current = crate::store::settings()
         .string("space.current")
