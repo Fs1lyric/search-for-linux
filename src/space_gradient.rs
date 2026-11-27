@@ -671,7 +671,6 @@ pub fn grain_pixels(side: usize) -> Vec<u8> {
     pixels
 }
 
-
 // MARK: - the window
 
 use crate::browser::{Browser, BrowserRef, Event};
@@ -838,7 +837,8 @@ pub fn repaint() {
     let mut css = String::new();
     PAINTED.with(|p| {
         p.borrow_mut().retain(|painted| {
-            let (Some(browser), Some(widget)) = (painted.browser.upgrade(), painted.widget.upgrade())
+            let (Some(browser), Some(widget)) =
+                (painted.browser.upgrade(), painted.widget.upgrade())
             else {
                 return false;
             };
@@ -952,10 +952,7 @@ fn frame_of(widget: &gtk::Widget) -> (Rect, (f64, f64)) {
     let Some(root) = widget.root() else {
         return (Rect::default(), (0.0, 0.0));
     };
-    let room = (
-        root.width() as f64,
-        root.height() as f64,
-    );
+    let room = (root.width() as f64, root.height() as f64);
     let at = widget
         .compute_point(&root, &gtk::graphene::Point::new(0.0, 0.0))
         .map(|p| (p.x() as f64, p.y() as f64))
@@ -1014,7 +1011,12 @@ pub fn watch(browser: &BrowserRef, window: &gtk::ApplicationWindow) {
             repaint_soon();
         }
     });
-    for key in ["default-width", "default-height", "maximized", "fullscreened"] {
+    for key in [
+        "default-width",
+        "default-height",
+        "maximized",
+        "fullscreened",
+    ] {
         window.connect_notify_local(Some(key), |_, _| repaint_soon());
     }
     crate::prefs::watch(|k| {
@@ -1023,7 +1025,6 @@ pub fn watch(browser: &BrowserRef, window: &gtk::ApplicationWindow) {
         }
     });
 }
-
 
 // MARK: - the picker
 
@@ -1211,8 +1212,7 @@ fn preview(browser: &BrowserRef, id: &str) -> gtk::Widget {
                     },
                     (0.0, 0.0),
                 );
-                let pattern =
-                    gtk::cairo::LinearGradient::new(sx * w, sy * h, ex * w, ey * h);
+                let pattern = gtk::cairo::LinearGradient::new(sx * w, sy * h, ex * w, ey * h);
                 for step in 0..24 {
                     let t = step as f64 / 23.0;
                     let (r, g, b) = OKLab::along(&lab, t).srgb();
@@ -1256,7 +1256,13 @@ fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     cr.arc(x + w - r, y + r, r, -half, 0.0);
     cr.arc(x + w - r, y + h - r, r, 0.0, half);
     cr.arc(x + r, y + h - r, r, half, std::f64::consts::PI);
-    cr.arc(x + r, y + r, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+    cr.arc(
+        x + r,
+        y + r,
+        r,
+        std::f64::consts::PI,
+        1.5 * std::f64::consts::PI,
+    );
     cr.close_path();
 }
 
@@ -1296,7 +1302,9 @@ fn custom(browser: &BrowserRef, id: &str) -> gtk::Box {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
 
     let wells = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    let well = WELL.with(|w| w.get()).min(gradient.colours.len().saturating_sub(1));
+    let well = WELL
+        .with(|w| w.get())
+        .min(gradient.colours.len().saturating_sub(1));
     for (index, hex) in gradient.colours.iter().enumerate() {
         let lab = OKLab::hex(hex).unwrap_or_default();
         let (b, _id) = (browser.clone(), id.to_string());
@@ -1317,9 +1325,11 @@ fn custom(browser: &BrowserRef, id: &str) -> gtk::Box {
         let button = round_icon("list-add-symbolic", "Add a Colour");
         button.connect_clicked(move |_| {
             b.edit_gradient(&sid, |g| {
-                let last = g.colours.last().cloned().unwrap_or_else(|| {
-                    SpaceGradient::swatches().remove(0).1
-                });
+                let last = g
+                    .colours
+                    .last()
+                    .cloned()
+                    .unwrap_or_else(|| SpaceGradient::swatches().remove(0).1);
                 g.colours.push(last);
             });
             WELL.with(|w| w.set(count.min(MOST - 1)));
@@ -1520,7 +1530,9 @@ pub fn picker(browser: &BrowserRef, id: &str) -> gtk::Widget {
     }
 
     let folded = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    let open = CUSTOM_OPEN.with(|c| c.get()).unwrap_or(choice == SpaceLookChoice::Custom);
+    let open = CUSTOM_OPEN
+        .with(|c| c.get())
+        .unwrap_or(choice == SpaceLookChoice::Custom);
     let head = gtk::Button::new();
     head.add_css_class("flat");
     head.add_css_class("picker-fold");
@@ -1543,7 +1555,13 @@ pub fn picker(browser: &BrowserRef, id: &str) -> gtk::Widget {
         dot.set_draw_func(move |_, cr, w, h| {
             let ink = if dark { 1.0 } else { 0.0 };
             cr.set_source_rgba(ink, ink, ink, 0.7);
-            cr.arc(w as f64 / 2.0, h as f64 / 2.0, 2.5, 0.0, std::f64::consts::TAU);
+            cr.arc(
+                w as f64 / 2.0,
+                h as f64 / 2.0,
+                2.5,
+                0.0,
+                std::f64::consts::TAU,
+            );
             let _ = cr.fill();
         });
         dot.update_property(&[gtk::accessible::Property::Label("Chosen")]);
@@ -1594,7 +1612,11 @@ fn show_picker_at(browser: &BrowserRef, anchor: Option<gtk::Widget>) {
     popover.set_child(Some(&picker(browser, &space.id)));
     let at = anchor
         .or_else(|| ANCHOR.with(|a| a.borrow().clone()))
-        .filter(|w| w.root().map(|r| r.upcast::<gtk::Widget>() == window.clone().upcast::<gtk::Widget>()).unwrap_or(false));
+        .filter(|w| {
+            w.root()
+                .map(|r| r.upcast::<gtk::Widget>() == window.clone().upcast::<gtk::Widget>())
+                .unwrap_or(false)
+        });
     // Hung as PopoverSide says: beside the icon, out of the column's
     // side, with the point moved along so the arrow stands clear of the
     // popover's corner, and no arrow where none whole could point at an
@@ -2381,7 +2403,10 @@ mod tests {
                 Some(SpaceLook::Colour(2)),
                 "removed: back to its colour"
             );
-            b.set_space_gradient(&second, Some(SpaceGradient::made(vec![BLUE.into()], 90.0, false)));
+            b.set_space_gradient(
+                &second,
+                Some(SpaceGradient::made(vec![BLUE.into()], 90.0, false)),
+            );
             assert_eq!(
                 b.wash(),
                 Some(SpaceLook::Colour(2)),
@@ -2454,7 +2479,9 @@ mod tests {
                 "and the grain"
             );
 
-            b.edit_gradient(&id, |g| g.colours[0] = SpaceGradient::swatches()[0].1.clone());
+            b.edit_gradient(&id, |g| {
+                g.colours[0] = SpaceGradient::swatches()[0].1.clone()
+            });
             assert_eq!(
                 b.space().look_choice(),
                 SpaceLookChoice::Custom,

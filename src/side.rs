@@ -2,9 +2,9 @@
 //! squares from Pins.swift and the row's mark from Icons.swift (`Mark`).
 
 use crate::browser::{BrowserRef, Event};
+use crate::design::metrics;
 use crate::prefs;
 use crate::tab::{Change, TabRef};
-use crate::design::metrics;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::cell::RefCell;
@@ -62,7 +62,11 @@ pub fn mark(tab: &TabRef, size: i32) -> gtk::Widget {
 /// IconTiles.tip: the title, then what a row would have said beside it.
 pub fn icon_tip(tab: &TabRef, address: Option<&crate::at_rest::AtRest>) -> String {
     let label = tab.label();
-    let mut lines = vec![if label.is_empty() { "New Tab".to_string() } else { label }];
+    let mut lines = vec![if label.is_empty() {
+        "New Tab".to_string()
+    } else {
+        label
+    }];
     if let Some(a) = address {
         lines.push(format!("{}{}{}", a.lead, a.name, a.tail));
     }
@@ -90,9 +94,17 @@ fn icon_group_heading(browser: &BrowserRef, group: &crate::tab_group::TabGroup) 
     row.set_size_request(metrics::ICON_TILE as i32, 18);
     row.set_halign(gtk::Align::Start);
     row.set_margin_start(10);
-    let name = if group.name.is_empty() { "Group" } else { group.name.as_str() };
+    let name = if group.name.is_empty() {
+        "Group"
+    } else {
+        group.name.as_str()
+    };
     row.set_tooltip_text(Some(name));
-    let letter: String = name.chars().next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+    let letter: String = name
+        .chars()
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
     let l = gtk::Label::new(Some(&letter));
     l.set_hexpand(true);
     row.append(&l);
@@ -534,7 +546,9 @@ impl Side {
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let (browser, onto) = (self.browser.clone(), tab.id.clone());
         target.connect_drop(move |_, v, _, _| {
-            let Ok(moved) = v.get::<String>() else { return false };
+            let Ok(moved) = v.get::<String>() else {
+                return false;
+            };
             if crate::pin_drop::land(&browser, &moved) {
                 return true;
             }
@@ -570,7 +584,9 @@ impl Side {
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let b = self.browser.clone();
         target.connect_drop(move |_, v, _, _| {
-            let Ok(moved) = v.get::<String>() else { return false };
+            let Ok(moved) = v.get::<String>() else {
+                return false;
+            };
             if crate::pin_drop::land(&b, &moved) {
                 crate::tab_drag::shared().call_off(&moved);
                 return true;
@@ -582,16 +598,28 @@ impl Side {
 
     fn bounds(&self, w: &impl IsA<gtk::Widget>) -> Option<crate::pin_drop::Rect> {
         w.compute_bounds(&self.root).map(|r| {
-            crate::pin_drop::Rect::new(r.x() as f64, r.y() as f64, r.width() as f64, r.height() as f64)
+            crate::pin_drop::Rect::new(
+                r.x() as f64,
+                r.y() as f64,
+                r.width() as f64,
+                r.height() as f64,
+            )
         })
     }
 
     /// The hand moved: the block it is over shows where the tab would land.
     fn cross(&self, x: f64, y: f64) {
         use crate::pin_drop::{self, Crossing};
-        let Some(id) = pin_drop::carried() else { return };
-        let Some(tab) = self.browser.tab(&id) else { return };
-        let now = self.target(&tab, x, y).map(|target| Crossing { tab: id.clone(), target });
+        let Some(id) = pin_drop::carried() else {
+            return;
+        };
+        let Some(tab) = self.browser.tab(&id) else {
+            return;
+        };
+        let now = self.target(&tab, x, y).map(|target| Crossing {
+            tab: id.clone(),
+            target,
+        });
         if now == pin_drop::crossing() {
             return;
         }
@@ -637,9 +665,7 @@ impl Side {
         let mut c = self.pins.first_child();
         while let Some(w) = c {
             let skip = Some(&w) == carried_cell.as_ref();
-            if !skip
-                && let (Some(r), Some(g)) = (self.bounds(&w), grid)
-            {
+            if !skip && let (Some(r), Some(g)) = (self.bounds(&w), grid) {
                 cells.push(Rect::new(r.x - g.x, r.y - g.y, r.width, r.height));
             }
             c = w.next_sibling();
@@ -658,9 +684,7 @@ impl Side {
                 Some(l) => Rect::new(l.x, l.y, l.width, r.max_y() - l.y),
             });
         }
-        if listed_ghost
-            && let Some(g) = ghost.as_ref().and_then(|g| self.bounds(g))
-        {
+        if listed_ghost && let Some(g) = ghost.as_ref().and_then(|g| self.bounds(g)) {
             listed = Some(match listed {
                 None => g,
                 Some(l) => {
@@ -687,7 +711,11 @@ impl Side {
             point,
             list.width,
             grid_bottom,
-            if rows_on && (listed.is_some() || listed_ghost) { listed } else { None },
+            if rows_on && (listed.is_some() || listed_ghost) {
+                listed
+            } else {
+                None
+            },
         );
         let pinned = tab.pin.borrow().is_some();
         let is_listed = tab.listed.get() == Some(true);
@@ -695,8 +723,11 @@ impl Side {
             Zone::None => None,
             Zone::Squares => {
                 // A split, pinned or not, goes among the rows only.
-                let takes = if pinned { rows_on && is_listed } else { self.browser.pins_by_drag(tab) }
-                    && self.browser.split_for(&tab.id).is_none();
+                let takes = if pinned {
+                    rows_on && is_listed
+                } else {
+                    self.browser.pins_by_drag(tab)
+                } && self.browser.split_for(&tab.id).is_none();
                 if !takes {
                     return None;
                 }
@@ -716,7 +747,11 @@ impl Side {
                 Some(Target::Squares(self.browser.pin_slot(tab, false, slot)))
             }
             Zone::Listed => {
-                let takes = if pinned { !is_listed } else { self.browser.pins_by_drag(tab) };
+                let takes = if pinned {
+                    !is_listed
+                } else {
+                    self.browser.pins_by_drag(tab)
+                };
                 let l = listed?;
                 if !takes {
                     return None;
@@ -773,7 +808,12 @@ impl Side {
                     top = top.min(g.y);
                 }
                 let heights: Vec<f64> = loose.iter().map(|(_, r)| r.height).collect();
-                Some(Target::Loose(pin_drop::row_slot(y - top, &heights, GAP as f64, ghost_at)))
+                Some(Target::Loose(pin_drop::row_slot(
+                    y - top,
+                    &heights,
+                    GAP as f64,
+                    ghost_at,
+                )))
             }
         }
     }
@@ -781,13 +821,14 @@ impl Side {
     /// The place opened where the carried tab would land.
     fn open_ghost(&self, tab: &TabRef, target: &crate::pin_drop::Target) {
         use crate::pin_drop::{self, Target};
-        let after = |lines: &[(gtk::Widget, crate::pin_drop::Rect)], at: usize| -> Option<gtk::Widget> {
-            if at == 0 {
-                lines.first().and_then(|(w, _)| w.prev_sibling())
-            } else {
-                lines.get(at - 1).or(lines.last()).map(|(w, _)| w.clone())
-            }
-        };
+        let after =
+            |lines: &[(gtk::Widget, crate::pin_drop::Rect)], at: usize| -> Option<gtk::Widget> {
+                if at == 0 {
+                    lines.first().and_then(|(w, _)| w.prev_sibling())
+                } else {
+                    lines.get(at - 1).or(lines.last()).map(|(w, _)| w.clone())
+                }
+            };
         match target {
             Target::Squares(at) => {
                 let g = pin_drop::pin_ghost(tab, PIN_TILE, PIN_TILE);
@@ -800,7 +841,13 @@ impl Side {
                 let rows: Vec<_> = self
                     .lines("pin-row")
                     .into_iter()
-                    .filter(|(w, _)| !self.rows.borrow().iter().any(|(i, r)| *i == tab.id && r == w))
+                    .filter(|(w, _)| {
+                        !self
+                            .rows
+                            .borrow()
+                            .iter()
+                            .any(|(i, r)| *i == tab.id && r == w)
+                    })
                     .collect();
                 let sibling = if rows.is_empty() {
                     self.lines("pin-line").last().map(|(w, _)| w.clone())
@@ -908,16 +955,29 @@ impl Side {
             self.root.remove_css_class("icons");
             self.root.set_size_request(metrics::SIDE_MIN as i32, -1);
         }
-        let o = if icons { gtk::Orientation::Vertical } else { gtk::Orientation::Horizontal };
+        let o = if icons {
+            gtk::Orientation::Vertical
+        } else {
+            gtk::Orientation::Horizontal
+        };
         self.band.set_orientation(o);
         self.band.set_size_request(
             -1,
-            if icons { metrics::ICON_LIGHTS as i32 } else { metrics::strip(false, true) as i32 },
+            if icons {
+                metrics::ICON_LIGHTS as i32
+            } else {
+                metrics::strip(false, true) as i32
+            },
         );
         let mut c = self.band.first_child();
         while let Some(w) = c {
             if w.is::<gtk::WindowControls>() {
-                w.set_visible(!icons && !w.downcast_ref::<gtk::WindowControls>().is_some_and(|c| c.is_empty()));
+                w.set_visible(
+                    !icons
+                        && !w
+                            .downcast_ref::<gtk::WindowControls>()
+                            .is_some_and(|c| c.is_empty()),
+                );
             } else if w.has_css_class("lights-stacked") {
                 w.set_visible(icons);
                 // First in the band: the lights stacked at its top.
@@ -929,22 +989,94 @@ impl Side {
         }
         self.helm.set_orientation(o);
         self.helm.set_margin_start(if icons { 0 } else { 10 });
-        self.helm.set_halign(if icons { gtk::Align::Center } else { gtk::Align::Fill });
+        self.helm.set_halign(if icons {
+            gtk::Align::Center
+        } else {
+            gtk::Align::Fill
+        });
         self.helm.set_margin_bottom(if icons { 8 } else { 0 });
         self.line.set_visible(!icons);
         self.foot.set_orientation(o);
         self.space_row.set_orientation(o);
-        self.pins.set_min_children_per_line(if icons { 1 } else { 4 });
-        self.pins.set_max_children_per_line(if icons { 1 } else { 12 });
+        self.pins
+            .set_min_children_per_line(if icons { 1 } else { 4 });
+        self.pins
+            .set_max_children_per_line(if icons { 1 } else { 12 });
         self.rebuild();
     }
 
     fn row_or_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+        // A split stands in one place in the row, where its first page
+        // would be: its pages as lines one under the other
+        // (SplitTabItem.swift), or as one tile of halves (IconPair).
+        let pair = self
+            .browser
+            .split_for(&tab.id)
+            .filter(|p| p.tabs.first().map(String::as_str) == Some(tab.id.as_str()));
+        let pages: Vec<TabRef> = pair
+            .as_ref()
+            .map(|p| {
+                p.tabs
+                    .iter()
+                    .filter_map(|id| self.browser.tab(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(pair) = pair.filter(|_| pages.len() >= 2) {
+            let active = self.browser.active().map(|t| t.id.clone());
+            let lit = active.as_deref().is_some_and(|a| pair.contains(a));
+            if crate::browser_tab_edit::icon_column() {
+                return self.icon_pair(&pages, lit, active.as_deref());
+            }
+            return crate::split_tab_item::item(
+                &self.browser,
+                &pages,
+                None,
+                row_height() as f64,
+                lit,
+                active.as_deref(),
+                true,
+            );
+        }
         if crate::browser_tab_edit::icon_column() {
-            self.icon_tile(tab, live)
+            self.icon_tile(tab, live, false)
         } else {
             self.row(tab, live)
         }
+    }
+
+    /// SideIcons.swift's IconPair: a split as one tile of the column of
+    /// icons, its pages' marks one under the other inside one edge. Each
+    /// half is pressed on its own, as a half of a split's row is.
+    fn icon_pair(&self, pages: &[TabRef], live: bool, focused: Option<&str>) -> gtk::Widget {
+        let pair = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        pair.add_css_class("icon-pair");
+        if live {
+            pair.add_css_class("live");
+        }
+        let ids: Vec<String> = pages.iter().map(|t| t.id.clone()).collect();
+        let mut weak = vec![];
+        for tab in pages {
+            let w = self.icon_tile(tab, focused == Some(tab.id.as_str()), true);
+            weak.push((tab.id.clone(), w.downgrade()));
+            pair.append(&w);
+        }
+        // Carried and about to come apart: the half that stays dims.
+        crate::tab_drag::shared().watch(move || {
+            let leaving = crate::tab_drag::shared().leaving.borrow().clone();
+            for (id, w) in &weak {
+                if let Some(w) = w.upgrade() {
+                    w.set_opacity(
+                        if crate::split_tab_item::staying(&ids, leaving.as_deref(), id) {
+                            0.35
+                        } else {
+                            1.0
+                        },
+                    );
+                }
+            }
+        });
+        pair.upcast()
     }
 
     /// IconTile: one tab as a tile of the column of icons. Its site's mark
@@ -952,9 +1084,13 @@ impl Side {
     /// Ctrl is held, a cross on the tab you're on under the pointer, the
     /// speaker in its corner, and the title as a tooltip: nothing grows or
     /// slides out under the pointer.
-    fn icon_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+    fn icon_tile(&self, tab: &TabRef, live: bool, half: bool) -> gtk::Widget {
         let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         tile.add_css_class("icon-tile");
+        // A half of a pair wears no ground of its own: the pair draws it.
+        if half {
+            tile.add_css_class("half");
+        }
         if live {
             tile.add_css_class("live");
         }
@@ -1132,9 +1268,17 @@ impl Side {
 
     /// The tab's menu, on a right click.
     fn menu(&self, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
+        tab_menu(&self.browser, w, tab)
+    }
+}
+
+/// TabMenu.swift's menu, on a row, a tile or a split's half (SplitTabHalf
+/// opens the same one).
+pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
+    {
         let click = gtk::GestureClick::new();
         click.set_button(3);
-        let browser = self.browser.clone();
+        let browser = browser.clone();
         let id = tab.id.clone();
         let pinned = tab.pin.borrow().is_some();
         let muted = tab.muted.get();
@@ -1241,7 +1385,10 @@ impl Side {
             );
             // A web page, not a private tab's (SidePanel.openInSidePanel).
             if to_panel {
-                menu.append(Some("Open in Side Panel"), Some(&format!("win.tab-side-panel::{id}")));
+                menu.append(
+                    Some("Open in Side Panel"),
+                    Some(&format!("win.tab-side-panel::{id}")),
+                );
             }
             menu.append(
                 Some(if muted { "Unmute Tab" } else { "Mute Tab" }),
@@ -1286,7 +1433,9 @@ impl Side {
         });
         w.as_ref().add_controller(click);
     }
+}
 
+impl Side {
     /// A row dragged up or down the list moves its tab there.
     fn drag(&self, w: &gtk::Box, tab: &TabRef) {
         let source = gtk::DragSource::new();
@@ -1404,7 +1553,10 @@ mod icon_tests {
             p.set_side_icons(icons);
         });
         assert_eq!(width, crate::design::metrics::ICON_COLUMN);
-        assert!(kept >= crate::design::metrics::SIDE_MIN, "a pulled width is kept, not used");
+        assert!(
+            kept >= crate::design::metrics::SIDE_MIN,
+            "a pulled width is kept, not used"
+        );
     }
 
     #[test]
@@ -1415,7 +1567,10 @@ mod icon_tests {
             assert_eq!(super::icon_tip(&t, None), "four");
             let rest = crate::at_rest::AtRest::said(Some("https://example.com/four"), true);
             let tip = super::icon_tip(&t, rest.as_ref());
-            assert!(tip.starts_with("four\n") && tip.contains("example.com"), "{tip}");
+            assert!(
+                tip.starts_with("four\n") && tip.contains("example.com"),
+                "{tip}"
+            );
             let blank = crate::tab::Tab::new(false, "test-icons");
             assert_eq!(super::icon_tip(&blank, None), "New Tab");
         });
