@@ -29,7 +29,7 @@ pub struct Window {
     pub side: Rc<Side>,
     pub stage: Rc<Stage>,
     pub omnibox: Rc<Omnibox>,
-    find: crate::page_find::PageFind,
+    pub find: crate::find::FindRef,
 }
 
 /// The window in front, or the last one opened (Browsers.front).
@@ -72,7 +72,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let side = Side::new(&browser);
     let stage = Stage::new(&browser);
     let omnibox = Omnibox::new(&browser);
-    let find = crate::page_find::PageFind::new(&browser);
+    let find = crate::find::Find::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
     stage
@@ -581,7 +581,11 @@ fn actions(w: &Rc<Window>) {
         add(win, &format!("tab-{n}"), move || b1.select_number(n));
     }
     let f = w.find.clone();
-    add(win, "find", move || f.show());
+    let st = w.stage.clone();
+    add(win, "find", move || {
+        f.fit(Some(st.root.width()).filter(|w| *w > 0));
+        f.open_find();
+    });
     let _b1 = b.clone();
     // A page in a new tab in front (ColumnMenu's Paste and Go).
     let b1 = b.clone();
