@@ -67,6 +67,7 @@ use gtk::prelude::*;
 /// profile's, as Clear History's icons are.
 pub fn forget_download_addresses() {
     with(|l| l.forget_addresses());
+    crate::fetching::forget_addresses();
 }
 
 #[derive(Default)]
