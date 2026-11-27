@@ -50,6 +50,9 @@ mod tests {
 
     #[test]
     fn off_by_default() {
-        assert_eq!(crate::prefs::Preferences::bool_default("autoscroll"), Some(false));
+        assert_eq!(
+            crate::prefs::Preferences::bool_default("autoscroll"),
+            Some(false)
+        );
     }
 }

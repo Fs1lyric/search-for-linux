@@ -7,8 +7,8 @@ use crate::browser::{BrowserRef, Event};
 use crate::design::metrics;
 use crate::prefs;
 use crate::tab::{Change, TabRef};
-use gtk::prelude::*;
 use gtk::glib;
+use gtk::prelude::*;
 use std::rc::Rc;
 
 pub const BAND: i32 = 30;

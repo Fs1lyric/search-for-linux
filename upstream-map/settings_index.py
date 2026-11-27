@@ -24,8 +24,9 @@ for m in re.finditer(r'\.init\(id: "([^"]+)", group: "([^"]+)"(.*?)\)(?:,\n|\n\s
     })
 switches = dict(re.findall(r'case "([^"]+)": Switch\(on: \$prefs\.(\w+)\)', st))
 # A row drawn by a small view of its own that is still a switch plus a line
-# beside it (ScreenshotsSwitch): the pref comes from that view's Switch.
-for row, view in re.findall(r'case "([^"]+)": (\w+Switch)\(prefs: prefs\)', st):
+# or a menu beside it (ScreenshotsSwitch, SiteStylesControl): the pref comes
+# from that view's own Switch.
+for row, view in re.findall(r'case "([^"]+)": (\w+)\(prefs: prefs\)', st):
     # The view may live in its own file (ScreenshotsSwitch in Screenshots.swift).
     where = st
     if 'struct ' + view not in where:
@@ -34,6 +35,7 @@ for row, view in re.findall(r'case "([^"]+)": (\w+Switch)\(prefs: prefs\)', st):
             text = open(f).read()
             if 'struct ' + view in text: where = text; break
     body = re.search(r'struct ' + view + r': View \{.*?\n\}', where, re.S)
+    if not body: continue
     pref = re.search(r'Switch\(on: \$prefs\.(\w+)\)', body.group(0)) if body else None
     if pref: switches[row] = pref.group(1)
 for it in items:

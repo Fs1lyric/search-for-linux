@@ -43,7 +43,14 @@ pub fn status(needle: &str, whole_words: bool, result: Option<FindResult>) -> Op
         if whole_words && !result.whole_words_available {
             return Some("Whole words unavailable".into());
         }
-        return Some(if result.found { "Match found" } else { "No matches" }.into());
+        return Some(
+            if result.found {
+                "Match found"
+            } else {
+                "No matches"
+            }
+            .into(),
+        );
     }
     match (result.index, result.count) {
         (Some(index), Some(count)) if count > 0 => Some(format!(
@@ -110,7 +117,10 @@ impl Find {
         options.add_css_class("find-step");
         options.set_tooltip_text(Some("Search options"));
         options.set_always_show_arrow(false);
-        let close = step("window-close-symbolic", "Close the find field and clear its selection.");
+        let close = step(
+            "window-close-symbolic",
+            "Close the find field and clear its selection.",
+        );
         root.append(&field);
         root.append(&status_label);
         root.append(&up);
@@ -173,7 +183,9 @@ impl Find {
                     f.close_find();
                     glib::Propagation::Stop
                 }
-                gdk::Key::Return | gdk::Key::KP_Enter if m.contains(gdk::ModifierType::SHIFT_MASK) => {
+                gdk::Key::Return | gdk::Key::KP_Enter
+                    if m.contains(gdk::ModifierType::SHIFT_MASK) =>
+                {
                     f.look(false);
                     glib::Propagation::Stop
                 }
@@ -416,7 +428,8 @@ impl Find {
                     return;
                 }
                 f.asking.set(None);
-                let still = f.browser
+                let still = f
+                    .browser
                     .active()
                     .filter(|a| a.id == spec.tab)
                     .and_then(|a| a.built())
@@ -493,7 +506,9 @@ impl Find {
         {
             return;
         }
-        let Some(tab) = self.browser.active() else { return };
+        let Some(tab) = self.browser.active() else {
+            return;
+        };
         if tab.loading.get() || !tab.is_web() {
             return;
         }
@@ -507,7 +522,10 @@ impl Find {
         self.status_label.set_visible(status.is_some());
         self.status_label.set_text(status.as_deref().unwrap_or(""));
         let missed = self.seeking.missed.get();
-        for w in [self.root.upcast_ref::<gtk::Widget>(), self.status_label.upcast_ref()] {
+        for w in [
+            self.root.upcast_ref::<gtk::Widget>(),
+            self.status_label.upcast_ref(),
+        ] {
             if missed {
                 w.add_css_class("missed");
             } else {
@@ -561,10 +579,22 @@ mod tests {
         assert_eq!(status("", false, r(3, 1, false)), None);
         assert_eq!(status("  ", false, r(3, 1, false)), None);
         assert_eq!(status("a", false, None), None);
-        assert_eq!(status("a", false, r(17, 3, false)).as_deref(), Some("3 of 17"));
-        assert_eq!(status("a", false, r(1000, 1, true)).as_deref(), Some("1 of 1000+"));
-        assert_eq!(status("a", false, r(0, 0, false)).as_deref(), Some("No matches"));
-        assert_eq!(status("a", false, Some(UNAVAILABLE)).as_deref(), Some("Search unavailable"));
+        assert_eq!(
+            status("a", false, r(17, 3, false)).as_deref(),
+            Some("3 of 17")
+        );
+        assert_eq!(
+            status("a", false, r(1000, 1, true)).as_deref(),
+            Some("1 of 1000+")
+        );
+        assert_eq!(
+            status("a", false, r(0, 0, false)).as_deref(),
+            Some("No matches")
+        );
+        assert_eq!(
+            status("a", false, Some(UNAVAILABLE)).as_deref(),
+            Some("Search unavailable")
+        );
         let native = FindResult {
             count: None,
             index: None,
@@ -573,9 +603,21 @@ mod tests {
             whole_words_available: false,
             ..EMPTY
         };
-        assert_eq!(status("a", false, Some(native)).as_deref(), Some("Match found"));
-        assert_eq!(status("a", true, Some(native)).as_deref(), Some("Whole words unavailable"));
-        let none = FindResult { found: false, ..native };
-        assert_eq!(status("a", false, Some(none)).as_deref(), Some("No matches"));
+        assert_eq!(
+            status("a", false, Some(native)).as_deref(),
+            Some("Match found")
+        );
+        assert_eq!(
+            status("a", true, Some(native)).as_deref(),
+            Some("Whole words unavailable")
+        );
+        let none = FindResult {
+            found: false,
+            ..native
+        };
+        assert_eq!(
+            status("a", false, Some(none)).as_deref(),
+            Some("No matches")
+        );
     }
 }

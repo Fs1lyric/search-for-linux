@@ -120,45 +120,58 @@ impl PageFind {
         let newest = self.newest_generation.clone();
         let web2 = web.clone();
         let query2 = query.to_string();
-        evaluate(web, query, match_case, whole_words, steps, generation, move |value| {
-            if generation < newest.get() {
-                return done(STALE);
-            }
-            let Some(value) = value else {
-                return done(UNAVAILABLE);
-            };
-            match read(&value) {
-                Some(r) => done(r),
-                None if whole_words => done(FindResult {
-                    count: None,
-                    index: None,
-                    more: false,
-                    found: false,
-                    native_fallback: true,
-                    whole_words_available: false,
-                    available: true,
-                    stale: false,
-                }),
-                None => native_find(&web2, &query2, match_case, steps >= 0, move |found| {
-                    if generation < newest.get() {
-                        return done(STALE);
-                    }
-                    done(FindResult {
+        evaluate(
+            web,
+            query,
+            match_case,
+            whole_words,
+            steps,
+            generation,
+            move |value| {
+                if generation < newest.get() {
+                    return done(STALE);
+                }
+                let Some(value) = value else {
+                    return done(UNAVAILABLE);
+                };
+                match read(&value) {
+                    Some(r) => done(r),
+                    None if whole_words => done(FindResult {
                         count: None,
                         index: None,
                         more: false,
-                        found,
+                        found: false,
                         native_fallback: true,
                         whole_words_available: false,
                         available: true,
                         stale: false,
-                    })
-                }),
-            }
-        });
+                    }),
+                    None => native_find(&web2, &query2, match_case, steps >= 0, move |found| {
+                        if generation < newest.get() {
+                            return done(STALE);
+                        }
+                        done(FindResult {
+                            count: None,
+                            index: None,
+                            more: false,
+                            found,
+                            native_fallback: true,
+                            whole_words_available: false,
+                            available: true,
+                            stale: false,
+                        })
+                    }),
+                }
+            },
+        );
     }
 
-    pub fn clear(&self, web: &webkit6::WebView, generation: u64, done: impl FnOnce(FindResult) + 'static) {
+    pub fn clear(
+        &self,
+        web: &webkit6::WebView,
+        generation: u64,
+        done: impl FnOnce(FindResult) + 'static,
+    ) {
         self.newest_generation
             .set(self.newest_generation.get().max(generation));
         let newest = self.newest_generation.clone();
@@ -167,7 +180,11 @@ impl PageFind {
             c.search_finish();
         }
         evaluate(web, "", false, false, 0, generation, move |_| {
-            done(if generation >= newest.get() { EMPTY } else { STALE })
+            done(if generation >= newest.get() {
+                EMPTY
+            } else {
+                STALE
+            })
         });
     }
 }
@@ -225,7 +242,9 @@ fn native_find(
     }
     let done = Rc::new(Cell::new(Some(Box::new(done) as Box<dyn FnOnce(bool)>)));
     let (d1, d2) = (done.clone(), done.clone());
-    let ids = Rc::new(Cell::new(None::<(gtk::glib::SignalHandlerId, gtk::glib::SignalHandlerId)>));
+    let ids = Rc::new(Cell::new(
+        None::<(gtk::glib::SignalHandlerId, gtk::glib::SignalHandlerId)>,
+    ));
     let (i1, i2) = (ids.clone(), ids.clone());
     let (c1, c2) = (c.clone(), c.clone());
     let found = c.connect_found_text(move |_, _| {
@@ -262,7 +281,10 @@ mod tests {
         assert_eq!(read(&json!({"status": "cut"})), None);
         assert_eq!(read(&json!({})), Some(UNAVAILABLE));
         let r = read(&json!({"status": "ok", "count": 17, "index": 3, "more": true})).unwrap();
-        assert_eq!((r.count, r.index, r.more, r.found), (Some(17), Some(3), true, true));
+        assert_eq!(
+            (r.count, r.index, r.more, r.found),
+            (Some(17), Some(3), true, true)
+        );
         let none = read(&json!({"status": "ok", "count": 0, "index": 0})).unwrap();
         assert_eq!((none.index, none.found), (None, false));
     }
@@ -277,7 +299,10 @@ mod tests {
     fn finds_and_counts_on_a_page() {
         crate::move_picked::tests::on_webkit(|| {
             let v = webkit6::WebView::new();
-            v.load_html("<p>one apple, two apples, an Apple</p>", Some("https://find.example/"));
+            v.load_html(
+                "<p>one apple, two apples, an Apple</p>",
+                Some("https://find.example/"),
+            );
             let ctx = gtk::glib::MainContext::default();
             let t = std::time::Instant::now();
             while v.is_loading() && t.elapsed().as_secs() < 10 {
@@ -298,7 +323,11 @@ mod tests {
             while got.get().is_none() && t.elapsed().as_secs() < 10 {
                 ctx.iteration(true);
             }
-            assert_eq!(got.get().unwrap().count, Some(1), "Match case and whole words");
+            assert_eq!(
+                got.get().unwrap().count,
+                Some(1),
+                "Match case and whole words"
+            );
         });
     }
 }

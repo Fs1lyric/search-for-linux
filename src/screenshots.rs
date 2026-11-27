@@ -75,7 +75,8 @@ impl Screenshots {
             seen: RefCell::new(HashSet::new()),
             pending: Cell::new(false),
             add: RefCell::new(Box::new(|shot: Shot| {
-                crate::fetching::RECENT.with(|r| r.borrow_mut().insert(0, (shot.path, String::new())));
+                crate::fetching::RECENT
+                    .with(|r| r.borrow_mut().insert(0, (shot.path, String::new())));
             })),
             generation: Cell::new(0),
         })
@@ -98,7 +99,10 @@ impl Screenshots {
                 }
             }
         } else {
-            location(std::env::var("XDG_SCREENSHOTS_DIR").ok().as_deref(), &pictures())
+            location(
+                std::env::var("XDG_SCREENSHOTS_DIR").ok().as_deref(),
+                &pictures(),
+            )
         };
         let names = list(&folder);
         self.begin(folder, names);
@@ -124,8 +128,10 @@ impl Screenshots {
             let Some(s) = me.upgrade() else { return };
             // The folder itself moved or went: watched again from where
             // screenshots now go.
-            if matches!(event, gio::FileMonitorEvent::Deleted | gio::FileMonitorEvent::MovedOut)
-                && file.path().as_deref() == Some(watched.as_path())
+            if matches!(
+                event,
+                gio::FileMonitorEvent::Deleted | gio::FileMonitorEvent::MovedOut
+            ) && file.path().as_deref() == Some(watched.as_path())
             {
                 s.watch(true);
                 return;
@@ -163,7 +169,9 @@ impl Screenshots {
     /// The folder listed again: whatever is new, and a screenshot, goes in.
     pub fn look(&self) {
         self.pending.set(false);
-        let Some(folder) = self.folder.borrow().clone() else { return };
+        let Some(folder) = self.folder.borrow().clone() else {
+            return;
+        };
         let Some(names) = list(&folder) else { return };
         let mut new: Vec<String> = names
             .iter()
@@ -226,7 +234,11 @@ pub fn location(set: Option<&str>, pictures: &Path) -> PathBuf {
         }
     }
     let shots = pictures.join("Screenshots");
-    if shots.is_dir() { shots } else { pictures.to_path_buf() }
+    if shots.is_dir() {
+        shots
+    } else {
+        pictures.to_path_buf()
+    }
 }
 
 /// The names in `folder`, hidden ones left out; none when it can't be read.
@@ -242,7 +254,9 @@ fn list(folder: &Path) -> Option<Vec<String>> {
 }
 
 /// The kinds a screenshot is saved as.
-pub const KINDS: [&str; 10] = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "pdf", "bmp", "webp"];
+pub const KINDS: [&str; 10] = [
+    "png", "jpg", "jpeg", "heic", "tiff", "tif", "gif", "pdf", "bmp", "webp",
+];
 
 pub fn is_screenshot(file: &Path) -> bool {
     let kind = file
@@ -263,10 +277,26 @@ pub fn is_screenshot(file: &Path) -> bool {
 /// hyprshot's "2026-11-25-223322_hyprshot".
 pub fn named(name: &str) -> bool {
     const PREFIXES: [&str; 20] = [
-        "Screenshot ", "Screen Shot ", "Capture d’écran ", "Capture d'écran ", "Bildschirmfoto ",
-        "Captura de pantalla ", "Schermafbeelding ", "Istantanea schermo ", "Skärmavbild ",
-        "Skjermbilde ", "Skærmbillede ", "Näyttökuva ", "Zrzut ekranu ", "Captura de Tela ",
-        "Captura de ecrã ", "Снимок экрана ", "スクリーンショット ", "截屏", "螢幕快照", "스크린샷 ",
+        "Screenshot ",
+        "Screen Shot ",
+        "Capture d’écran ",
+        "Capture d'écran ",
+        "Bildschirmfoto ",
+        "Captura de pantalla ",
+        "Schermafbeelding ",
+        "Istantanea schermo ",
+        "Skärmavbild ",
+        "Skjermbilde ",
+        "Skærmbillede ",
+        "Näyttökuva ",
+        "Zrzut ekranu ",
+        "Captura de Tela ",
+        "Captura de ecrã ",
+        "Снимок экрана ",
+        "スクリーンショット ",
+        "截屏",
+        "螢幕快照",
+        "스크린샷 ",
     ];
     let date_follows = |rest: &str| {
         let d: Vec<char> = rest.chars().take(5).collect();
@@ -319,15 +349,25 @@ mod tests {
         ] {
             assert!(named(name), "{name}");
         }
-        for name in ["Screenshot.png", "Screenshots of the app.png", "holiday.png", "Screenshot tips 2026.png"] {
+        for name in [
+            "Screenshot.png",
+            "Screenshots of the app.png",
+            "holiday.png",
+            "Screenshot tips 2026.png",
+        ] {
             assert!(!named(name), "{name}");
         }
     }
 
     #[test]
     fn name_and_kind() {
-        assert!(is_screenshot(Path::new("/x/Screenshot 2026-11-25 at 22.40.00.png")));
-        assert!(!is_screenshot(Path::new("/x/Screenshot 2026-11-25 at 22.40.00.mov")), "a recording isn't listed");
+        assert!(is_screenshot(Path::new(
+            "/x/Screenshot 2026-11-25 at 22.40.00.png"
+        )));
+        assert!(
+            !is_screenshot(Path::new("/x/Screenshot 2026-11-25 at 22.40.00.mov")),
+            "a recording isn't listed"
+        );
         assert!(!is_screenshot(Path::new("/x/anything.png")));
     }
 
@@ -336,13 +376,21 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("shots-{}", crate::ids::uuid()));
         let pics = tmp.join("Pictures");
         std::fs::create_dir_all(&pics).unwrap();
-        assert_eq!(location(None, &pics), pics, "Pictures without a Screenshots folder");
+        assert_eq!(
+            location(None, &pics),
+            pics,
+            "Pictures without a Screenshots folder"
+        );
         std::fs::create_dir_all(pics.join("Screenshots")).unwrap();
         assert_eq!(location(None, &pics), pics.join("Screenshots"));
         let there = tmp.join("there");
         std::fs::create_dir_all(&there).unwrap();
         assert_eq!(location(Some(there.to_str().unwrap()), &pics), there);
-        assert_eq!(location(Some("/no/such/folder"), &pics), pics.join("Screenshots"), "gone since");
+        assert_eq!(
+            location(Some("/no/such/folder"), &pics),
+            pics.join("Screenshots"),
+            "gone since"
+        );
         std::fs::remove_dir_all(&tmp).unwrap();
     }
 

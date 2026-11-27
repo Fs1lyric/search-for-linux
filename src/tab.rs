@@ -453,7 +453,13 @@ impl Tab {
     pub fn arm(&self, url: Option<&str>) {
         let host = crate::curtain::host(url.or(self.address().as_deref()));
         let css = crate::curtain::with(|c| c.css(host.as_deref(), None));
-        let key = format!("{}|{}", host.clone().unwrap_or_default(), css.len());
+        let style = crate::site_styles::with(|s| s.css(host.as_deref())).unwrap_or_default();
+        let key = format!(
+            "{}|{}|{}",
+            host.clone().unwrap_or_default(),
+            css.len(),
+            style.len()
+        );
         if self.armed.borrow().as_deref() == Some(key.as_str()) {
             return;
         }
@@ -503,6 +509,11 @@ impl Tab {
         }
         if !css.is_empty() {
             c.add_script(&search(&crate::curtain::style(&css), true));
+        }
+        // Your own style for this site, last in the document once there is
+        // one (see site_styles.rs).
+        if !style.is_empty() {
+            c.add_script(&search(&crate::site_styles::script(&style), true));
         }
         if crate::auto_scroll::on() {
             c.add_script(&webkit6::UserScript::for_world(

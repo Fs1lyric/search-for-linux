@@ -534,7 +534,13 @@ pub fn all() -> &'static [Command] {
                 Some(KeyCombo::cmd("p").shift()),
                 Action("float"),
             ),
-            c("view.sitePanel", "Show Side Panel", S::View, None, Do(|b| b.toggle_site_panel())),
+            c(
+                "view.sitePanel",
+                "Show Side Panel",
+                S::View,
+                None,
+                Do(|b| b.toggle_site_panel()),
+            ),
             c(
                 "view.dusk",
                 "Darken This Site",
@@ -568,7 +574,13 @@ pub fn all() -> &'static [Command] {
                 Some(KeyCombo::cmd("u").shift()),
                 Action("hidden"),
             ),
-            c("view.style", "Edit Site Style…", S::View, None, NotYet),
+            c(
+                "view.style",
+                "Edit Site Style…",
+                S::View,
+                None,
+                Action("style"),
+            ),
             c("view.zoomIn", "Zoom In", S::View, k("+"), Action("zoom-in")),
             c(
                 "view.zoomOut",

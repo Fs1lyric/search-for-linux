@@ -294,7 +294,9 @@ impl Browser {
             } else {
                 let listed = tab.listed.get() == Some(true);
                 row.iter()
-                    .filter(|x| x.pin.borrow().is_some() && (listed || x.listed.get() != Some(true)))
+                    .filter(|x| {
+                        x.pin.borrow().is_some() && (listed || x.listed.get() != Some(true))
+                    })
                     .count()
             };
             row.insert(at, tab.clone());
@@ -414,7 +416,11 @@ pub fn drop_layer(
                     .filter(|l| !l.is_empty())
                     .unwrap_or_else(|| "New Tab".into())
             };
-            let carried = preview.source.as_deref().map(label).unwrap_or_else(|| "New Tab".into());
+            let carried = preview
+                .source
+                .as_deref()
+                .map(label)
+                .unwrap_or_else(|| "New Tab".into());
             let split = b.split_for(&preview.target);
             let mut row: Vec<(String, String, bool)> = split
                 .map(|s| s.tabs)
@@ -422,7 +428,10 @@ pub fn drop_layer(
                 .into_iter()
                 .filter(|id| Some(id) != preview.source.as_ref())
                 .map(|id| {
-                    let title = b.tab(&id).map(|t| t.label()).unwrap_or_else(|| "Page".into());
+                    let title = b
+                        .tab(&id)
+                        .map(|t| t.label())
+                        .unwrap_or_else(|| "Page".into());
                     (id, title, false)
                 })
                 .collect();
