@@ -229,7 +229,11 @@ mod tests {
     #[test]
     fn a_popovers_move_stays_on_its_button() {
         let corner = placement(button(23.0, 600.0), SCREEN, false);
-        assert_eq!(corner.shift.0, CLEARANCE - 23.0, "the arrow would stand clear");
+        assert_eq!(
+            corner.shift.0,
+            CLEARANCE - 23.0,
+            "the arrow would stand clear"
+        );
         let on = kept(corner.shift, (26.0, 26.0));
         assert_eq!(on, (13.0, 0.0));
         assert!(on.0 < 26.0, "still over the button");
@@ -354,7 +358,10 @@ mod tests {
             size
         ));
         // In the corner it hangs above, moved along: off a 26-point button.
-        assert!(strays(placement(button(23.0, 20.0), SCREEN, true).shift, size));
+        assert!(strays(
+            placement(button(23.0, 20.0), SCREEN, true).shift,
+            size
+        ));
     }
 
     /// A widget in no window hangs as asked (testAViewInNoWindowHangsAsAsked).

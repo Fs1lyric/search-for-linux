@@ -65,7 +65,10 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let current = crate::store::settings()
         .string("space.current")
         .filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
-    open_in(app, current.as_deref().unwrap_or(crate::session::FIRST_SPACE))
+    open_in(
+        app,
+        current.as_deref().unwrap_or(crate::session::FIRST_SPACE),
+    )
 }
 
 /// A window at `space` (Browser(record: WindowRecord(space:))).
@@ -125,7 +128,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     {
         let (b, p) = (Rc::downgrade(&beside), page_and_panel.downgrade());
         let place = move || {
-            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else { return };
+            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else {
+                return;
+            };
             b.place();
             // On the side away from the column.
             let left = prefs::with(|x| x.sidebar())

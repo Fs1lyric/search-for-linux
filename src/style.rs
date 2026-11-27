@@ -96,6 +96,26 @@ popover.menu contents { border-radius: 10px; }
 .icon-tile { border-radius: 9px; }
 .icon-tile:hover { background: @search_hover; }
 .icon-tile.live { background: @greys_frame_pin_live; }
+.icon-tile.half { background: none; }
+.icon-pair { border-radius: 10px; background: @greys_frame_tile; box-shadow: inset 0 0 0 1px @search_hairline; }
+.icon-pair.live { background: @greys_frame_wash; }
+/* SplitTabItem: the pair's own faint ground and the outline round it, the
+   fine line between the halves, and each half's grey — square where it
+   meets a lit neighbour, so the greys join with no notch. */
+.split-item { border-radius: 9px; background: @greys_frame_tile; box-shadow: inset 0 0 0 1px @search_hairline; }
+.split-line { background: @search_hairline; min-width: 1px; min-height: 1px; }
+.split-half { border-radius: 9px; padding: 0 0 0 0; }
+.split-half.hovered { background: @greys_frame_hover; }
+.split-half.live { background: @greys_frame_wash; }
+.split-half.picked { background: @greys_frame_wash; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
+.split-half.dim { opacity: 0.45; }
+.split-half.live.joins-above, .split-half.hovered.joins-above { border-top-left-radius: 0; border-top-right-radius: 0; }
+.split-half.live.joins-below, .split-half.hovered.joins-below { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.split-half.live.joins-left, .split-half.hovered.joins-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.split-half.live.joins-right, .split-half.hovered.joins-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-half .tab-title { color: @search_muted; }
+.split-half.live .tab-title { color: @search_ink; }
+.split-half .shy-sign { -gtk-icon-size: 9px; color: @search_muted; }
 .icon-tile.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
 .icon-tile.in-group { box-shadow: inset 2px 0 0 alpha(@search_ink, 0.18); }
 .icon-tile .plus { color: @search_muted; font-size: 15px; }

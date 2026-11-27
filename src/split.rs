@@ -32,6 +32,20 @@ impl TabSplit {
     pub fn contains(&self, id: &str) -> bool {
         self.tabs.iter().any(|t| t == id)
     }
+    /// The page beside it in the pair: the next one, or the one before it
+    /// at the end.
+    pub fn partner(&self, tab: &str) -> Option<String> {
+        let at = self.tabs.iter().position(|t| t == tab)?;
+        if self.tabs.len() < 2 {
+            return None;
+        }
+        Some(if at + 1 < self.tabs.len() {
+            self.tabs[at + 1].clone()
+        } else {
+            self.tabs[at - 1].clone()
+        })
+    }
+
     pub fn is_full(&self) -> bool {
         self.tabs.len() >= MOST
     }
@@ -129,6 +143,105 @@ impl Browser {
         }
         drop(s);
         self.save_soon();
+    }
+
+    /// Browser.focusPane: a half of the pair on screen takes the keys, and
+    /// only the keys — the page beside it stays where it is. Anything else
+    /// is chosen as a plain click chooses it.
+    pub fn focus_pane(&self, id: &str) {
+        if self.tab(id).is_none() {
+            return;
+        }
+        let pair = self.split_for(id);
+        let same = match (&pair, self.active_split()) {
+            (Some(p), Some(a)) => p.id == a.id,
+            _ => false,
+        };
+        if let Some(mut pair) = pair.filter(|_| same) {
+            if self.active().is_some_and(|a| a.id == id) {
+                return;
+            }
+            // Find stays open with what it was looking for, and looks in
+            // this page instead.
+            self.cancel_tab_edit();
+            self.editing.set(false);
+            self.typed.borrow_mut().clear();
+            *self.active_id.borrow_mut() = Some(id.to_string());
+            if let Some(t) = self.tab(id) {
+                t.touched.set(session::now());
+                if !t.is_blank() {
+                    t.web();
+                }
+            }
+            pair.focused = Some(id.to_string());
+            self.replace_split(pair);
+            self.save_soon();
+            self.tell(Event::Active);
+        } else {
+            self.select(id);
+        }
+    }
+
+    /// ⌃⌘← and ⌃⌘→: the page next to it on that side, none past the ends.
+    pub fn focus_pane_on_left(&self, on_left: bool) {
+        let Some(pair) = self.active_split() else {
+            return;
+        };
+        let Some(id) = self.active().map(|t| t.id.clone()) else {
+            return;
+        };
+        let Some(at) = pair.tabs.iter().position(|t| *t == id) else {
+            return;
+        };
+        let step = if on_left { -1i64 } else { 1 };
+        let next = (at as i64 + step).clamp(0, pair.tabs.len() as i64 - 1) as usize;
+        let want = pair.tabs[next].clone();
+        if self.tab(&want).is_some() {
+            self.focus_pane(&want);
+        }
+    }
+
+    /// Browser.openInSplit: that tab beside the page on screen.
+    pub fn open_in_split(&self, id: &str) {
+        let Some(current) = self.active() else { return };
+        if id == current.id {
+            return self.split_key();
+        }
+        if self.split_for(id).is_some_and(|p| p.contains(&current.id)) {
+            return self.focus_pane(id);
+        }
+        if !self.can_join(id, &current.id) {
+            return;
+        }
+        self.pair(id, &current.id, false);
+    }
+
+    /// Browser.optionClick: ⌥-click on a tab, in the column, across the top
+    /// or on a pin (#939): that tab beside the page on screen, as its menu's
+    /// Open in Split View does. On the page on screen alone, an empty page
+    /// beside it, as ⌥⌘N. On a half of the pair on screen, that half out of
+    /// the pair and the other page left on screen. A tab that can't go
+    /// beside it is chosen as a plain click chooses it.
+    pub fn option_click(&self, id: &str) {
+        self.clear_tab_selection();
+        let Some(current) = self.active() else {
+            return self.select(id);
+        };
+        if self.tab(id).is_none() {
+            return self.select(id);
+        }
+        if let Some(pair) = self.active_split().filter(|p| p.contains(id)) {
+            let other = pair.partner(id);
+            self.leave_split(id);
+            if let Some(other) = other.filter(|o| self.tab(o).is_some()) {
+                self.select(&other);
+            }
+            return;
+        }
+        if id != current.id && !self.can_join(id, &current.id) {
+            return self.select(id);
+        }
+        self.open_in_split(id);
     }
 
     /// Browser.canSplit: a pin can be split with (its page goes into the pair
@@ -294,7 +407,9 @@ impl Browser {
             } else {
                 let listed = tab.listed.get() == Some(true);
                 row.iter()
-                    .filter(|x| x.pin.borrow().is_some() && (listed || x.listed.get() != Some(true)))
+                    .filter(|x| {
+                        x.pin.borrow().is_some() && (listed || x.listed.get() != Some(true))
+                    })
                     .count()
             };
             row.insert(at, tab.clone());
@@ -414,7 +529,11 @@ pub fn drop_layer(
                     .filter(|l| !l.is_empty())
                     .unwrap_or_else(|| "New Tab".into())
             };
-            let carried = preview.source.as_deref().map(label).unwrap_or_else(|| "New Tab".into());
+            let carried = preview
+                .source
+                .as_deref()
+                .map(label)
+                .unwrap_or_else(|| "New Tab".into());
             let split = b.split_for(&preview.target);
             let mut row: Vec<(String, String, bool)> = split
                 .map(|s| s.tabs)
@@ -422,7 +541,10 @@ pub fn drop_layer(
                 .into_iter()
                 .filter(|id| Some(id) != preview.source.as_ref())
                 .map(|id| {
-                    let title = b.tab(&id).map(|t| t.label()).unwrap_or_else(|| "Page".into());
+                    let title = b
+                        .tab(&id)
+                        .map(|t| t.label())
+                        .unwrap_or_else(|| "Page".into());
                     (id, title, false)
                 })
                 .collect();

@@ -540,7 +540,13 @@ pub fn all() -> &'static [Command] {
                 Some(KeyCombo::cmd("p").shift()),
                 Action("float"),
             ),
-            c("view.sitePanel", "Show Side Panel", S::View, None, Do(|b| b.toggle_site_panel())),
+            c(
+                "view.sitePanel",
+                "Show Side Panel",
+                S::View,
+                None,
+                Do(|b| b.toggle_site_panel()),
+            ),
             c(
                 "view.dusk",
                 "Darken This Site",

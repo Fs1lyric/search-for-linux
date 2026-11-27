@@ -187,8 +187,7 @@ pub fn read() -> Vec<Space> {
     if keeps_order(&saved) {
         return spaces;
     }
-    let (first, rest): (Vec<Space>, Vec<Space>) =
-        spaces.into_iter().partition(|s| s.is_first());
+    let (first, rest): (Vec<Space>, Vec<Space>) = spaces.into_iter().partition(|s| s.is_first());
     first.into_iter().chain(rest).collect()
 }
 
@@ -204,8 +203,7 @@ pub fn read_profile(profile: &str) -> Vec<Space> {
         return mine;
     }
     let home = home_of(profile, mine.first().map(|s| s.id.clone()));
-    let (home_space, rest): (Vec<Space>, Vec<Space>) =
-        mine.into_iter().partition(|s| s.id == home);
+    let (home_space, rest): (Vec<Space>, Vec<Space>) = mine.into_iter().partition(|s| s.id == home);
     home_space.into_iter().chain(rest).collect()
 }
 
@@ -220,7 +218,10 @@ fn keeps_order(spaces: &[Space]) -> bool {
     let profiles: std::collections::BTreeSet<String> =
         spaces.iter().map(|s| s.profile_id()).collect();
     for profile in profiles {
-        let block: Vec<&Space> = spaces.iter().filter(|s| s.profile_id() == profile).collect();
+        let block: Vec<&Space> = spaces
+            .iter()
+            .filter(|s| s.profile_id() == profile)
+            .collect();
         let Some(first) = block.first() else { continue };
         let home = home_of(&profile, Some(first.id.clone()));
         if first.id != home {
@@ -399,7 +400,13 @@ impl Browser {
         gradient: Option<crate::space_gradient::SpaceGradient>,
     ) {
         let gradient = gradient.filter(|g| g.usable());
-        if self.spaces().iter().find(|s| s.id == id).map(|s| &s.gradient) == Some(&gradient) {
+        if self
+            .spaces()
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| &s.gradient)
+            == Some(&gradient)
+        {
             return;
         }
         self.edit_space(id, |s| s.gradient = gradient);
@@ -409,7 +416,13 @@ impl Browser {
     /// Subtle is kept as none, so the space reads and writes as before.
     pub fn set_space_strength(&self, id: &str, strength: crate::space_gradient::SpaceStrength) {
         let kept = (strength != crate::space_gradient::SpaceStrength::Subtle).then_some(strength);
-        if self.spaces().iter().find(|s| s.id == id).map(|s| s.strength) == Some(kept) {
+        if self
+            .spaces()
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| s.strength)
+            == Some(kept)
+        {
             return;
         }
         self.edit_space(id, |s| s.strength = kept);
