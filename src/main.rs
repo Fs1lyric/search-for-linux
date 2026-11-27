@@ -93,3 +93,4 @@ mod auto_scroll;
 mod wheel_glide;
 mod find;
 mod hidden;
+mod link_chooser;
