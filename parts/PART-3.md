@@ -17,3 +17,13 @@
   Headless: the pill checked by screenshot (up, and gone after 3 s). WebKitGTK refuses a real lock
   under Xvfb ("Pointer lock requires the window to have focus": no window manager), so the real
   click → lock → Escape path is unchecked; tools/xin.py gained `focus`.
+- 2026-11-27 (3): blocked_popups ← BlockedPopups (upstream's BlockedPopupsTests): openable/site/allows/
+  noting/label, Tab.blockedPopups + popupSites (a private tab's own, cleared when a new page commits),
+  Browser.popupsAllowed/openBlocked/allowPopups, the sign beside the tab's title with its menu (each
+  refused window to open, Always Allow for the site), and PopupSiteList in Settings › Privacy with
+  Remove. connect_create now gates on the click (PopupGesture.take → spent → popupsAllowed → noteBlocked)
+  and tells the gesture which tab it opened. Headless: a page opening two windows off a timer is refused,
+  the sign appears, and its menu lists both, newest first.
+  Owed (Part 5's browser.rs rework): WebKitGTK hands connect_create no asking frame, so an iframe's
+  window is matched against the page's own site, not the frame's; upstream's `middle`, `behind`,
+  peek/little/popup-window paths of createWebViewWith are still not ported.

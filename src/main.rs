@@ -4,6 +4,7 @@ mod address_line;
 mod app;
 mod archive;
 mod at_rest;
+mod blocked_popups;
 mod bookmarks;
 mod browser;
 mod browser_tab_edit;

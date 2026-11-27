@@ -23,6 +23,8 @@ pub enum Change {
     Picking,
     Offer,
     Field,
+    /// The marks beside the title changed (BlockedPopups' sign).
+    Look,
 }
 
 pub struct Tab {
@@ -73,6 +75,10 @@ pub struct Tab {
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
     pub floating: Cell<bool>,
+    /// Windows this page asked for and didn't get (BlockedPopups.swift).
+    pub blocked_popups: RefCell<Vec<crate::blocked_popups::BlockedPopup>>,
+    /// Sites a private tab allows pop-ups from, until it closes.
+    pub popup_sites: RefCell<std::collections::BTreeSet<String>>,
 }
 
 impl Tab {
@@ -119,6 +125,8 @@ impl Tab {
             reader: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
+            blocked_popups: RefCell::new(Vec::new()),
+            popup_sites: RefCell::new(std::collections::BTreeSet::new()),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
         tab.arm(None);
@@ -137,6 +145,11 @@ impl Tab {
 
     pub fn watch(&self, f: impl Fn(&Tab, Change) + 'static) {
         self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    /// A watcher-visible change from another module (BlockedPopups).
+    pub fn changed(&self, c: Change) {
+        self.tell(c)
     }
 
     fn tell(&self, c: Change) {
@@ -243,6 +256,8 @@ impl Tab {
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
+                        // A new page: what it was refused goes with it.
+                        t.blocked_popups.borrow_mut().clear();
                     }
                 }
             }

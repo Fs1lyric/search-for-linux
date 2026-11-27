@@ -155,6 +155,12 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .announcement { font-size: 12px; padding: 9px 15px; border-radius: 999px; background: @search_ground; color: @search_ink; box-shadow: 0 6px 18px alpha(black, 0.1), inset 0 0 0 1px @search_hairline; }
 .announcement .muted { color: @search_muted; }
 .pointer-lock-hint { font-size: 14px; font-weight: 500; color: white; padding: 0 18px; min-height: 36px; border-radius: 999px; background: alpha(black, 0.72); }
+.popup-sign { min-width: 17px; min-height: 15px; padding: 0; border-radius: 4px; color: alpha(@search_muted, 0.75); }
+.popup-sign:hover, .popup-sign:checked { color: @search_ink; background: alpha(@search_ink, 0.07); }
+.popup-menu-heading { font-size: 11px; font-weight: 500; color: @search_muted; padding: 11px 16px 3px 16px; }
+.popup-menu-list { padding: 6px; }
+.popup-menu-item { font-size: 12.5px; color: @search_ink; padding: 6px 10px; border-radius: 8px; }
+.popup-menu-item:hover { background: @search_wash; }
 .pointer-lock-hint .key { font-size: 12px; font-weight: 600; padding: 0 6px; min-height: 20px; border-radius: 5px; box-shadow: inset 0 0 0 1px alpha(white, 0.6); }
 .peek-shade { background: alpha(black, 0.22); }
 .peek { border-radius: 12px; background: @search_ground; box-shadow: 0 10px 30px alpha(black, 0.25); }
