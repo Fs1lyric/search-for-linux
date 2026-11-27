@@ -25,7 +25,7 @@ pub struct Questions {
     keep: gtk::Button,
     never: gtk::Button,
     pub accounts: gtk::Box,
-    list: gtk::ListBox,
+    list: Rc<crate::accounts::AccountList>,
     browser: BrowserRef,
 }
 
@@ -50,16 +50,9 @@ impl Questions {
         bar.append(&never);
         bar.set_visible(false);
 
-        let accounts = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        accounts.add_css_class("offers");
-        accounts.set_halign(gtk::Align::Start);
-        accounts.set_valign(gtk::Align::Start);
-        accounts.set_width_request(280);
-        let list = gtk::ListBox::new();
-        list.add_css_class("offer-list");
-        list.set_selection_mode(gtk::SelectionMode::None);
-        accounts.append(&list);
-        accounts.set_visible(false);
+        // The accounts under a sign-in box: AccountList (accounts.rs).
+        let list = crate::accounts::AccountList::new(browser);
+        let accounts = list.root.clone();
 
         let ask_bar = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         ask_bar.add_css_class("question");
@@ -270,64 +263,15 @@ impl Questions {
     }
 
     /// Under a sign-in box with the caret: this site's saved accounts, never
-    /// filled on their own (Settings › Passwords › Fill in).
+    /// filled on their own (Settings › Passwords › Fill in). Browser.hang
+    /// keeps the list; AccountList draws it.
     fn offer_accounts(&self) {
-        while let Some(r) = self.list.first_child() {
-            self.list.remove(&r);
-        }
         let Some(tab) = self.browser.active() else {
-            return self.accounts.set_visible(false);
+            return self.browser.drop_choice();
         };
-        let (Some(rect), Some(host)) = (*tab.field.borrow(), tab.page_host()) else {
-            return self.accounts.set_visible(false);
-        };
-        if !crate::prefs::with(|p| p.fills_passwords()) {
-            return self.accounts.set_visible(false);
-        }
-        let kept = crate::vault::kept_matching(&host, true);
-        if kept.is_empty() {
-            return self.accounts.set_visible(false);
-        }
-        let zoom = tab.built().map(|v| v.zoom_level()).unwrap_or(1.0);
-        let gap = if crate::prefs::with(|p| p.cards() && p.sidebar()) {
-            crate::design::metrics::CARD_GAP
-        } else {
-            0.0
-        };
-        self.accounts
-            .set_margin_start(((rect.0 * zoom) as i32).max(0));
-        self.accounts
-            .set_margin_top(((rect.1 + rect.3) * zoom + gap + 4.0) as i32);
-        for k in kept.into_iter().take(6) {
-            let row = gtk::ListBoxRow::new();
-            row.add_css_class("offer");
-            let b = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            let who = gtk::Label::new(Some(if k.user.is_empty() {
-                "(no user name)"
-            } else {
-                &k.user
-            }));
-            who.add_css_class("offer-title");
-            who.set_xalign(0.0);
-            let site = gtk::Label::new(Some(&k.host));
-            site.add_css_class("offer-address");
-            site.set_xalign(0.0);
-            b.append(&who);
-            b.append(&site);
-            row.set_child(Some(&b));
-            let click = gtk::GestureClick::new();
-            let t = tab.clone();
-            let box_ = self.accounts.clone();
-            click.connect_released(move |_, _, _, _| {
-                if let Some(login) = crate::vault::login(&k) {
-                    t.fill(&login.user, &login.password);
-                    crate::vault::touch(&login);
-                }
-                box_.set_visible(false);
-            });
-            row.add_controller(click);
-            self.list.append(&row);
-        }
-        self.accounts.set_visible(true);
+        let (passwords, name, wide) = tab.field_says.get();
+        let spot = *tab.field.borrow();
+        self.browser.hang(&tab, spot, passwords, name, wide);
+        self.list.draw();
     }
 }

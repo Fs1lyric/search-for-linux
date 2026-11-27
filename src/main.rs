@@ -62,6 +62,7 @@ mod site_search;
 mod sleep;
 mod spaces;
 mod space_routes;
+mod accounts;
 mod profiles;
 mod split;
 mod stage;
