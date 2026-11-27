@@ -9,6 +9,20 @@ use std::cell::RefCell;
 const SHEET: &str = r#"
 window.search { background: @search_frame; color: @search_ink; }
 window.search.launcher { background: transparent; }
+.link-chooser { padding: 6px; background: @search_ground; border-radius: 14px; box-shadow: 0 8px 24px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
+.link-chooser-heading { padding: 8px 12px 6px 12px; }
+.link-chooser-title { font-size: 13px; font-weight: 600; color: @search_ink; }
+.link-chooser-address, .link-chooser-always { font-size: 12px; color: @search_muted; }
+.link-chooser-always { color: @search_ink; }
+.link-chooser-gone { font-size: 12px; color: alpha(red, 0.8); }
+.link-chooser-row { padding: 4px 12px; border-radius: 9px; }
+.link-chooser-row.hovering { background: @search_hover; }
+.link-chooser-row.marked { background: @search_wash; }
+.link-chooser-dot { min-width: 26px; min-height: 26px; border-radius: 8px; -gtk-icon-size: 12px; color: @search_muted; }
+.link-chooser-name { font-size: 13px; color: @search_ink; }
+.link-chooser-digit { font-size: 12px; color: @search_muted; }
+.link-chooser-foot { padding: 9px 12px 6px 12px; margin-top: 6px; border-top: 1px solid @search_hairline; }
+.link-chooser-keys { font-size: 10.5px; color: @search_muted; }
 window.search.edge { background: @search_ground; }
 .side { background: transparent; padding: 0 10px 0 10px; }
 .side-band { min-height: 52px; }

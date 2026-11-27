@@ -212,6 +212,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             });
             return;
         }
+        // `link:URL`: an address handed over as another app would.
+        "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.
         "screen" => {
             let _ = std::process::Command::new("import")
