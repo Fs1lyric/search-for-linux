@@ -32,6 +32,8 @@ pub enum Event {
     TabOffers,
     /// The side panel opened, closed, or its page moved on (SidePanel.swift).
     SidePanel,
+    /// A line rose from the bottom, said one thing, and left (Browser.announce).
+    Announcement,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -84,6 +86,12 @@ pub struct Browser {
     pub selection_anchor: RefCell<Option<String>>,
     /// The address, in the tab itself (browser_tab_edit.rs).
     pub tab_edit: RefCell<crate::browser_tab_edit::TabEdit>,
+    /// What the line at the foot of the window says, while it says it.
+    pub announcement: RefCell<Option<String>>,
+    /// A file just saved: the line offers to show it.
+    pub announced_file: RefCell<Option<std::path::PathBuf>>,
+    /// The timer that takes the line away again.
+    hush: RefCell<Option<gtk::glib::SourceId>>,
 }
 
 impl Browser {
@@ -119,6 +127,9 @@ impl Browser {
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),
             tab_edit: RefCell::new(Default::default()),
+            announcement: RefCell::new(None),
+            announced_file: RefCell::new(None),
+            hush: RefCell::new(None),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -1119,5 +1130,37 @@ impl Browser {
                 session::write(false, &b.space.borrow(), &b.shape());
             }
         });
+    }
+}
+
+impl Browser {
+    /// A line that rises from the bottom, says one thing, and leaves: 1.7
+    /// seconds for a word, 4 for a file just saved, which it also offers to
+    /// show (ContentView.announcement).
+    pub fn announce(self: &Rc<Self>, text: &str) {
+        self.announce_file(text, None);
+    }
+
+    pub fn announce_file(self: &Rc<Self>, text: &str, file: Option<std::path::PathBuf>) {
+        let seconds = if file.is_none() { 1.7 } else { 4.0 };
+        *self.announcement.borrow_mut() = Some(text.to_string());
+        *self.announced_file.borrow_mut() = file;
+        if let Some(old) = self.hush.borrow_mut().take() {
+            old.remove();
+        }
+        self.tell(Event::Announcement);
+        let me = Rc::downgrade(self);
+        let work = gtk::glib::timeout_add_local_once(
+            std::time::Duration::from_secs_f64(seconds),
+            move || {
+                if let Some(b) = me.upgrade() {
+                    b.hush.borrow_mut().take();
+                    *b.announcement.borrow_mut() = None;
+                    *b.announced_file.borrow_mut() = None;
+                    b.tell(Event::Announcement);
+                }
+            },
+        );
+        *self.hush.borrow_mut() = Some(work);
     }
 }
