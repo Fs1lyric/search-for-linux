@@ -24,6 +24,17 @@ above/below by room, scrolls to the lit row; Browser.hang/chooseLogin/moveChoice
 4. Other parts are waiting on this one: Part 2's find bar wants PaneStage's focused pane, Part 4's
    History Clear… wants Spaces.history for its scopes. Note in here when each lands.
 
-Rules: `SEARCH_PROBE=part1` on every `cargo test` / `tools/headless.sh`, `CARGO_BUILD_JOBS=2`,
+## How to spend the run
+- **Commit `spaces_export.rs` first.** Those 702 lines are already written; wiring and committing
+  them is minutes of work and recovers the whole file if the run stops again. Nothing new starts
+  before it is in.
+- **Protect `PaneStage`.** It's the biggest file left (1,348) and the one the rest of the port and
+  the other parts want most. If the budget looks thin, PaneStage finished with `Swipe`/`SpaceSwipe`
+  untouched beats everything half-wired — that's why SpaceSwipe sits last.
+- **`CARGO_BUILD_JOBS=2` is for five parallel builds on a 7 GiB box.** Part 1 running alone can use
+  4 and build about twice as fast for the same tokens. Raise it while this is the only part running;
+  put it back to 2 if the other four are restarted.
+
+Rules: `SEARCH_PROBE=part1` on every `cargo test` / `tools/headless.sh`,
 add to shared files (main.rs, windows.rs, browser.rs, tab.rs, prefs.rs, shortcuts.rs, settings.rs)
 without rewriting them, a headless screenshot check per UI piece, small commits, no push.
