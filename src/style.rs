@@ -116,6 +116,22 @@ popover.menu contents { border-radius: 10px; }
 .split-half .tab-title { color: @search_muted; }
 .split-half.live .tab-title { color: @search_ink; }
 .split-half .shy-sign { -gtk-icon-size: 9px; color: @search_muted; }
+/* PaneStage: the pages' stage. Each page is a card with the window's ground
+   in the gutter between two; the one the keys go to wears no line (see
+   PaneStage.layout), the outline is the slot's own hairline. */
+.pane-stage { background: @search_ground; }
+.pane-stage > .pane { background: @search_ground; }
+.pane-divider { background: none; }
+/* SplitView's `whose`: whose page the other one is, on the page itself. */
+.pane-whose {
+  font-size: 11.5px;
+  color: @search_muted;
+  padding: 0 10px;
+  min-height: 22px;
+  border-radius: 11px;
+  background: @search_ground;
+  box-shadow: inset 0 0 0 1px @search_hairline;
+}
 .icon-tile.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
 .icon-tile.in-group { box-shadow: inset 2px 0 0 alpha(@search_ink, 0.18); }
 .icon-tile .plus { color: @search_muted; font-size: 15px; }

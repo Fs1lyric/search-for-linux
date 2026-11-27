@@ -701,6 +701,19 @@ fn actions(w: &Rc<Window>) {
     add(win, "split-add", move || b1.add_pane());
     let b1 = b.clone();
     add(win, "split-turn", move || b1.turn_split());
+    // The divider's menu (PaneDivider.menu).
+    let b1 = b.clone();
+    add(win, "split-swap", move || b1.swap_split());
+    let b1 = b.clone();
+    add(win, "split-even", move || b1.even_split());
+    let b1 = b.clone();
+    add(win, "split-separate", move || {
+        if let Some(t) = b1.active() {
+            b1.leave_split(&t.id);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "split-close", move || b1.close_split());
     let b1 = b.clone();
     add(win, "reader", move || {
         if let Some(t) = b1.active() {

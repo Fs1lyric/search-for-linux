@@ -51,6 +51,50 @@ impl TabSplit {
     }
 }
 
+/// TabSplit.least: no page narrower than this share of the stage.
+pub fn least(count: usize) -> f64 {
+    if count <= 2 { 0.2 } else { 0.1 }
+}
+
+/// TabSplit.clamp: no page narrower than its least share; shares that add
+/// up to 1.
+pub fn clamp(sizes: &[f64]) -> Vec<f64> {
+    if sizes.len() == 2 {
+        let first = if sizes[0].is_finite() { sizes[0] } else { 0.5 }.clamp(0.2, 0.8);
+        return vec![first, 1.0 - first];
+    }
+    let finite: Vec<f64> = sizes
+        .iter()
+        .map(|s| if s.is_finite() && *s > 0.0 { *s } else { 1.0 })
+        .collect();
+    let total: f64 = finite.iter().sum();
+    if total <= 0.0 {
+        return session::even(sizes.len());
+    }
+    let shares: Vec<f64> = finite.iter().map(|s| s / total).collect();
+    if shares.len() <= 2 {
+        return shares;
+    }
+    // Raise any page under its least share, taking the difference from the
+    // pages above it in proportion to what they have over theirs.
+    let least = least(shares.len());
+    let short: f64 = shares.iter().map(|s| (least - s).max(0.0)).sum();
+    if short <= 0.0 {
+        return shares;
+    }
+    let spare: f64 = shares.iter().map(|s| (s - least).max(0.0)).sum();
+    shares
+        .iter()
+        .map(|s| {
+            if *s < least {
+                least
+            } else {
+                s - (s - least) / spare * short
+            }
+        })
+        .collect()
+}
+
 impl Browser {
     pub fn active_split(&self) -> Option<TabSplit> {
         let id = self.active()?.id.clone();
@@ -143,6 +187,68 @@ impl Browser {
         }
         drop(s);
         self.save_soon();
+    }
+
+    /// Browser.setSplitSizes: each page's share, as the divider left them.
+    pub fn set_split_sizes(&self, id: &str, sizes: &[f64]) {
+        let Some(mut pair) = self.splits.borrow().iter().find(|s| s.id == id).cloned() else {
+            return;
+        };
+        if sizes.len() != pair.tabs.len() || !sizes.iter().all(|s| s.is_finite()) {
+            return;
+        }
+        let sizes = clamp(sizes);
+        if pair.sizes == sizes {
+            return;
+        }
+        pair.sizes = sizes;
+        self.replace_split(pair);
+    }
+
+    /// The divider's menu › Swap Pages.
+    pub fn swap_split(&self) {
+        let Some(pair) = self.active_split() else { return };
+        let members: Vec<crate::tab::TabRef> =
+            pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
+        if members.len() != pair.tabs.len() {
+            return;
+        }
+        let Some(start) = pair.tabs.first().and_then(|f| self.index(f)) else {
+            return;
+        };
+        let mut swapped = pair.clone();
+        swapped.tabs.reverse();
+        swapped.sizes.reverse();
+        self.replace_split(swapped);
+        let mut row: Vec<crate::tab::TabRef> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| !pair.contains(&t.id))
+            .cloned()
+            .collect();
+        let at = start.min(row.len());
+        for (i, t) in members.iter().rev().enumerate() {
+            row.insert(at + i, t.clone());
+        }
+        *self.tabs.borrow_mut() = row;
+        self.save_soon();
+        self.tell(Event::Tabs);
+    }
+
+    /// The divider's menu › Even Out, or a double-click on it.
+    pub fn even_split(&self) {
+        let Some(pair) = self.active_split() else { return };
+        self.set_split_sizes(&pair.id, &session::even(pair.tabs.len()));
+        self.tell(Event::Active);
+    }
+
+    /// The divider's menu › Close Both (Close All, of more than two).
+    pub fn close_split(&self) {
+        let Some(pair) = self.active_split() else { return };
+        for id in pair.tabs.clone() {
+            self.close(&id);
+        }
     }
 
     /// Browser.focusPane: a half of the pair on screen takes the keys, and
@@ -612,6 +718,45 @@ pub fn drop_layer(
 
 #[cfg(test)]
 mod tests {
+
+    /// SplitManyTests.testClampKeepsEveryPageVisible
+    #[test]
+    fn clamp_keeps_every_page_visible() {
+        let shares = super::clamp(&[0.9, 0.05, 0.05]);
+        assert!((shares.iter().sum::<f64>() - 1.0).abs() < 0.0001);
+        assert!(
+            shares.iter().all(|s| *s >= super::least(3) - 0.0001),
+            "{shares:?}"
+        );
+        let two = super::clamp(&[0.95, 0.05]);
+        assert!((two[0] - 0.8).abs() < 0.0001, "two as it always was");
+        assert!((two[1] - 0.2).abs() < 0.0001);
+    }
+
+    /// SplitManyTests.testPartnerIsTheNeighbour
+    #[test]
+    fn partner_is_the_neighbour() {
+        let ids: Vec<String> = (0..3).map(|_| crate::ids::uuid()).collect();
+        let split = super::TabSplit::new(ids.clone(), None);
+        assert_eq!(split.partner(&ids[0]).as_ref(), Some(&ids[1]));
+        assert_eq!(
+            split.partner(&ids[1]).as_ref(),
+            Some(&ids[2]),
+            "the one to its right"
+        );
+        assert_eq!(
+            split.partner(&ids[2]).as_ref(),
+            Some(&ids[1]),
+            "the last, the one to its left"
+        );
+        let two = super::TabSplit::new(vec![ids[0].clone(), ids[1].clone()], None);
+        assert_eq!(
+            two.partner(&ids[0]).as_ref(),
+            Some(&ids[1]),
+            "of two, the other, as ever"
+        );
+        assert_eq!(two.partner(&ids[1]).as_ref(), Some(&ids[0]));
+    }
     use super::*;
 
     #[test]
