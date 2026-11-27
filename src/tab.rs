@@ -472,6 +472,9 @@ impl Tab {
                 &[],
             )
         };
+        // At the start, so its pageshow runs ahead of the page's own
+        // (see kept_scroll.rs).
+        c.add_script(&search(crate::kept_scroll::SCRIPT, true));
         c.add_script(&search(&crate::curtain::picker(), true));
         c.add_script(&search(crate::float::WATCH, false));
         c.add_script(&webkit6::UserScript::for_world(
