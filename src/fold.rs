@@ -196,6 +196,7 @@ impl Fold {
         self.folded.set(folded);
         self.peeking.set(false);
         crate::store::settings().set(KEY, folded);
+        crate::prefs::told(KEY);
         if folded {
             // The page takes the column's room; the column waits off the edge.
             self.paned.set_start_child(gtk::Widget::NONE);
