@@ -252,6 +252,12 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     window.connect_close_request(move |_| {
         crate::links::window_closed(&b);
         ALL.with(|a| a.borrow_mut().retain(|w| !Rc::ptr_eq(&w.browser, &b)));
+        // Its tabs in small windows stay open: another window of this
+        // profile keeps them, so a quit still writes them down
+        // (LittleWindow.rehome).
+        if let Some(heir) = all().first().map(|w| w.browser.clone()) {
+            crate::little::rehome(&b, &heir);
+        }
         b.save_now();
         crate::store::settings().flush();
         crate::store::Disk::drain();
@@ -758,6 +764,20 @@ fn actions(w: &Rc<Window>) {
     add(win, "pin", move || {
         if let Some(t) = b1.active() {
             b1.toggle_pin(&t.id);
+        }
+    });
+    // Open in Small Window (Little.swift), on only with small windows
+    // turned on in Settings › General.
+    let b1 = b.clone();
+    add(win, "little-window", move || {
+        if let Some(t) = b1.active() {
+            b1.open_in_little_window(&t);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-little", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.open_in_little_window(&t);
         }
     });
     let b1 = b.clone();

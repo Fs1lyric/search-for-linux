@@ -1383,6 +1383,17 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                 Some("Duplicate Tab"),
                 Some(&format!("win.tab-duplicate::{id}")),
             );
+            // Only with small windows turned on in Settings › General:
+            // someone who never asked for them never sees them (TabBar's
+            // Open in Small Window).
+            if crate::prefs::with(|p| p.little_links())
+                && browser.tab(&id).is_some_and(|t| browser.liftable(&t))
+            {
+                menu.append(
+                    Some("Open in Small Window"),
+                    Some(&format!("win.tab-little::{id}")),
+                );
+            }
             // A web page, not a private tab's (SidePanel.openInSidePanel).
             if to_panel {
                 menu.append(
