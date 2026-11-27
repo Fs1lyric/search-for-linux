@@ -8,6 +8,33 @@ rows), Accounts (AccountList as GTK rows in Suggesting.choices order, Other acco
 above/below by room, scrolls to the lit row; Browser.hang/chooseLogin/moveChoice/takeLitChoice,
 ↓↑Return before the page; Focus carries name/wide; fillName).
 
+## 2026-11-27 (2)
+- `spaces_export.rs` wired and committed (906dac0), `Archive.of(profileID)` (ca79a26), SpaceGradient
+  core (026865d). SpaceGradient finished: the wash across the window (column, strip, ground round the
+  page as one line), the grain tile, and the Colour… picker (preview, colours, ready-made gradients,
+  Subtle/Rich/Vivid, custom gradient).
+- Tests: upstream's SpaceGradientTests has 24. 21 are ported and green. The 4 sync ones
+  (`testAGradientSyncsAsAnItemOfItsOwn`, `testAStrengthSyncsAsAnItemOfItsOwn`, the two
+  `AnOlderSearchCarries…`) have nothing to run against: Sync.swift/SyncMerge.swift/ICloudSync.swift are
+  in DROPPED.md as Mac-only. `testFoundInSettings` waits on `SettingsIndex.find`, which is Part 4's
+  Settings rebuild — space_routes.rs defers its own row the same way.
+- `side::space_menu(id, first)` extracted from the column's right-click handler, body unchanged, so the
+  ported test can ask what the menu holds (Colour… is an item, never a submenu). **Merge note: this moves
+  ~22 lines in side.rs; keep both sides and call the builder.**
+- Port differences, both written where they belong in the code:
+  - `makingSpace` (a new space's card wears no wash) has no counterpart: the column makes a space in a
+    dialog (windows.rs), not an inline card. Owed with SpaceSwipe's `spaceHeading`.
+  - Upstream's SpaceLookPopover refuses to open under SEARCH_PROBE ("a probe's window is never shown").
+    The port opens it, because the headless screenshot check needs it; GTK popovers are fine under Xvfb.
+- Fixed while checking: an un-anchored picker (`look:picker`, no icon right-clicked) parented itself to
+  the window and GTK dropped it off the foot of the screen. It now hangs from a spot 24 in from the foot
+  of the content, pointing out of the column's side, as SpaceLookPopover.show does.
+- New headless step `shotx:PATH` in app.rs: the whole X screen through ImageMagick. A GTK popover or menu
+  is a surface of its own, so the window's own snapshot can never see it — every part needs this to check
+  a popover.
+- Headless: the wash (column → ground carrying one gradient across the window, preset 3 at Rich) and the
+  picker open on it (preview "Dusk", the ring on the chosen gradient, the strength row).
+
 ## Start here (next run)
 1. **`src/spaces_export.rs` is uncommitted and unwired.** 702 lines, 6 tests, written against
    SpacesExport.swift but `mod spaces_export;` is missing from `main.rs` and it has never been

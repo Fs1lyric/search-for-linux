@@ -671,6 +671,1020 @@ pub fn grain_pixels(side: usize) -> Vec<u8> {
     pixels
 }
 
+
+// MARK: - the window
+
+use crate::browser::{Browser, BrowserRef, Event};
+use gtk::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+impl Browser {
+    /// What the chrome wears: the space on screen's look, with spaces off
+    /// nothing at all.
+    ///
+    /// Owed with SpaceSwipe: `spaceHeading` (the space a swipe is taking you
+    /// to, washed already) and `makingSpace` (the card for a new space has
+    /// no wash yet).
+    pub fn wash(&self) -> Option<SpaceLook> {
+        crate::prefs::with(|p| p.uses_spaces())
+            .then(|| self.wash_space().look())
+            .flatten()
+    }
+
+    /// The space the wash is of: the one on screen.
+    pub fn wash_space(&self) -> Space {
+        self.space()
+    }
+
+    /// How strongly the wash is drawn: the space on screen's strength.
+    pub fn wash_strength(&self) -> SpaceStrength {
+        if self.wash().is_none() {
+            SpaceStrength::Subtle
+        } else {
+            self.wash_space().wash_strength()
+        }
+    }
+
+    /// The wash's colour, when it is one of the colours rather than a
+    /// gradient.
+    pub fn wash_colour(&self) -> Option<i64> {
+        match self.wash() {
+            Some(SpaceLook::Colour(c)) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// A choice in the picker, made to the space at once: the window is the
+    /// preview. A colour (or none) takes the gradient away; a ready-made
+    /// gradient keeps the direction and grain the space's gradient had.
+    pub fn choose_look(&self, id: &str, choice: SpaceLookChoice) {
+        let Some(space) = self.spaces().into_iter().find(|s| s.id == id) else {
+            return;
+        };
+        let current = space.gradient.clone().filter(|g| g.usable());
+        match choice {
+            SpaceLookChoice::None => self.set_space_colour(id, 0),
+            SpaceLookChoice::Colour(colour) => self.set_space_colour(id, colour),
+            SpaceLookChoice::Preset(at) => {
+                let presets = SpaceGradient::presets();
+                let Some((_, preset)) = presets.get(at) else {
+                    return;
+                };
+                self.set_space_gradient(
+                    id,
+                    Some(SpaceGradient::made(
+                        preset.colours.clone(),
+                        current.as_ref().map(|g| g.angle).unwrap_or(DEFAULT_ANGLE),
+                        current.as_ref().is_some_and(|g| g.grain),
+                    )),
+                );
+            }
+            SpaceLookChoice::Custom => {
+                self.set_space_gradient(
+                    id,
+                    Some(current.unwrap_or_else(|| SpaceGradient::starting(space.colour))),
+                );
+            }
+        }
+    }
+
+    /// The space's own gradient changed by `change`: its current one, or a
+    /// first one from its colour.
+    pub fn edit_gradient(&self, id: &str, change: impl FnOnce(&mut SpaceGradient)) {
+        let Some(space) = self.spaces().into_iter().find(|s| s.id == id) else {
+            return;
+        };
+        let mut gradient = space
+            .gradient
+            .clone()
+            .filter(|g| g.usable())
+            .unwrap_or_else(|| SpaceGradient::starting(space.colour));
+        change(&mut gradient);
+        self.set_space_gradient(id, Some(gradient));
+    }
+
+    /// Back to a look as it was: Escape in the picker.
+    pub fn restore_look(
+        &self,
+        id: &str,
+        colour: i64,
+        gradient: Option<SpaceGradient>,
+        strength: Option<SpaceStrength>,
+    ) {
+        self.set_space_colour(id, colour);
+        if gradient.is_some() {
+            self.set_space_gradient(id, gradient);
+        }
+        self.set_space_strength(id, strength.unwrap_or(SpaceStrength::Subtle));
+    }
+}
+
+// MARK: - drawing
+
+/// A piece of chrome wearing the wash: the column, the strip, the ground
+/// round the page. Each shows its own stretch of the one line that runs
+/// across the window (see `span`).
+struct Painted {
+    browser: std::rc::Weak<Browser>,
+    widget: gtk::glib::WeakRef<gtk::Widget>,
+    class: String,
+}
+
+thread_local! {
+    static PAINTED: RefCell<Vec<Painted>> = const { RefCell::new(Vec::new()) };
+    static PROVIDER: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
+    static COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// This widget wears the space's wash from now on. Called as the window is
+/// built; the wash is drawn again whenever the space, the look or the
+/// window's size changes.
+pub fn wears_wash(browser: &BrowserRef, widget: &impl IsA<gtk::Widget>) {
+    let class = COUNT.with(|c| {
+        let n = c.get();
+        c.set(n + 1);
+        format!("washed-{n}")
+    });
+    let widget = widget.as_ref().clone();
+    widget.add_css_class(&class);
+    PAINTED.with(|p| {
+        p.borrow_mut().push(Painted {
+            browser: Rc::downgrade(browser),
+            widget: widget.downgrade(),
+            class,
+        })
+    });
+    // The window grew or shrank: each piece's stretch of the line moved.
+    let resized = |_: &gtk::Widget, _: &gtk::gdk::Rectangle| repaint_soon();
+    widget.connect_map(move |w| {
+        resized(w, &gtk::gdk::Rectangle::new(0, 0, 0, 0));
+    });
+    repaint_soon();
+}
+
+/// Drawn again once the layout has settled, so every piece is measured
+/// where it will be.
+pub fn repaint_soon() {
+    gtk::glib::idle_add_local_once(repaint);
+}
+
+/// The window's wash, every piece of chrome at once.
+pub fn repaint() {
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let dark = crate::style::dark();
+    let mut css = String::new();
+    PAINTED.with(|p| {
+        p.borrow_mut().retain(|painted| {
+            let (Some(browser), Some(widget)) = (painted.browser.upgrade(), painted.widget.upgrade())
+            else {
+                return false;
+            };
+            if std::env::var_os("SEARCH_TRACE").is_some() {
+                let (f, room) = frame_of(&widget);
+                eprintln!(
+                    "[wash] {} {} {f:?} room={room:?} mapped={} classes={:?}",
+                    painted.class,
+                    widget.type_().name(),
+                    widget.is_mapped(),
+                    widget.css_classes()
+                );
+            }
+            css.push_str(&piece(&browser, &widget, &painted.class, dark));
+            true
+        })
+    });
+    PROVIDER.with(|p| {
+        let mut p = p.borrow_mut();
+        let provider = p.get_or_insert_with(|| {
+            let provider = gtk::CssProvider::new();
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &provider,
+                gtk::STYLE_PROVIDER_PRIORITY_USER + 2,
+            );
+            provider
+        });
+        provider.load_from_string(&css);
+    });
+    if std::env::var_os("SEARCH_TRACE").is_some() {
+        let w = crate::windows::front();
+        eprintln!(
+            "[wash] spaces={:?} space={:?} look={:?}\n{css}",
+            crate::prefs::with(|p| p.uses_spaces()),
+            w.as_ref().map(|w| w.browser.space().name.clone()),
+            w.as_ref().and_then(|w| w.browser.wash()),
+        );
+    }
+}
+
+/// One piece's rule: nothing at all, the colour at its strength, or its
+/// stretch of the gradient.
+fn piece(browser: &BrowserRef, widget: &gtk::Widget, class: &str, dark: bool) -> String {
+    let Some(look) = browser.wash() else {
+        return format!(".{class} {{ background-image: none; }}\n");
+    };
+    let strength = browser.wash_strength();
+    let alpha = strength.opacity(dark);
+    let grain = |gradient: &SpaceGradient| {
+        if !gradient.grain {
+            return String::new();
+        }
+        grain_file(strength.grain(dark))
+            .map(|f| format!("url(\"file://{}\"), ", f.display()))
+            .unwrap_or_default()
+    };
+    match look {
+        SpaceLook::Colour(colour) => {
+            let c = spaces::COLOURS[colour as usize];
+            let toned = strength.tone(&OKLab::rgb(c.0, c.1, c.2), dark);
+            let (r, g, b) = toned.srgb();
+            format!(
+                ".{class} {{ background-image: linear-gradient(rgba({},{},{},{alpha:.4}), rgba({},{},{},{alpha:.4})); }}\n",
+                (r * 255.0).round() as i64,
+                (g * 255.0).round() as i64,
+                (b * 255.0).round() as i64,
+                (r * 255.0).round() as i64,
+                (g * 255.0).round() as i64,
+                (b * 255.0).round() as i64,
+            )
+        }
+        SpaceLook::Gradient(gradient) => {
+            let (frame, room) = frame_of(widget);
+            let (t0, t1) = gradient.span(frame, room);
+            let lab: Vec<OKLab> = gradient
+                .drawn()
+                .into_iter()
+                .map(|c| strength.tone(&c, dark))
+                .collect();
+            if lab.len() < 2 {
+                return format!(".{class} {{ background-image: none; }}\n");
+            }
+            let count = 24;
+            let stops: Vec<String> = (0..count)
+                .map(|step| {
+                    let s = step as f64 / (count - 1) as f64;
+                    let t = (t0 + (t1 - t0) * s).clamp(0.0, 1.0);
+                    let (r, g, b) = OKLab::along(&lab, t).srgb();
+                    format!(
+                        "rgba({},{},{},{alpha:.4}) {:.3}%",
+                        (r * 255.0).round() as i64,
+                        (g * 255.0).round() as i64,
+                        (b * 255.0).round() as i64,
+                        s * 100.0
+                    )
+                })
+                .collect();
+            format!(
+                ".{class} {{ background-image: {}linear-gradient({}deg, {}); }}\n",
+                grain(&gradient),
+                gradient.angle.round() as i64,
+                stops.join(", ")
+            )
+        }
+    }
+}
+
+/// Where a piece sits in its window, and how big the window is.
+fn frame_of(widget: &gtk::Widget) -> (Rect, (f64, f64)) {
+    let Some(root) = widget.root() else {
+        return (Rect::default(), (0.0, 0.0));
+    };
+    let room = (
+        root.width() as f64,
+        root.height() as f64,
+    );
+    let at = widget
+        .compute_point(&root, &gtk::graphene::Point::new(0.0, 0.0))
+        .map(|p| (p.x() as f64, p.y() as f64))
+        .unwrap_or((0.0, 0.0));
+    (
+        Rect {
+            x: at.0,
+            y: at.1,
+            w: widget.width() as f64,
+            h: widget.height() as f64,
+        },
+        room,
+    )
+}
+
+/// The grain as a file the stylesheet can tile, written once per strength.
+fn grain_file(opacity: f64) -> Option<std::path::PathBuf> {
+    let side = 128usize;
+    let folder = crate::store::cache_folder();
+    let file = folder.join(format!("grain-{:.3}.png", opacity));
+    if file.exists() {
+        return Some(file);
+    }
+    std::fs::create_dir_all(&folder).ok()?;
+    // Un-premultiplied, as a PNG holds it: white or black, the noise's own
+    // alpha scaled by how much of the tile shows.
+    let premultiplied = grain_pixels(side);
+    let mut pixels = vec![0u8; side * side * 4];
+    for i in 0..(side * side) {
+        let a = premultiplied[i * 4 + 3];
+        let light = premultiplied[i * 4] > 0;
+        let ink: u8 = if light { 255 } else { 0 };
+        pixels[i * 4] = ink;
+        pixels[i * 4 + 1] = ink;
+        pixels[i * 4 + 2] = ink;
+        pixels[i * 4 + 3] = (a as f64 * opacity).round().clamp(0.0, 255.0) as u8;
+    }
+    let bytes = gtk::glib::Bytes::from_owned(pixels);
+    let pixbuf = gtk::gdk_pixbuf::Pixbuf::from_bytes(
+        &bytes,
+        gtk::gdk_pixbuf::Colorspace::Rgb,
+        true,
+        8,
+        side as i32,
+        side as i32,
+        side as i32 * 4,
+    );
+    pixbuf.savev(&file, "png", &[]).ok()?;
+    Some(file)
+}
+
+/// The window's pieces follow the space, the look and the window's size.
+pub fn watch(browser: &BrowserRef, window: &gtk::ApplicationWindow) {
+    browser.watch(|_, e| {
+        if matches!(e, Event::Space | Event::Tabs) {
+            repaint_soon();
+        }
+    });
+    for key in ["default-width", "default-height", "maximized", "fullscreened"] {
+        window.connect_notify_local(Some(key), |_, _| repaint_soon());
+    }
+    crate::prefs::watch(|k| {
+        if matches!(k, "spaces" | "look" | "sidebar" | "layout.cards") {
+            repaint_soon();
+        }
+    });
+}
+
+
+// MARK: - the picker
+
+/// The dot every choice is drawn as: one size for all of them, with a ring
+/// round the one chosen (ColourSwatches.dot).
+pub const DOT: i32 = 22;
+pub const PICKER_WIDTH: i32 = 288;
+
+/// A swatch: a 22 dot filled by `fill`, 3 of padding and a ring when it is
+/// the one the space wears.
+fn swatch(
+    name: &str,
+    selected: bool,
+    fill: impl Fn(&gtk::cairo::Context, f64, f64, bool) + 'static,
+    run: impl Fn() + 'static,
+) -> gtk::Button {
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(DOT + 6);
+    area.set_content_height(DOT + 6);
+    let dark = crate::style::dark();
+    area.set_draw_func(move |_, cr, w, h| {
+        let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+        fill(cr, cx, cy, dark);
+        if selected {
+            let ink = if dark { 1.0 } else { 0.0 };
+            cr.set_source_rgba(ink, ink, ink, 0.75);
+            cr.set_line_width(1.5);
+            cr.arc(cx, cy, DOT as f64 / 2.0 + 2.25, 0.0, std::f64::consts::TAU);
+            let _ = cr.stroke();
+        }
+    });
+    let button = gtk::Button::new();
+    button.set_child(Some(&area));
+    button.add_css_class("flat");
+    button.add_css_class("swatch");
+    button.set_tooltip_text(Some(name));
+    button.update_property(&[gtk::accessible::Property::Label(name)]);
+    button.connect_clicked(move |_| run());
+    button
+}
+
+fn fill_circle(cr: &gtk::cairo::Context, cx: f64, cy: f64, rgb: (f64, f64, f64)) {
+    cr.set_source_rgb(rgb.0, rgb.1, rgb.2);
+    cr.arc(cx, cy, DOT as f64 / 2.0, 0.0, std::f64::consts::TAU);
+    let _ = cr.fill();
+}
+
+/// The solid colours used by both the Space and tab group pickers: the
+/// first is None, a ring with a stroke through it.
+pub fn colour_swatches(selected: Option<i64>, choose: impl Fn(i64) + 'static) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let choose = Rc::new(choose);
+    for index in 0..spaces::COLOURS.len() as i64 {
+        let c = spaces::COLOURS[index as usize];
+        let run = choose.clone();
+        let button = swatch(
+            spaces::COLOUR_NAMES[index as usize],
+            selected == Some(index),
+            move |cr, cx, cy, dark| {
+                if index == 0 {
+                    let faint = if dark { 1.0 } else { 0.0 };
+                    cr.set_source_rgba(faint, faint, faint, 0.18);
+                    cr.set_line_width(1.0);
+                    cr.arc(cx, cy, DOT as f64 / 2.0, 0.0, std::f64::consts::TAU);
+                    let _ = cr.stroke();
+                    let half = (DOT as f64 - 4.0) / 2.0 / std::f64::consts::SQRT_2;
+                    cr.move_to(cx - half, cy + half);
+                    cr.line_to(cx + half, cy - half);
+                    let _ = cr.stroke();
+                } else {
+                    fill_circle(cr, cx, cy, c);
+                }
+            },
+            move || run(index),
+        );
+        row.append(&button);
+    }
+    row
+}
+
+/// A dot filled with a gradient, for the ready-made ones and the wells.
+fn gradient_dot(cr: &gtk::cairo::Context, cx: f64, cy: f64, lab: &[OKLab]) {
+    let r = DOT as f64 / 2.0;
+    let pattern = gtk::cairo::LinearGradient::new(cx - r, cy - r, cx + r, cy + r);
+    for step in 0..8 {
+        let t = step as f64 / 7.0;
+        let (red, green, blue) = OKLab::along(lab, t).srgb();
+        pattern.add_color_stop_rgb(t, red, green, blue);
+    }
+    cr.arc(cx, cy, r, 0.0, std::f64::consts::TAU);
+    let _ = cr.set_source(&pattern);
+    let _ = cr.fill();
+}
+
+fn section(title: &str, content: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let label = gtk::Label::new(Some(title));
+    label.set_xalign(0.0);
+    label.add_css_class("picker-title");
+    column.append(&label);
+    column.append(content);
+    column
+}
+
+/// Subtle, Rich or Vivid, for the colour and the gradient alike, in a small
+/// segmented row. With no colour there is nothing to strengthen: shown, but
+/// not to be had.
+fn strength_control(browser: &BrowserRef, id: &str) -> gtk::Box {
+    let space = space_of(browser, id);
+    let current = space.wash_strength();
+    let off = space.look_choice() == SpaceLookChoice::None;
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    row.add_css_class("segmented");
+    for strength in SpaceStrength::ALL {
+        let on = current == strength;
+        let button = gtk::Button::with_label(strength.name());
+        button.add_css_class("flat");
+        button.add_css_class("segment");
+        button.set_hexpand(true);
+        if on {
+            button.add_css_class("on");
+        }
+        let (b, id) = (browser.clone(), id.to_string());
+        button.connect_clicked(move |_| {
+            b.set_space_strength(&id, strength);
+            reopen_picker(&b);
+        });
+        row.append(&button);
+    }
+    row.set_sensitive(!off);
+    row.set_tooltip_text(Some(if off {
+        "Choose a colour or a gradient first"
+    } else {
+        "How strongly the space's colour shows"
+    }));
+    row
+}
+
+fn space_of(browser: &BrowserRef, id: &str) -> Space {
+    browser
+        .spaces()
+        .into_iter()
+        .find(|s| s.id == id)
+        .unwrap_or_else(|| browser.space())
+}
+
+/// The space's icon on its look, as large as the eye needs to see which it
+/// is, and the look's name.
+fn preview(browser: &BrowserRef, id: &str) -> gtk::Widget {
+    let space = space_of(browser, id);
+    let dark = crate::style::dark();
+    let look = space.look();
+    let strength = space.wash_strength();
+    let area = gtk::DrawingArea::new();
+    area.set_content_height(76);
+    area.set_hexpand(true);
+    area.add_css_class("picker-preview");
+    area.set_draw_func(move |_, cr, w, h| {
+        let (w, h) = (w as f64, h as f64);
+        let radius = 12.0;
+        rounded(cr, 0.0, 0.0, w, h, radius);
+        let ground = if dark { 0.075 } else { 0.955 };
+        cr.set_source_rgb(ground, ground, ground);
+        let _ = cr.fill_preserve();
+        match &look {
+            Some(SpaceLook::Colour(colour)) => {
+                let c = spaces::COLOURS[*colour as usize];
+                let toned = strength.tone(&OKLab::rgb(c.0, c.1, c.2), dark);
+                let (r, g, b) = toned.srgb();
+                cr.set_source_rgba(r, g, b, strength.opacity(dark));
+                let _ = cr.fill_preserve();
+            }
+            Some(SpaceLook::Gradient(gradient)) => {
+                let lab: Vec<OKLab> = gradient
+                    .drawn()
+                    .into_iter()
+                    .map(|c| strength.tone(&c, dark))
+                    .collect();
+                let ((sx, sy), (ex, ey)) = gradient.points(
+                    Rect {
+                        x: 0.0,
+                        y: 0.0,
+                        w,
+                        h,
+                    },
+                    (0.0, 0.0),
+                );
+                let pattern =
+                    gtk::cairo::LinearGradient::new(sx * w, sy * h, ex * w, ey * h);
+                for step in 0..24 {
+                    let t = step as f64 / 23.0;
+                    let (r, g, b) = OKLab::along(&lab, t).srgb();
+                    pattern.add_color_stop_rgba(t, r, g, b, strength.opacity(dark));
+                }
+                let _ = cr.set_source(&pattern);
+                let _ = cr.fill_preserve();
+            }
+            None => {}
+        }
+        let hair = if dark { 1.0 } else { 0.0 };
+        cr.set_source_rgba(hair, hair, hair, 0.12);
+        cr.set_line_width(1.0);
+        let _ = cr.stroke();
+    });
+    let stack = gtk::Overlay::new();
+    stack.set_child(Some(&area));
+    let icon = gtk::Image::from_icon_name(spaces::gtk_icon(space.symbol()));
+    icon.set_pixel_size(20);
+    icon.set_halign(gtk::Align::Center);
+    icon.set_valign(gtk::Align::Center);
+    stack.add_overlay(&icon);
+    let name = gtk::Label::new(Some(&space.look_name()));
+    name.add_css_class("picker-title");
+    name.set_halign(gtk::Align::Start);
+    name.set_valign(gtk::Align::End);
+    name.set_margin_start(10);
+    name.set_margin_bottom(8);
+    stack.add_overlay(&name);
+    stack.update_property(&[gtk::accessible::Property::Label(&format!(
+        "{}: {}",
+        space.name,
+        space.look_name()
+    ))]);
+    stack.upcast()
+}
+
+fn rounded(cr: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    let half = std::f64::consts::FRAC_PI_2;
+    cr.new_sub_path();
+    cr.arc(x + w - r, y + r, r, -half, 0.0);
+    cr.arc(x + w - r, y + h - r, r, 0.0, half);
+    cr.arc(x + r, y + h - r, r, half, std::f64::consts::PI);
+    cr.arc(x + r, y + r, r, std::f64::consts::PI, 1.5 * std::f64::consts::PI);
+    cr.close_path();
+}
+
+/// Up, up and right, right… the eight ways a gradient can run.
+pub const DIRECTIONS: [(f64, &str, &str); 8] = [
+    (0.0, "go-up-symbolic", "Up"),
+    (45.0, "go-up-symbolic", "Up and right"),
+    (90.0, "go-next-symbolic", "Right"),
+    (135.0, "go-down-symbolic", "Down and right"),
+    (180.0, "go-down-symbolic", "Down"),
+    (225.0, "go-down-symbolic", "Down and left"),
+    (270.0, "go-previous-symbolic", "Left"),
+    (315.0, "go-up-symbolic", "Up and left"),
+];
+
+/// Which well the swatches below set: kept while the picker is up.
+thread_local! {
+    static WELL: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static SHOWN: RefCell<Option<(gtk::Popover, Before)>> = const { RefCell::new(None) };
+    static CUSTOM_OPEN: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
+/// What the space wore when the picker opened: Escape puts it back.
+#[derive(Clone)]
+struct Before {
+    id: String,
+    colour: i64,
+    gradient: Option<SpaceGradient>,
+    strength: Option<SpaceStrength>,
+}
+
+/// A gradient of one's own: the wells, every swatch, the direction and the
+/// grain.
+fn custom(browser: &BrowserRef, id: &str) -> gtk::Box {
+    let space = space_of(browser, id);
+    let gradient = space.shown_gradient();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 12);
+
+    let wells = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let well = WELL.with(|w| w.get()).min(gradient.colours.len().saturating_sub(1));
+    for (index, hex) in gradient.colours.iter().enumerate() {
+        let lab = OKLab::hex(hex).unwrap_or_default();
+        let (b, _id) = (browser.clone(), id.to_string());
+        let button = swatch(
+            &format!("Colour {}", index + 1),
+            well == index,
+            move |cr, cx, cy, _| fill_circle(cr, cx, cy, lab.srgb()),
+            move || {
+                WELL.with(|w| w.set(index));
+                reopen_picker(&b);
+            },
+        );
+        wells.append(&button);
+    }
+    let count = gradient.colours.len();
+    let (b, sid) = (browser.clone(), id.to_string());
+    let round_button = if count < MOST {
+        let button = round_icon("list-add-symbolic", "Add a Colour");
+        button.connect_clicked(move |_| {
+            b.edit_gradient(&sid, |g| {
+                let last = g.colours.last().cloned().unwrap_or_else(|| {
+                    SpaceGradient::swatches().remove(0).1
+                });
+                g.colours.push(last);
+            });
+            WELL.with(|w| w.set(count.min(MOST - 1)));
+            reopen_picker(&b);
+        });
+        button
+    } else {
+        let button = round_icon("list-remove-symbolic", "Remove the Last Colour");
+        button.connect_clicked(move |_| {
+            b.edit_gradient(&sid, |g| {
+                g.colours.pop();
+            });
+            WELL.with(|w| w.set(w.get().min(count.saturating_sub(2))));
+            reopen_picker(&b);
+        });
+        button
+    };
+    wells.append(&round_button);
+    column.append(&wells);
+
+    let grid = gtk::Grid::new();
+    grid.set_row_spacing(10);
+    grid.set_column_spacing(10);
+    for (at, (name, hex)) in SpaceGradient::swatches().into_iter().enumerate() {
+        let lab = OKLab::hex(&hex).unwrap_or_default();
+        let on = gradient.colours.get(well) == Some(&hex);
+        let (b, sid, pick) = (browser.clone(), id.to_string(), hex.clone());
+        let button = swatch(
+            name,
+            false,
+            move |cr, cx, cy, _| {
+                fill_circle(cr, cx, cy, lab.srgb());
+                if on {
+                    cr.set_source_rgb(1.0, 1.0, 1.0);
+                    cr.set_line_width(2.0);
+                    cr.move_to(cx - 4.0, cy);
+                    cr.line_to(cx - 1.0, cy + 3.5);
+                    cr.line_to(cx + 4.5, cy - 3.0);
+                    let _ = cr.stroke();
+                }
+            },
+            move || {
+                let well = WELL.with(|w| w.get());
+                let pick = pick.clone();
+                b.edit_gradient(&sid, move |g| {
+                    if well < g.colours.len() {
+                        g.colours[well] = pick;
+                    }
+                });
+                reopen_picker(&b);
+            },
+        );
+        grid.attach(&button, (at % 7) as i32, (at / 7) as i32, 1, 1);
+    }
+    column.append(&grid);
+
+    let ways = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    ways.add_css_class("segmented");
+    for (angle, icon, name) in DIRECTIONS {
+        let on = gradient.angle.round() as i64 == angle as i64;
+        let button = gtk::Button::new();
+        let image = gtk::Image::from_icon_name(icon);
+        image.set_pixel_size(10);
+        // The diagonals have no icon of their own on the desktop: the
+        // nearest arrow, turned.
+        if angle % 90.0 != 0.0 {
+            image.set_tooltip_text(Some(name));
+        }
+        button.set_child(Some(&image));
+        button.add_css_class("flat");
+        button.add_css_class("segment");
+        button.set_tooltip_text(Some(name));
+        button.set_hexpand(true);
+        if on {
+            button.add_css_class("on");
+        }
+        let (b, sid) = (browser.clone(), id.to_string());
+        button.connect_clicked(move |_| {
+            b.edit_gradient(&sid, |g| g.angle = angle);
+            reopen_picker(&b);
+        });
+        ways.append(&button);
+    }
+    column.append(&ways);
+
+    // On glass the glass's own Grain, above, is the grain there is.
+    if !crate::prefs::with(|p| p.glass()) {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let label = gtk::Label::new(Some("Grain"));
+        label.set_hexpand(true);
+        label.set_xalign(0.0);
+        row.append(&label);
+        let switch = gtk::Switch::new();
+        switch.set_active(gradient.grain);
+        switch.set_valign(gtk::Align::Center);
+        let (b, sid) = (browser.clone(), id.to_string());
+        switch.connect_state_set(move |_, on| {
+            b.edit_gradient(&sid, |g| g.grain = on);
+            gtk::glib::Propagation::Proceed
+        });
+        row.append(&switch);
+        column.append(&row);
+    }
+    column
+}
+
+fn round_icon(icon: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::from_icon_name(icon);
+    button.add_css_class("flat");
+    button.add_css_class("round-swatch");
+    button.set_tooltip_text(Some(name));
+    button.set_valign(gtk::Align::Center);
+    button
+}
+
+/// One of the glass's amounts: its name, and under it a plain slider.
+fn glass_slider(name: &str, value: f64, set: impl Fn(f64) + 'static) -> gtk::Box {
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    let label = gtk::Label::new(Some(name));
+    label.set_xalign(0.0);
+    column.append(&label);
+    let slider = gtk::Scale::with_range(gtk::Orientation::Horizontal, 0.0, 1.0, 0.01);
+    slider.set_draw_value(false);
+    slider.set_value(value);
+    slider.update_property(&[gtk::accessible::Property::Label(name)]);
+    slider.connect_value_changed(move |s| set(s.value()));
+    column.append(&slider);
+    column
+}
+
+/// Colour…: everything a space can wear, in one popover by its icon. At the
+/// top, the space's icon on its look and the look's name; under it the
+/// colours with None, then the ready-made gradients, then a gradient of
+/// one's own, folded until wanted. The ring is on what the space has. Every
+/// pick is made to the space at once, so the window is the preview too; a
+/// click elsewhere keeps it, Escape puts back what was there.
+pub fn picker(browser: &BrowserRef, id: &str) -> gtk::Widget {
+    let space = space_of(browser, id);
+    let choice = space.look_choice();
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 16);
+    column.add_css_class("look-picker");
+    column.set_size_request(PICKER_WIDTH, -1);
+    column.append(&preview(browser, id));
+
+    let solid = match choice {
+        SpaceLookChoice::None => Some(0),
+        SpaceLookChoice::Colour(index) => Some(index),
+        _ => None,
+    };
+    let (b, sid) = (browser.clone(), id.to_string());
+    let colours = colour_swatches(solid, move |index| {
+        b.choose_look(
+            &sid,
+            if index == 0 {
+                SpaceLookChoice::None
+            } else {
+                SpaceLookChoice::Colour(index)
+            },
+        );
+        reopen_picker(&b);
+    });
+    column.append(&section("Colour", &colours));
+
+    let presets_row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    for (at, (name, preset)) in SpaceGradient::presets().into_iter().enumerate() {
+        let lab = preset.drawn();
+        let (b, sid) = (browser.clone(), id.to_string());
+        let button = swatch(
+            name,
+            choice == SpaceLookChoice::Preset(at),
+            move |cr, cx, cy, _| gradient_dot(cr, cx, cy, &lab),
+            move || {
+                b.choose_look(&sid, SpaceLookChoice::Preset(at));
+                reopen_picker(&b);
+            },
+        );
+        presets_row.append(&button);
+    }
+    column.append(&section("Gradient", &presets_row));
+    column.append(&section("Strength", &strength_control(browser, id)));
+
+    // With the window as glass (Settings › Appearance › Window › Glass):
+    // how much of the colour lies over it, and its grain. For every space
+    // alike, as the glass is the window's.
+    if crate::prefs::with(|p| p.glass()) {
+        let box_ = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        box_.append(&glass_slider(
+            "Transparency",
+            crate::prefs::with(|p| p.glass_clear()),
+            |v| crate::prefs::with(|p| p.set_glass_clear(v)),
+        ));
+        box_.append(&glass_slider(
+            "Grain",
+            crate::prefs::with(|p| p.glass_grain()),
+            |v| crate::prefs::with(|p| p.set_glass_grain(v)),
+        ));
+        column.append(&section("Glass", &box_));
+    }
+
+    let folded = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    let open = CUSTOM_OPEN.with(|c| c.get()).unwrap_or(choice == SpaceLookChoice::Custom);
+    let head = gtk::Button::new();
+    head.add_css_class("flat");
+    head.add_css_class("picker-fold");
+    let head_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let chevron = gtk::Image::from_icon_name(if open {
+        "pan-down-symbolic"
+    } else {
+        "pan-end-symbolic"
+    });
+    chevron.set_pixel_size(9);
+    head_row.append(&chevron);
+    let head_text = gtk::Label::new(Some("Custom gradient"));
+    head_row.append(&head_text);
+    if choice == SpaceLookChoice::Custom {
+        let dot = gtk::DrawingArea::new();
+        dot.set_content_width(5);
+        dot.set_content_height(5);
+        dot.set_valign(gtk::Align::Center);
+        let dark = crate::style::dark();
+        dot.set_draw_func(move |_, cr, w, h| {
+            let ink = if dark { 1.0 } else { 0.0 };
+            cr.set_source_rgba(ink, ink, ink, 0.7);
+            cr.arc(w as f64 / 2.0, h as f64 / 2.0, 2.5, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+        });
+        dot.update_property(&[gtk::accessible::Property::Label("Chosen")]);
+        head_row.append(&dot);
+    }
+    head.set_child(Some(&head_row));
+    let b = browser.clone();
+    head.connect_clicked(move |_| {
+        CUSTOM_OPEN.with(|c| c.set(Some(!c.get().unwrap_or(false))));
+        reopen_picker(&b);
+    });
+    folded.append(&head);
+    if open {
+        folded.append(&custom(browser, id));
+    }
+    column.append(&folded);
+    column.upcast()
+}
+
+/// The picker, shown by the space's icon where its menu was opened.
+pub fn show_picker(browser: &BrowserRef) {
+    show_picker_at(browser, None);
+}
+
+/// Where the space's menu was last opened: the icon.
+thread_local! {
+    static ANCHOR: RefCell<Option<gtk::Widget>> = const { RefCell::new(None) };
+}
+
+pub fn set_anchor(widget: Option<&gtk::Widget>) {
+    ANCHOR.with(|a| *a.borrow_mut() = widget.cloned());
+}
+
+fn show_picker_at(browser: &BrowserRef, anchor: Option<gtk::Widget>) {
+    let Some(window) = crate::windows::of(browser).map(|w| w.window.clone()) else {
+        return;
+    };
+    close_picker();
+    let space = browser.space();
+    let before = Before {
+        id: space.id.clone(),
+        colour: space.colour,
+        gradient: space.gradient.clone(),
+        strength: space.strength,
+    };
+    let popover = gtk::Popover::new();
+    popover.add_css_class("look-popover");
+    popover.set_child(Some(&picker(browser, &space.id)));
+    let at = anchor
+        .or_else(|| ANCHOR.with(|a| a.borrow().clone()))
+        .filter(|w| w.root().map(|r| r.upcast::<gtk::Widget>() == window.clone().upcast::<gtk::Widget>()).unwrap_or(false));
+    match at {
+        Some(w) => popover.set_parent(&w),
+        None => {
+            // No icon to hang from (the picker asked for by itself, as the
+            // headless steps do): upstream hangs it from a spot 24 in from
+            // the foot of the content, pointing out of the column's side,
+            // never off the window's edge.
+            popover.set_parent(&window);
+            let (right, sidebar) = crate::prefs::with(|p| {
+                (
+                    p.side_position() == crate::prefs::SidebarPosition::Right,
+                    p.sidebar(),
+                )
+            });
+            let x = if sidebar && right {
+                (window.width() - 24).max(0)
+            } else {
+                24
+            };
+            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
+                x,
+                (window.height() - 24).max(0),
+                1,
+                1,
+            )));
+            popover.set_position(match (sidebar, right) {
+                (true, false) => gtk::PositionType::Right,
+                (true, true) => gtk::PositionType::Left,
+                _ => gtk::PositionType::Top,
+            });
+        }
+    }
+    // Escape puts back what the space had; a click elsewhere keeps it.
+    let keys = gtk::EventControllerKey::new();
+    let (b, undo) = (browser.clone(), before.clone());
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Escape {
+            b.restore_look(&undo.id, undo.colour, undo.gradient.clone(), undo.strength);
+            close_picker();
+            return gtk::glib::Propagation::Stop;
+        }
+        gtk::glib::Propagation::Proceed
+    });
+    popover.add_controller(keys);
+    popover.connect_closed(|p| {
+        let p = p.clone();
+        SHOWN.with(|s| {
+            let mut s = s.borrow_mut();
+            if s.as_ref().is_some_and(|(shown, _)| shown == &p) {
+                *s = None;
+            }
+        });
+        CUSTOM_OPEN.with(|c| c.set(None));
+        gtk::glib::idle_add_local_once(move || p.unparent());
+    });
+    SHOWN.with(|s| *s.borrow_mut() = Some((popover.clone(), before)));
+    popover.popup();
+}
+
+/// A pick made: the picker is drawn again with the ring where it belongs,
+/// keeping what it was put back to.
+fn reopen_picker(browser: &BrowserRef) {
+    let shown = SHOWN.with(|s| s.borrow().clone());
+    let Some((popover, before)) = shown else {
+        return;
+    };
+    popover.set_child(Some(&picker(browser, &before.id)));
+}
+
+pub fn close_picker() {
+    let shown = SHOWN.with(|s| s.borrow_mut().take());
+    if let Some((popover, _)) = shown {
+        popover.popdown();
+        popover.unparent();
+    }
+}
+
+/// The picker's own look, beside the rest of the sheet.
+pub const CSS: &str = "
+.look-picker { padding: 16px; }
+.picker-title { font-size: 11px; font-weight: 500; color: @search_muted; }
+.picker-preview { border-radius: 12px; }
+.look-picker button.swatch { padding: 0; min-width: 0; min-height: 0; background: none; border: none; box-shadow: none; }
+.look-picker button.round-swatch { padding: 0; min-width: 28px; min-height: 28px; border-radius: 999px; background: @search_hover; }
+.look-picker .segmented { padding: 2px; border-radius: 7px; background: @search_hover; }
+.look-picker button.segment { padding: 2px 6px; min-height: 22px; font-size: 11px; color: @search_muted; background: none; border: none; box-shadow: none; }
+.look-picker button.segment.on { background: @search_ground; border-radius: 5px; color: @search_ink; font-weight: 500; }
+.look-picker button.picker-fold { padding: 0; background: none; border: none; box-shadow: none; color: @search_muted; font-size: 11px; font-weight: 500; }
+";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1290,5 +2304,214 @@ mod tests {
             (light as f64 / (128.0 * 128.0) - 0.5).abs() < 0.05,
             "half of it lighter: {light}"
         );
+    }
+
+    /// A space's strength is kept only when chosen, follows the space on
+    /// screen, and survives a colour or a gradient being picked.
+    /// (SpaceGradientTests.testTheStrengthIsSetAndFollowsTheSpaceOnScreen)
+    #[test]
+    fn the_strength_is_set_and_follows_the_space_on_screen() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, first, second, put_back) = two_spaces();
+            b.set_space_strength(&second, SpaceStrength::Vivid);
+            assert_eq!(
+                b.wash_strength(),
+                SpaceStrength::Subtle,
+                "the space on screen is still Subtle"
+            );
+            b.switch_space(&second);
+            assert_eq!(b.wash_strength(), SpaceStrength::Vivid);
+            b.choose_look(&second, SpaceLookChoice::Preset(0));
+            assert_eq!(
+                b.wash_strength(),
+                SpaceStrength::Vivid,
+                "for a gradient as for a colour"
+            );
+            b.choose_look(&second, SpaceLookChoice::Colour(3));
+            assert_eq!(
+                b.wash_strength(),
+                SpaceStrength::Vivid,
+                "picking another colour keeps it"
+            );
+            b.set_space_strength(&second, SpaceStrength::Subtle);
+            assert_eq!(b.space().strength, None, "Subtle is kept as none");
+            b.set_space_strength(&second, SpaceStrength::Rich);
+            b.restore_look(&second, 3, None, None);
+            assert_eq!(
+                b.wash_strength(),
+                SpaceStrength::Subtle,
+                "Escape puts back what it had"
+            );
+            crate::prefs::with(|p| p.set_uses_spaces(false));
+            assert_eq!(
+                b.wash_strength(),
+                SpaceStrength::Subtle,
+                "no wash, nothing to strengthen"
+            );
+            let _ = first;
+            put_back();
+        });
+    }
+
+    /// The wash is the gradient while there is one, the colour when there
+    /// isn't, and nothing at all with spaces off.
+    /// (SpaceGradientTests.testTheWashFollowsTheGradientAndFallsBackToTheColour)
+    #[test]
+    fn the_wash_follows_the_gradient_and_falls_back_to_the_colour() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, first, second, put_back) = two_spaces();
+            let gradient = SpaceGradient::made(vec![BLUE.into(), VIOLET.into()], 90.0, true);
+            b.set_space_gradient(&second, Some(gradient.clone()));
+            assert_eq!(b.wash(), None, "the space on screen has neither");
+            b.switch_space(&second);
+            assert_eq!(b.wash(), Some(SpaceLook::Gradient(gradient.clone())));
+            assert_eq!(b.wash_colour(), None);
+
+            b.set_space_gradient(&second, None);
+            assert_eq!(
+                b.wash(),
+                Some(SpaceLook::Colour(2)),
+                "removed: back to its colour"
+            );
+            b.set_space_gradient(&second, Some(SpaceGradient::made(vec![BLUE.into()], 90.0, false)));
+            assert_eq!(
+                b.wash(),
+                Some(SpaceLook::Colour(2)),
+                "one colour is no gradient"
+            );
+
+            b.set_space_gradient(&second, Some(gradient.clone()));
+            b.set_space_colour(&second, 4);
+            assert_eq!(
+                b.wash(),
+                Some(SpaceLook::Colour(4)),
+                "a colour picked replaces the gradient"
+            );
+            assert_eq!(b.space().gradient, None);
+
+            // Upstream also asks `makingSpace` here: the card for a new space
+            // has no wash yet. The column makes a space in a dialog
+            // (windows.rs, New Space), so there is no card to wash; it comes
+            // with SpaceSwipe's spaceHeading.
+            b.set_space_gradient(&second, Some(gradient));
+            crate::prefs::with(|p| p.set_uses_spaces(false));
+            assert_eq!(b.wash(), None, "spaces off, no wash");
+            crate::prefs::with(|p| p.set_uses_spaces(true));
+            b.switch_space(&first);
+            assert_eq!(b.wash(), None);
+            put_back();
+        });
+    }
+
+    /// The picker: what it rings, what its preview says, and what each
+    /// choice does to the space. One item in the space's menu opens it.
+    /// (SpaceGradientTests.testThePickerChoosesAndNamesTheLook)
+    #[test]
+    fn the_picker_chooses_and_names_the_look() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, first, _second, put_back) = two_spaces();
+            let id = first;
+            b.set_space_colour(&id, 0);
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::None);
+            assert_eq!(b.space().look_name(), "No colour");
+
+            b.choose_look(&id, SpaceLookChoice::Colour(2));
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::Colour(2));
+            assert_eq!(b.space().look_name(), "Green");
+
+            b.choose_look(&id, SpaceLookChoice::Custom);
+            assert_eq!(
+                b.space().gradient,
+                Some(SpaceGradient::starting(2)),
+                "a first gradient, from its colour"
+            );
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::Custom);
+            assert_eq!(b.space().colour, 2, "the colour kept beside it");
+
+            b.edit_gradient(&id, |g| {
+                g.angle = 270.0;
+                g.grain = true;
+            });
+            b.choose_look(&id, SpaceLookChoice::Preset(3));
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::Preset(3));
+            assert_eq!(b.space().look_name(), SpaceGradient::presets()[3].0);
+            assert_eq!(
+                b.space().gradient.as_ref().map(|g| g.angle),
+                Some(270.0),
+                "a ready-made gradient keeps the direction"
+            );
+            assert_eq!(
+                b.space().gradient.as_ref().map(|g| g.grain),
+                Some(true),
+                "and the grain"
+            );
+
+            b.edit_gradient(&id, |g| g.colours[0] = SpaceGradient::swatches()[0].1.clone());
+            assert_eq!(
+                b.space().look_choice(),
+                SpaceLookChoice::Custom,
+                "changed: its own now"
+            );
+
+            b.choose_look(&id, SpaceLookChoice::None);
+            assert_eq!(b.space().gradient, None);
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::None);
+
+            // Escape: back to what it had when the picker opened.
+            let had = SpaceGradient::made(
+                SpaceGradient::presets()[1].1.colours.clone(),
+                DEFAULT_ANGLE,
+                false,
+            );
+            b.restore_look(&id, 4, Some(had.clone()), None);
+            assert_eq!(b.space().gradient, Some(had));
+            assert_eq!(b.space().colour, 4);
+            b.restore_look(&id, 4, None, None);
+            assert_eq!(b.space().look_choice(), SpaceLookChoice::Colour(4));
+
+            // Colour… is one item in the space's menu, never a submenu.
+            let menu = crate::side::space_menu(&id, true);
+            let titles: Vec<String> = (0..menu.n_items())
+                .filter_map(|i| {
+                    menu.item_attribute_value(i, "label", Some(&String::static_variant_type()))
+                        .and_then(|v| v.get::<String>())
+                })
+                .collect();
+            assert!(titles.iter().any(|t| t == "Colour…"));
+            assert!(!titles.iter().any(|t| t == "Colour"), "no submenu");
+            let at = titles.iter().position(|t| t == "Colour…").unwrap() as i32;
+            assert_eq!(
+                menu.item_link(at, gtk::gio::MENU_LINK_SUBMENU),
+                None,
+                "Colour… opens the picker, not a submenu"
+            );
+            put_back();
+        });
+    }
+
+    /// A browser with two spaces on a list of its own, and what puts the
+    /// list and the setting back (upstream's `defer`).
+    fn two_spaces() -> (crate::browser::BrowserRef, String, String, impl FnOnce()) {
+        let had_spaces = crate::spaces::read();
+        let had_uses = crate::prefs::with(|p| p.uses_spaces());
+        let first = "6F1C2D3E-0000-4000-8000-00000000A001".to_string();
+        let second = "6F1C2D3E-0000-4000-8000-00000000A002".to_string();
+        let mut one = space(0);
+        one.id = first.clone();
+        one.name = "First".into();
+        let mut two = space(2);
+        two.id = second.clone();
+        two.name = "Second".into();
+        crate::prefs::with(|p| p.set_uses_spaces(true));
+        let b = crate::browser::Browser::new(&first);
+        // The list given to the window itself, as upstream assigns
+        // `browser.spaces`: spaces.json is written on the disk queue, which
+        // a test that read it through Browser::new would race.
+        *b.space_list.borrow_mut() = vec![one, two];
+        let put_back = move || {
+            crate::spaces::write(&had_spaces);
+            crate::prefs::with(|p| p.set_uses_spaces(had_uses));
+        };
+        (b, first, second, put_back)
     }
 }

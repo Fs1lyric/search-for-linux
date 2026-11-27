@@ -116,6 +116,35 @@ pub struct Side {
     foot: gtk::Box,
 }
 
+/// A space's menu in the column (SpaceMenu.menu): Rename, Colour…
+/// — the whole picker in one popover, never a submenu — the icons, and
+/// Delete for every space but the first.
+pub(crate) fn space_menu(id: &str, first: bool) -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+    menu.append(
+        Some("Rename Space…"),
+        Some(&format!("win.space-rename::{id}")),
+    );
+    // Colour…: the whole picker in one popover by the icon
+    // (SpaceGradient.swift's SpaceLookPicker).
+    menu.append(Some("Colour…"), Some(&format!("win.space-look::{id}")));
+    let icons = gtk::gio::Menu::new();
+    for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
+        icons.append(
+            Some(name),
+            Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])),
+        );
+    }
+    menu.append_submenu(Some("Icon"), &icons);
+    if !first {
+        menu.append(
+            Some("Delete Space"),
+            Some(&format!("win.space-delete::{id}")),
+        );
+    }
+    menu
+}
+
 impl Side {
     pub fn new(browser: &BrowserRef) -> Rc<Side> {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -284,30 +313,10 @@ impl Side {
             let first = s.is_first();
             let b2 = b.clone();
             click.connect_pressed(move |_, _, _, _| {
-                let menu = gtk::gio::Menu::new();
-                menu.append(
-                    Some("Rename Space…"),
-                    Some(&format!("win.space-rename::{id}")),
-                );
-                let colours = gtk::gio::Menu::new();
-                for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
-                    colours.append(Some(name), Some(&format!("win.space-colour::{id}|{i}")));
-                }
-                menu.append_submenu(Some("Colour"), &colours);
-                let icons = gtk::gio::Menu::new();
-                for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
-                    icons.append(
-                        Some(name),
-                        Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])),
-                    );
-                }
-                menu.append_submenu(Some("Icon"), &icons);
-                if !first {
-                    menu.append(
-                        Some("Delete Space"),
-                        Some(&format!("win.space-delete::{id}")),
-                    );
-                }
+                crate::space_gradient::set_anchor(Some(
+                    &gtk::prelude::Cast::upcast_ref::<gtk::Widget>(&b2).clone(),
+                ));
+                let menu = space_menu(&id, first);
                 let pop = gtk::PopoverMenu::from_model(Some(&menu));
                 pop.set_parent(&b2);
                 pop.set_has_arrow(false);
@@ -320,14 +329,10 @@ impl Side {
             b.add_controller(click);
             self.space_row.append(&b);
         }
-        // The column wears the space's colour, faintly (Spaces.wash).
-        let space = self.browser.space();
-        for i in 1..6 {
-            root.remove_css_class(&format!("wash-{i}"));
-        }
-        if crate::spaces::wash(space.colour, crate::style::dark()).is_some() {
-            root.add_css_class(&format!("wash-{}", space.colour));
-        }
+        // The column wears the space's colour or gradient, faintly
+        // (Spaces.wash, SpaceGradient.swift).
+        let _ = &root;
+        crate::space_gradient::repaint_soon();
     }
 
     fn rebuild(&self) {

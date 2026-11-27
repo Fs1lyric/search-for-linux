@@ -167,6 +167,12 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     });
     // Tabs down the side, or across the top (Settings › Appearance).
     let bar = crate::tab_bar::TabBar::new(&browser);
+    // The space's wash: one line across the window, each piece of chrome
+    // showing its own stretch of it (SpaceGradient.swift).
+    crate::space_gradient::wears_wash(&browser, &side.root);
+    crate::space_gradient::wears_wash(&browser, &bar.root);
+    crate::space_gradient::wears_wash(&browser, &stage.root);
+    crate::space_gradient::watch(&browser, &window);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.append(&bar.root);
     column.append(&paned);
@@ -933,6 +939,10 @@ fn actions(w: &Rc<Window>) {
         if let Some((id, c)) = arg.split_once('|') {
             b1.set_space_colour(id, c.parse().unwrap_or(0));
         }
+    });
+    let b1 = b.clone();
+    add_id(win, "space-look", move |_id| {
+        crate::space_gradient::show_picker(&b1);
     });
     let b1 = b.clone();
     add_id(win, "space-icon", move |arg| {
