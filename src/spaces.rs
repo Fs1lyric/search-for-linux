@@ -44,6 +44,12 @@ impl Space {
             strength: None,
         }
     }
+    /// The profile it belongs to: Personal unless it says otherwise.
+    pub fn profile_id(&self) -> String {
+        self.profile
+            .clone()
+            .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string())
+    }
     pub fn is_first(&self) -> bool {
         self.id == FIRST_SPACE
     }

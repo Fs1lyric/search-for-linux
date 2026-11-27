@@ -44,11 +44,33 @@ pub fn front() -> Option<Rc<Window>> {
     })
 }
 
+/// Every window open, the newest last (Browsers.all).
+pub fn all() -> Vec<Rc<Window>> {
+    ALL.with(|a| a.borrow().clone())
+}
+
+/// The window holding `browser`, if it is open.
+pub fn of(browser: &BrowserRef) -> Option<Rc<Window>> {
+    all().into_iter().find(|w| Rc::ptr_eq(&w.browser, browser))
+}
+
+/// Browsers.show: that window brought to the front.
+pub fn show(browser: &BrowserRef) {
+    if let Some(w) = of(browser) {
+        w.window.present();
+    }
+}
+
 pub fn open(app: &gtk::Application) -> Rc<Window> {
     let current = crate::store::settings()
         .string("space.current")
         .filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
-    let browser = Browser::new(current.as_deref().unwrap_or(crate::session::FIRST_SPACE));
+    open_in(app, current.as_deref().unwrap_or(crate::session::FIRST_SPACE))
+}
+
+/// A window at `space` (Browser(record: WindowRecord(space:))).
+pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
+    let browser = Browser::new(space);
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("Search")
@@ -307,12 +329,27 @@ fn hook_pages(w: &Rc<Window>) {
     let browser = Rc::downgrade(&w.browser);
     let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
         let b = browser.clone();
+        let opener = Rc::downgrade(tab);
         view.connect_create(move |_, action| {
             let b = b.upgrade()?;
             let uri = action
                 .request()
                 .and_then(|r| r.uri())
                 .map(|u| u.to_string())?;
+            // A link clicked open in a new tab, to a site Settings sends to
+            // another space: there instead, without its opener, which is in
+            // another space's store anyway (see space_routes.rs).
+            let mut action = action.clone();
+            let get = action
+                .request()
+                .and_then(|r| r.http_method())
+                .is_none_or(|m| m.eq_ignore_ascii_case("GET"));
+            if action.navigation_type() == webkit6::NavigationType::LinkClicked
+                && get
+                && b.send_to_space(&uri, opener.upgrade().as_ref())
+            {
+                return None;
+            }
             let behind = prefs::with(|p| !p.front_links_beside());
             let tab = b.open(Some(&uri), behind && false);
             Some(tab.web().upcast())

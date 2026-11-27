@@ -77,6 +77,8 @@ pub struct Browser {
     pub side_panel_shown: Cell<bool>,
     /// The group whose name is being typed.
     pub editing_group: RefCell<Option<String>>,
+    /// The profile this window belongs to for its whole life (Profiles.swift).
+    pub profile: String,
     /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
     pub selected: RefCell<std::collections::HashSet<String>>,
     pub selection_anchor: RefCell<Option<String>>,
@@ -109,6 +111,11 @@ impl Browser {
             side_panel: RefCell::new(None),
             side_panel_shown: Cell::new(false),
             editing_group: RefCell::new(None),
+            profile: crate::spaces::read()
+                .into_iter()
+                .find(|s| s.id == space)
+                .map(|s| s.profile_id())
+                .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string()),
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),
             tab_edit: RefCell::new(Default::default()),

@@ -61,6 +61,8 @@ mod side_panel;
 mod site_search;
 mod sleep;
 mod spaces;
+mod space_routes;
+mod profiles;
 mod split;
 mod stage;
 mod status_line;

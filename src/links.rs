@@ -112,13 +112,21 @@ pub fn hand(browser: &BrowserRef) {
     };
     let b = browser.clone();
     once_shown(move || {
-        arrive_in(&b, &first);
+        arrive_in(&b.routed(&first).unwrap_or_else(|| b.clone()), &first);
         for (n, url) in early.into_iter().skip(1).enumerate() {
             let b = b.clone();
             gtk::glib::timeout_add_local_once(
                 std::time::Duration::from_millis(150 * (n as u64 + 1)),
                 move || {
-                    b.open(Some(&url), true);
+                    // One a rule sends to a space opens there, in front.
+                    match b.routed(&url) {
+                        Some(routed) => {
+                            routed.open(Some(&url), false);
+                        }
+                        None => {
+                            b.open(Some(&url), true);
+                        }
+                    }
                 },
             );
         }
@@ -179,8 +187,14 @@ pub fn take(url: &str) {
         return;
     }
     let delivered = DELIVER.with(|d| {
-        d.borrow().as_ref().map(|b| {
-            arrive_in(b, url);
+        d.borrow().as_ref().map(|front| {
+            // Or the window, in its space, a rule of Settings › Spaces & Pins
+            // › Send links to a space sends it to (see space_routes.rs).
+            let browser = front.routed(url).unwrap_or_else(|| front.clone());
+            arrive_in(&browser, url);
+            if !std::rc::Rc::ptr_eq(&browser, front) {
+                crate::windows::show(&browser);
+            }
             true
         })
     });
