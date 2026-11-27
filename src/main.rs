@@ -48,6 +48,7 @@ mod pin_icon_home;
 mod pins;
 mod plate;
 mod platform;
+mod popover_side;
 mod prefs;
 mod privacy;
 mod reader;
