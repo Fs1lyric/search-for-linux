@@ -60,6 +60,7 @@ mod side;
 mod side_panel;
 mod site_search;
 mod sleep;
+mod space_gradient;
 mod spaces;
 mod space_routes;
 mod accounts;

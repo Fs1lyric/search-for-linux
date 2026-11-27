@@ -24,10 +24,12 @@ pub struct Space {
     pub downloads: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    /// Two or three colours in the colour's place (SpaceGradient.swift).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gradient: Option<serde_json::Value>,
+    pub gradient: Option<crate::space_gradient::SpaceGradient>,
+    /// How strongly it washes the chrome: none is Subtle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strength: Option<serde_json::Value>,
+    pub strength: Option<crate::space_gradient::SpaceStrength>,
 }
 
 impl Space {
