@@ -20,6 +20,7 @@ mod email_typo;
 mod engine;
 mod engine_suggest;
 mod fetching;
+mod loot;
 mod float;
 mod fold;
 mod forms;
