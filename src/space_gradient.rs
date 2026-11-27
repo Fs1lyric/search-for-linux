@@ -1595,38 +1595,46 @@ fn show_picker_at(browser: &BrowserRef, anchor: Option<gtk::Widget>) {
     let at = anchor
         .or_else(|| ANCHOR.with(|a| a.borrow().clone()))
         .filter(|w| w.root().map(|r| r.upcast::<gtk::Widget>() == window.clone().upcast::<gtk::Widget>()).unwrap_or(false));
-    match at {
-        Some(w) => popover.set_parent(&w),
-        None => {
-            // No icon to hang from (the picker asked for by itself, as the
-            // headless steps do): upstream hangs it from a spot 24 in from
-            // the foot of the content, pointing out of the column's side,
-            // never off the window's edge.
-            popover.set_parent(&window);
-            let (right, sidebar) = crate::prefs::with(|p| {
-                (
-                    p.side_position() == crate::prefs::SidebarPosition::Right,
-                    p.sidebar(),
-                )
-            });
-            let x = if sidebar && right {
-                (window.width() - 24).max(0)
-            } else {
-                24
-            };
-            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
-                x,
-                (window.height() - 24).max(0),
-                1,
-                1,
-            )));
-            popover.set_position(match (sidebar, right) {
-                (true, false) => gtk::PositionType::Right,
-                (true, true) => gtk::PositionType::Left,
-                _ => gtk::PositionType::Top,
-            });
+    // Hung as PopoverSide says: beside the icon, out of the column's
+    // side, with the point moved along so the arrow stands clear of the
+    // popover's corner, and no arrow where none whole could point at an
+    // icon that narrow (SpaceLookPopover.show).
+    let (right, sidebar) = crate::prefs::with(|p| {
+        (
+            p.side_position() == crate::prefs::SidebarPosition::Right,
+            p.sidebar(),
+        )
+    });
+    let side = match (sidebar, right) {
+        (true, false) => gtk::PositionType::Right,
+        (true, true) => gtk::PositionType::Left,
+        _ => gtk::PositionType::Top,
+    };
+    let (from, spot, pointed) = match at {
+        Some(w) => {
+            let r = crate::popover_side::Rect::new(
+                0.0,
+                0.0,
+                f64::from(gtk::prelude::WidgetExt::width(&w)),
+                f64::from(gtk::prelude::WidgetExt::height(&w)),
+            );
+            (w, r, true)
         }
-    }
+        None => {
+            // Nothing right-clicked (the picker asked for by itself, as
+            // the headless steps do): upstream hangs it from a spot 24 in
+            // from the foot of the content.
+            let w: gtk::Widget = gtk::prelude::Cast::upcast(window.clone());
+            let x = if sidebar && right {
+                f64::from(gtk::prelude::WidgetExt::width(&w)) - 24.0
+            } else {
+                24.0
+            };
+            let y = f64::from(gtk::prelude::WidgetExt::height(&w)) - 24.0;
+            let r = crate::popover_side::Rect::new(x.max(0.0), y.max(0.0), 1.0, 1.0);
+            (w, r, false)
+        }
+    };
     // Escape puts back what the space had; a click elsewhere keeps it.
     let keys = gtk::EventControllerKey::new();
     let (b, undo) = (browser.clone(), before.clone());
@@ -1651,7 +1659,7 @@ fn show_picker_at(browser: &BrowserRef, anchor: Option<gtk::Widget>) {
         gtk::glib::idle_add_local_once(move || p.unparent());
     });
     SHOWN.with(|s| *s.borrow_mut() = Some((popover.clone(), before)));
-    popover.popup();
+    crate::popover_side::show(&popover, spot, &from, side, pointed);
 }
 
 /// A pick made: the picker is drawn again with the ring where it belongs,

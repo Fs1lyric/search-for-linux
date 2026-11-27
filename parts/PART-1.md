@@ -35,13 +35,34 @@ above/below by room, scrolls to the lit row; Browser.hang/chooseLogin/moveChoice
 - Headless: the wash (column → ground carrying one gradient across the window, preset 3 at Rich) and the
   picker open on it (preview "Dusk", the ring on the chosen gradient, the strength row).
 
+## 2026-11-27 (3)
+- popover_side.rs ← PopoverSide.swift: the clearance (52), `shift`, `placement`, `strays`, `kept`, and
+  `show` for a GtkPopover. The Colour… picker now hangs through it, anchored or not.
+- 9 of upstream's 16 PopoverSideTests, green. Two things GTK decides differently, both written at the
+  top of the module:
+  - **The room is the window, not the screen.** GTK4 tells an app nothing about where its window sits
+    (`gdk_surface_get_position` is gone, Wayland never had it), so a popover is kept clear of the
+    window's edges. That is what its arrow actually meets: GTK slides a popover to fit the surface and
+    the compositor keeps the surface on screen.
+  - **`holder(of:in:edge:)` is not ported** — it walks up the view tree because NSPopover shows nothing
+    when its rect lies wholly off the view. GtkPopover clamps a `pointing_to` outside its parent, so
+    there is nothing to work around. Its four tests go with it: testTheFirstButtonInTheCornerIsShown…,
+    testARectStillOnItsButton…, testARectMovedOffItsButton…, testARectOffEveryViewHasNoHolder.
+    testAViewThatCountsTheOtherWayTurnsTheSideOver goes too: GTK counts y down everywhere, so there is
+    no flipped view to turn over. testAPopoverFromTheFirstButtonInTheCornerComesUp and
+    testAButtonInAWindowAtTheScreensCorner need a screen placed under a window, which GTK won't tell us.
+- Headless: the picker asked for with nothing right-clicked now turns **above** the spot at the column's
+  foot and stands wholly on screen, where before GTK dropped it off the bottom edge.
+- `compute_point` in place of `translate_coordinates` (deprecated since GTK 4.12): no new clippy debt.
+
 ## Start here (next run)
 1. **`src/spaces_export.rs` is uncommitted and unwired.** 702 lines, 6 tests, written against
    SpacesExport.swift but `mod spaces_export;` is missing from `main.rs` and it has never been
    compiled. Add the mod line (keep main.rs's order), make it build, run its tests, wire
    File › Export Spaces… and Settings › Bring Things Over, then commit it on its own.
-2. Then the rest of Part 1 in this order, with `SpaceSwipe` moved to last:
-   `SpaceGradient` (923), `PopoverSide` (255), `SplitTabItem` (394, plus side_icons' owed IconPair),
+2. Then the rest of Part 1 in this order, with `SpaceSwipe` moved to last.
+   **Done: `SpaceGradient`, `PopoverSide`.** Next up:
+   `SplitTabItem` (394, plus side_icons' owed IconPair),
    `PaneStage` (1,348), `Little` (669, plus tab_switcher's moons), `StoreRelay` (193),
    `OneWindow` (320), `Swipe` (211), `SpaceSwipe` (1,060).
    `PopupGesture` is **not** ours any more: Part 3 ported it (popup_gesture.rs) because PointerLock
