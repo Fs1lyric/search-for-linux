@@ -34,6 +34,13 @@ elif sys.argv[1] == "rightclick":
 elif sys.argv[1] in ("down", "up"):
     k = x.XKeysymToKeycode(d, x.XStringToKeysym(sys.argv[2].encode()))
     t.XTestFakeKeyEvent(d, k, 1 if sys.argv[1] == "down" else 0, 0); flush()
+elif sys.argv[1] == "focus":
+    # No window manager under Xvfb: the top-level window under the pointer
+    # is given the keyboard focus, as a window manager would on a click.
+    x.XDefaultRootWindow.restype = ctypes.c_ulong
+    root = ctypes.c_ulong(x.XDefaultRootWindow(d)); r = ctypes.c_ulong(); c = ctypes.c_ulong(); i = ctypes.c_int()
+    x.XQueryPointer(d, root, ctypes.byref(r), ctypes.byref(c), ctypes.byref(i), ctypes.byref(i), ctypes.byref(i), ctypes.byref(i), ctypes.byref(ctypes.c_uint()))
+    x.XSetInputFocus(d, c if c.value else ctypes.c_ulong(1), 1, ctypes.c_ulong(0)); flush()
 elif sys.argv[1] == "key":
     # "Control_L+Shift_L+j": each held in turn, the last pressed, all let go.
     kcs = [x.XKeysymToKeycode(d, x.XStringToKeysym(k.encode())) for k in sys.argv[2].split("+")]

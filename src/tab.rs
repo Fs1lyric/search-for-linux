@@ -125,6 +125,9 @@ impl Tab {
         tab.hear_veils();
         tab.hear_forms();
         tab.hear_dusk();
+        crate::popup_gesture::install(&tab.content, &tab.id);
+        let me = Rc::downgrade(&tab);
+        crate::pointer_lock::install(&tab.content, move || me.upgrade().and_then(|t| t.built.borrow().clone()));
         tab
     }
 
@@ -474,6 +477,8 @@ impl Tab {
         };
         c.add_script(&search(&crate::curtain::picker(), true));
         c.add_script(&search(crate::float::WATCH, false));
+        c.add_script(&crate::popup_gesture::user_script());
+        c.add_script(&crate::pointer_lock::user_script());
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
