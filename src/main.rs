@@ -40,6 +40,7 @@ mod move_picked;
 mod omnibox;
 mod page_find;
 mod page_questions;
+mod pane_stage;
 mod peek;
 mod pin_drop;
 mod pin_folder_views;
