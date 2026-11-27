@@ -32,6 +32,11 @@ pub struct Window {
     find: crate::page_find::PageFind,
 }
 
+/// Every window open, the newest last (Browsers.all).
+pub fn all() -> Vec<Rc<Window>> {
+    ALL.with(|a| a.borrow().clone())
+}
+
 /// The window in front, or the last one opened (Browsers.front).
 pub fn front() -> Option<Rc<Window>> {
     ALL.with(|a| {
@@ -778,6 +783,17 @@ fn actions(w: &Rc<Window>) {
     add_id(win, "pin-folder-toggle", move |id| b1.toggle_pin_folder(id));
     let b1 = b.clone();
     add_id(win, "pin-folder-delete", move |id| b1.delete_pin_folder(id));
+    let b1 = b.clone();
+    add(win, "live-folder-new-top", move || crate::live_folders::ask(&b1, None));
+    let b1 = b.clone();
+    add_id(win, "live-folder-new-in", move |id| {
+        crate::live_folders::ask(&b1, Some(id))
+    });
+    let b1 = b.clone();
+    add_id(win, "live-folder-refresh", move |id| {
+        let space = b1.space.borrow().clone();
+        crate::live_folders::refresh(id, &space)
+    });
     let b1 = b.clone();
     add_id(win, "pin-folder-move", move |arg| {
         let (id, parent) = arg.split_once('|').unwrap_or((arg, ""));

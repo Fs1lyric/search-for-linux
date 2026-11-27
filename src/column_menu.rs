@@ -39,6 +39,7 @@ pub fn make(pasted: Option<&str>) -> gtk::gio::Menu {
     first.append(Some("New Tab"), Some("win.new-tab"));
     if crate::browser_pin_folders::shows_pin_folders() {
         first.append(Some("New Folder"), Some("win.pin-folder-new-top"));
+        first.append(Some("New Live Folder…"), Some("win.live-folder-new-top"));
     }
     menu.append_section(None, &first);
     if let Some(url) = pasted {
