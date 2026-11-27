@@ -73,6 +73,7 @@ pub fn run() {
         crate::style::watch_look();
         crate::internal_pages::register();
         crate::shield::compile();
+        crate::scrollbars::follow();
     });
     app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {

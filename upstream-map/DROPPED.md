@@ -35,3 +35,4 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `Updater.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
 - `FoldFrames.swift`: a Bench probe ("foldframes") that times ⌘S frame by frame in a window staged off screen through Core Animation's display link; Bench isn't ported and GTK has no off-screen staging of a mapped window.
 - `LiquidTab.swift`: macOS 26 Liquid Glass panes (SwiftUI glassEffect) under the live tab; GTK has no glass material to bend what's under it.
+- `Sharing.swift`: File › Share… opens NSSharingServicePicker (Mail, Messages, AirDrop, Notes); Linux has no system share picker or portal to hand a URL to.
