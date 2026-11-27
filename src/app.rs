@@ -74,6 +74,8 @@ pub fn run() {
         crate::internal_pages::register();
         crate::shield::compile();
         crate::scrollbars::follow();
+        crate::auto_scroll::follow();
+        crate::wheel_glide::follow();
     });
     app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {

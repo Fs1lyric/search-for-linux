@@ -89,3 +89,5 @@ fn main() {
 mod kept_scroll;
 mod scrollbars;
 mod page_drafts;
+mod auto_scroll;
+mod wheel_glide;
