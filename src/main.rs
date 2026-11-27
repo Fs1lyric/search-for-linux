@@ -34,6 +34,7 @@ mod internal_pages;
 mod keyword;
 mod launcher;
 mod lights;
+mod little;
 mod links;
 mod local_text;
 mod move_picked;

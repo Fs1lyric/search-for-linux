@@ -162,12 +162,25 @@ pub fn once_shown(then: impl FnOnce() + 'static) {
 /// In a tab of `browser`: the blank tab you're on takes it, otherwise a new
 /// tab in front.
 fn arrive_in(browser: &BrowserRef, url: &str) {
+    // On in Settings › General, a link from another app opens in a small
+    // window of its own, in front of the app it came from; the browser's
+    // window stays where it was (Little.swift).
+    if crate::prefs::with(|p| p.little_links()) {
+        return open_little(url, browser);
+    }
     match browser.active() {
         Some(tab) if tab.is_blank() => tab.go(url),
         _ => {
             browser.open(Some(url), false);
         }
     }
+}
+
+/// Links.openLittle: the address in a small window, for the space a rule
+/// chose for it (space_routes.rs) or the window's own.
+pub fn open_little(url: &str, browser: &BrowserRef) {
+    let space = browser.space.borrow().clone();
+    crate::little::show_url(url, browser, true, Some(&space));
 }
 
 /// What another app may hand over: a web address, an email link, or a page
