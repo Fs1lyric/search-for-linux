@@ -129,11 +129,6 @@ popover.tab-offers > contents { background: none; border: none; box-shadow: none
 .question-quiet:hover { color: @search_ink; }
 .door.live { background: @greys_frame_wash; color: @search_ink; }
 .space-buttons .door { -gtk-icon-size: 13px; }
-.side.wash-1 { background: alpha(rgb(66,132,244), 0.07); border-radius: 0; }
-.side.wash-2 { background: alpha(rgb(51,168,114), 0.07); border-radius: 0; }
-.side.wash-3 { background: alpha(rgb(244,158,51), 0.07); border-radius: 0; }
-.side.wash-4 { background: alpha(rgb(229,84,102), 0.07); border-radius: 0; }
-.side.wash-5 { background: alpha(rgb(158,102,229), 0.07); border-radius: 0; }
 window.float { background: black; }
 .float-bar { padding: 4px; border-radius: 12px; background: alpha(black, 0.55); }
 .float-bar .door { color: white; }
@@ -210,7 +205,14 @@ pub fn apply() {
         return;
     };
     let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
-    let css = format!("{}{}{}{}", design::css(dark()), SHEET, glass, crate::accounts::CSS);
+    let css = format!(
+        "{}{}{}{}{}",
+        design::css(dark()),
+        SHEET,
+        glass,
+        crate::accounts::CSS,
+        crate::space_gradient::CSS
+    );
     PROVIDER.with(|p| {
         let mut p = p.borrow_mut();
         let provider = p.get_or_insert_with(|| {

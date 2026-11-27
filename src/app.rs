@@ -180,6 +180,14 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
         }
         "shot" => crate::app::shot(&w.window, &arg),
+        // `shotx:PATH`: the whole X screen through ImageMagick, for what a
+        // window's own snapshot can't see — a popover or a menu, which GTK
+        // gives a surface of its own (the Colour… picker, a space's menu).
+        "shotx" => {
+            let _ = std::process::Command::new("import")
+                .args(["-window", "root", &arg])
+                .status();
+        }
         // A screenshot of another of the app's windows, by its title.
         "shotwin" => {
             let (title, path) = arg.rsplit_once(' ').unwrap_or((&arg, "/tmp/shot.png"));
@@ -233,6 +241,39 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 &format!("win.{name}"),
                 Some(&gtk::prelude::ToVariant::to_variant(&a)),
             );
+        }
+        // `look:WHAT ARG`: the space on screen's look, as the Colour…
+        // picker sets it (Tests/space_gradient.py chooses through the
+        // bench). colour N, preset N, custom, none, strength NAME,
+        // angle DEGREES, grain on|off.
+        "look" => {
+            use crate::space_gradient::{SpaceLookChoice, SpaceStrength};
+            let (what, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            let id = w.browser.space.borrow().clone();
+            match what {
+                "colour" => w
+                    .browser
+                    .choose_look(&id, SpaceLookChoice::Colour(a.parse().unwrap_or(0))),
+                "preset" => w
+                    .browser
+                    .choose_look(&id, SpaceLookChoice::Preset(a.parse().unwrap_or(0))),
+                "custom" => w.browser.choose_look(&id, SpaceLookChoice::Custom),
+                "none" => w.browser.choose_look(&id, SpaceLookChoice::None),
+                "strength" => w.browser.set_space_strength(
+                    &id,
+                    SpaceStrength::from_text(a).unwrap_or(SpaceStrength::Subtle),
+                ),
+                "angle" => {
+                    let angle = a.parse().unwrap_or(crate::space_gradient::DEFAULT_ANGLE);
+                    w.browser.edit_gradient(&id, |g| g.angle = angle);
+                }
+                "grain" => {
+                    let on = a != "off";
+                    w.browser.edit_gradient(&id, |g| g.grain = on);
+                }
+                "picker" => crate::space_gradient::show_picker(&w.browser),
+                _ => {}
+            }
         }
         // `export:PATH`: File › Export Spaces… without its dialog, as
         // Bench's own step does, and the line it says.

@@ -381,12 +381,48 @@ impl Browser {
         self.edit_space(id, |s| s.icon = Some(icon.to_string()));
     }
     pub fn set_space_colour(&self, id: &str, colour: i64) {
-        self.edit_space(id, |s| s.colour = colour.clamp(0, 5));
+        if !(0..COLOURS.len() as i64).contains(&colour) {
+            return;
+        }
+        self.edit_space(id, |s| {
+            s.colour = colour;
+            // A colour picked is the colour wanted: the gradient goes.
+            s.gradient = None;
+        });
+    }
+
+    /// The space's gradient, or none to go back to its colour. One that
+    /// can't be drawn (fewer than two colours) is none.
+    pub fn set_space_gradient(
+        &self,
+        id: &str,
+        gradient: Option<crate::space_gradient::SpaceGradient>,
+    ) {
+        let gradient = gradient.filter(|g| g.usable());
+        if self.spaces().iter().find(|s| s.id == id).map(|s| &s.gradient) == Some(&gradient) {
+            return;
+        }
+        self.edit_space(id, |s| s.gradient = gradient);
+    }
+
+    /// How strongly the space's colour or gradient washes the chrome.
+    /// Subtle is kept as none, so the space reads and writes as before.
+    pub fn set_space_strength(&self, id: &str, strength: crate::space_gradient::SpaceStrength) {
+        let kept = (strength != crate::space_gradient::SpaceStrength::Subtle).then_some(strength);
+        if self.spaces().iter().find(|s| s.id == id).map(|s| s.strength) == Some(kept) {
+            return;
+        }
+        self.edit_space(id, |s| s.strength = kept);
     }
 
     fn edit_space(&self, id: &str, f: impl FnOnce(&mut Space)) {
+        let mut changed = false;
         if let Some(s) = self.space_list.borrow_mut().iter_mut().find(|s| s.id == id) {
             f(s);
+            changed = true;
+        }
+        if !changed {
+            return;
         }
         write(&self.spaces());
         self.tell(Event::Space);
