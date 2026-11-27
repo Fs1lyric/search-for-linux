@@ -24,6 +24,7 @@ mod loot;
 mod bookmarks_file;
 mod import_file;
 mod recall_panels;
+mod live_folders;
 mod float;
 mod fold;
 mod forms;

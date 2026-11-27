@@ -1157,6 +1157,26 @@ impl Side {
                     Some(&format!("win.pin-listed::{id}")),
                 );
                 let takes = browser.tab(&id).is_some_and(|t| browser.takes_folder(&t));
+                // New Live Folder… on a square too, where it lands at the top
+                // of the rows: it holds a feed, not this pin.
+                if crate::browser_pin_folders::shows_pin_folders() {
+                    let inside = if takes {
+                        browser.tab(&id).and_then(|t| t.pin_folder.borrow().clone())
+                    } else {
+                        None
+                    };
+                    match inside {
+                        Some(f) => {
+                            let i = gtk::gio::MenuItem::new(Some("New Live Folder…"), None);
+                            i.set_action_and_target_value(
+                                Some("win.live-folder-new-in"),
+                                Some(&f.to_variant()),
+                            );
+                            menu.append_item(&i);
+                        }
+                        None => menu.append(Some("New Live Folder…"), Some("win.live-folder-new-top")),
+                    }
+                }
                 if takes && crate::browser_pin_folders::shows_pin_folders() {
                     let to = gtk::gio::Menu::new();
                     let i = gtk::gio::MenuItem::new(Some("New Folder"), None);

@@ -61,7 +61,16 @@ pub fn heading(browser: &BrowserRef, folder: &PinFolder, depth: usize, height: i
     name.set_xalign(0.0);
     name.set_hexpand(true);
     row.append(&name);
-    row.set_tooltip_text(Some(&folder.name));
+    // A live folder's feed, or that its last fetch failed: nothing louder.
+    let tip = match &folder.feed {
+        None => folder.name.clone(),
+        Some(_) if crate::live_folders::failed(&folder.id) => "Couldn’t refresh".to_string(),
+        Some(feed) => url::Url::parse(feed)
+            .ok()
+            .and_then(|u| u.host_str().map(String::from))
+            .unwrap_or_else(|| feed.clone()),
+    };
+    row.set_tooltip_text(Some(&tip));
     row.update_property(&[gtk::accessible::Property::Label(&folder.name)]);
 
     let click = gtk::GestureClick::new();
@@ -111,10 +120,17 @@ fn menu(browser: &BrowserRef, folder: &PinFolder) -> gtk::gio::Menu {
         "win.pin-folder-toggle",
         &folder.id,
     ));
-    if !folder.is_live() && pin_folders::can_make(Some(&folder.id), &folders) {
+    if folder.is_live() {
+        top.append_item(&item("Refresh", "win.live-folder-refresh", &folder.id));
+    } else if pin_folders::can_make(Some(&folder.id), &folders) {
         top.append_item(&item(
             "New Folder Inside",
             "win.pin-folder-new-in",
+            &folder.id,
+        ));
+        top.append_item(&item(
+            "New Live Folder Inside…",
+            "win.live-folder-new-in",
             &folder.id,
         ));
     }
@@ -167,8 +183,10 @@ pub fn post(browser: &BrowserRef, it: &FeedItem, depth: usize, height: i32) -> g
     let click = gtk::GestureClick::new();
     let b = browser.clone();
     let link = it.link.clone();
+    let it2 = it.clone();
     click.connect_released(move |_, _, _, _| {
-        b.open(Some(&link), false);
+        let _ = &link;
+        b.open_feed_item(&it2);
     });
     row.add_controller(click);
     row.upcast()

@@ -304,6 +304,11 @@ impl Tab {
     /// Where the tab's page comes from, as said at rest: the address while it
     /// has no page, the page committed once it has.
     pub fn rest_address(&self) -> Option<String> {
+        // One of Search's own pages has no address of its own upstream
+        // (Tab.page with address nil): nothing to say at rest.
+        if self.page().is_some() {
+            return None;
+        }
         // A load that failed before arriving: where it was going (upstream's
         // failedAt), which is still the address here.
         if self.built().is_none() || self.failure.borrow().is_some() {
