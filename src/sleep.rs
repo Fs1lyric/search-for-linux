@@ -96,7 +96,13 @@ impl Browser {
         let tabs = self.tabs.borrow().clone();
         for t in tabs {
             if now - t.touched.get() >= wait && self.awake_because(&t).is_none() {
-                t.sleep();
+                // Asks the page whether it holds anything typed first.
+                let tab = t.clone();
+                t.unsaved(move |typed| {
+                    if !typed {
+                        tab.sleep();
+                    }
+                });
             }
         }
     }

@@ -30,7 +30,7 @@ pub struct Tab {
     pub shy: bool,
     pub space: String,
     built: RefCell<Option<webkit6::WebView>>,
-    content: webkit6::UserContentManager,
+    pub(crate) content: webkit6::UserContentManager,
     title: RefCell<String>,
     address: RefCell<Option<String>>,
     committed: RefCell<Option<String>>,
@@ -125,6 +125,7 @@ impl Tab {
         tab.hear_veils();
         tab.hear_forms();
         tab.hear_dusk();
+        crate::page_drafts::hear(&tab);
         tab
     }
 
@@ -237,6 +238,7 @@ impl Tab {
                     }
                     if e == webkit6::LoadEvent::Committed {
                         t.reader.set(false);
+                        crate::page_drafts::committed(&t.id);
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
@@ -476,6 +478,7 @@ impl Tab {
         // (see kept_scroll.rs).
         c.add_script(&search(crate::kept_scroll::SCRIPT, true));
         c.add_script(&search(&crate::curtain::picker(), true));
+        c.add_script(&search(crate::page_drafts::SCRIPT, false));
         c.add_script(&search(crate::float::WATCH, false));
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
@@ -716,6 +719,11 @@ impl Tab {
         if let Some(v) = self.built() {
             v.reload();
         }
+    }
+
+    /// Whether the page holds something typed and not sent (see page_drafts.rs).
+    pub fn unsaved(&self, done: impl FnOnce(bool) + 'static) {
+        crate::page_drafts::unsaved(&self.id, self.built().as_ref(), done)
     }
 
     /// Runs a script in Search's own world on the page.
