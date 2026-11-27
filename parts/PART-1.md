@@ -55,16 +55,38 @@ above/below by room, scrolls to the lit row; Browser.hang/chooseLogin/moveChoice
   foot and stands wholly on screen, where before GTK dropped it off the bottom edge.
 - `compute_point` in place of `translate_coordinates` (deprecated since GTK 4.12): no new clippy debt.
 
+## 2026-11-27 (4)
+- `SplitTabItem` (9de3351), then **PaneStage** (a33e5fa): the one stage for every page on screen,
+  its own layout manager, its dividers, their menu through the window's actions, and SplitView's
+  `whose` (the other page says whose it is, under the pointer or while the tabs are folded away).
+  `prefs::told` (df09470) lets a setting written straight to the store reach the watchers, which is
+  how the fold reaches `whose`. 9 tests; headless shots of a pair and of the capsule.
+  - Not ported, written in the module: the glide between layouts (WebKitGTK only snapshots a page
+    asynchronously), backPages (a private WebKit selector), and the stage's hosts for the find bar,
+    the accounts and the pairing card — the port already draws those over the page card
+    (page_find.rs, page_questions.rs), and ApplePasswordsSettings.swift is in DROPPED.md.
+  - **Merge note:** stage.rs's `show_split` now feeds the one PaneStage instead of building Paneds;
+    `split.rs` gained TabSplit.clamp/least and Browser.setSplitSizes/swap/even/close; windows.rs
+    gained the four `split-*` actions.
+- **Little** (1dd2aee) with tab_switcher's moons, Preferences.settleLittleLinks, and
+  Browser.liftable/detach/openInLittleWindow/rememberLifted/dropLifted/bringForward. Headless shot of
+  a small window (its line, the site, Open in Search).
+  - Port differences at the top of little.rs: no cascade and no kept place, only a kept size; the
+    stack is the order they were last in front; its keys are the window's own controller.
+  - `front()` shows the window on a test run (and still notes `fronted`), as space_gradient's picker
+    does, so a headless check can see it.
+  - **Merge note:** tab_switcher.rs gained moons (fields, ring, `step_with_moons`,
+    `step_from_moon`, `Action::Keep`, the moons panel beside the grid, `moon_overlay`); browser.rs
+    gained `switcher_planet`/`switcher_partners` and ⌃Tab now carries the moons.
+
 ## Start here (next run)
 1. **`src/spaces_export.rs` is uncommitted and unwired.** 702 lines, 6 tests, written against
    SpacesExport.swift but `mod spaces_export;` is missing from `main.rs` and it has never been
    compiled. Add the mod line (keep main.rs's order), make it build, run its tests, wire
    File › Export Spaces… and Settings › Bring Things Over, then commit it on its own.
 2. Then the rest of Part 1 in this order, with `SpaceSwipe` moved to last.
-   **Done: `SpaceGradient`, `PopoverSide`.** Next up:
-   `SplitTabItem` (394, plus side_icons' owed IconPair),
-   `PaneStage` (1,348), `Little` (669, plus tab_switcher's moons), `StoreRelay` (193),
-   `OneWindow` (320), `Swipe` (211), `SpaceSwipe` (1,060).
+   **Done: `SpaceGradient`, `PopoverSide`, `SplitTabItem`, `PaneStage`, `Little`.** Next up:
+   `StoreRelay` (193), `OneWindow` (320), `Swipe` (211), `SpaceSwipe` (1,060).
    `PopupGesture` is **not** ours any more: Part 3 ported it (popup_gesture.rs) because PointerLock
    needed it. Leave it out and keep Part 3's copy at the merge.
 3. Owed from PLAN.md once Profiles is in: wire `archive.rs`'s `Archive.of(profile)` (it runs one
