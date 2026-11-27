@@ -65,7 +65,7 @@ pub struct Space {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gradient: Option<serde_json::Value>,
+    pub gradient: Option<crate::space_gradient::SpaceGradient>,
     #[serde(default)]
     pub pins: Vec<Pin>,
     #[serde(default)]
