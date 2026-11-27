@@ -152,6 +152,8 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .strip-pin:hover { background: @greys_white_hover; }
 .strip-pin.live { background: @greys_white_wash; }
 .status-line { font-size: 12px; padding: 0 11px; min-height: 26px; border-radius: 999px; background: @search_ground; color: @search_ink; box-shadow: 0 2px 10px alpha(black, 0.1), inset 0 0 0 1px @search_hairline; }
+.announcement { font-size: 12px; padding: 9px 15px; border-radius: 999px; background: @search_ground; color: @search_ink; box-shadow: 0 6px 18px alpha(black, 0.1), inset 0 0 0 1px @search_hairline; }
+.announcement .muted { color: @search_muted; }
 .peek-shade { background: alpha(black, 0.22); }
 .peek { border-radius: 12px; background: @search_ground; box-shadow: 0 10px 30px alpha(black, 0.25); }
 .peek-door { background: @search_ground; border-radius: 8px; box-shadow: inset 0 0 0 1px @search_hairline; }
