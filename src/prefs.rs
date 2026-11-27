@@ -392,6 +392,36 @@ impl Preferences {
         Preferences { store }
     }
 
+    /// Send links to a space: each site's rule (SpaceRoutes.swift), kept as
+    /// a list of plain dictionaries under "spaces.links.rules".
+    pub fn space_routes(&self) -> Vec<crate::space_routes::SpaceRoute> {
+        match self.store.object(crate::space_routes::RULES_KEY) {
+            Some(serde_json::Value::Array(list)) => list
+                .iter()
+                .filter_map(crate::space_routes::SpaceRoute::from_plist)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+    pub fn set_space_routes(&self, v: &[crate::space_routes::SpaceRoute]) {
+        let list: Vec<serde_json::Value> = v.iter().map(|r| r.plist()).collect();
+        self.put(crate::space_routes::RULES_KEY, list.into());
+    }
+    /// The space links from other apps that no rule names open in; None for
+    /// the current space.
+    pub fn space_for_other_links(&self) -> Option<String> {
+        self.store.string(crate::space_routes::OTHER_KEY)
+    }
+    pub fn set_space_for_other_links(&self, v: Option<&str>) {
+        match v {
+            Some(id) => self.put(crate::space_routes::OTHER_KEY, id.into()),
+            None => {
+                self.store.remove(crate::space_routes::OTHER_KEY);
+                changed(crate::space_routes::OTHER_KEY);
+            }
+        }
+    }
+
     pub fn store(&self) -> &'static Settings {
         self.store
     }
