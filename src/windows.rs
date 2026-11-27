@@ -86,6 +86,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     stage.root.add_overlay(&questions.ask_bar);
     stage.root.add_overlay(&questions.accounts);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
+    stage.root.add_overlay(&announcement());
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
@@ -944,4 +945,100 @@ fn keys(app: &gtk::Application) {
         let refs: Vec<&str> = have.iter().map(String::as_str).collect();
         app.set_accels_for_action(&format!("win.{action}"), &refs);
     }
+}
+
+// Browser.announce and App.swift's `announcement`: a line that rises from
+// the bottom, says one thing, and leaves (after 1.7 s, or 4 s for a file
+// just saved, which it shows in the file manager when clicked).
+thread_local! {
+    static ANNOUNCED: std::cell::RefCell<Vec<(gtk::Box, gtk::Label, gtk::Label)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static ANNOUNCED_FILE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    static HUSH: std::cell::RefCell<Option<gtk::glib::SourceId>> = const { std::cell::RefCell::new(None) };
+    static LAST_ANNOUNCEMENT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The line over one window's page.
+fn announcement() -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.add_css_class("announcement");
+    line.set_halign(gtk::Align::Center);
+    line.set_valign(gtk::Align::End);
+    line.set_margin_bottom(14);
+    line.set_visible(false);
+    let text = gtk::Label::new(None);
+    let show = gtk::Label::new(Some("Show in Files"));
+    show.add_css_class("muted");
+    show.set_visible(false);
+    line.append(&text);
+    line.append(&show);
+    let click = gtk::GestureClick::new();
+    click.connect_released(|_, _, _, _| {
+        if let Some(file) = ANNOUNCED_FILE.with(|f| f.borrow().clone()) {
+            let uri = gtk::gio::File::for_path(&file).uri();
+            let _ = gtk::gio::DBusProxy::for_bus_sync(
+                gtk::gio::BusType::Session,
+                gtk::gio::DBusProxyFlags::NONE,
+                None,
+                "org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1",
+                gtk::gio::Cancellable::NONE,
+            )
+            .and_then(|p| {
+                p.call_sync(
+                    "ShowItems",
+                    Some(&(vec![uri.to_string()], "").to_variant()),
+                    gtk::gio::DBusCallFlags::NONE,
+                    2000,
+                    gtk::gio::Cancellable::NONE,
+                )
+            });
+        }
+    });
+    line.add_controller(click);
+    ANNOUNCED.with(|a| a.borrow_mut().push((line.clone(), text, show)));
+    line
+}
+
+/// Says one thing at the foot of the page (Browser.announce).
+pub fn announce(text: &str) {
+    announce_file(text, None)
+}
+
+pub fn announce_file(text: &str, file: Option<std::path::PathBuf>) {
+    let long = file.is_some();
+    LAST_ANNOUNCEMENT.with(|l| *l.borrow_mut() = Some(text.to_string()));
+    ANNOUNCED_FILE.with(|f| *f.borrow_mut() = file);
+    ANNOUNCED.with(|a| {
+        for (line, label, show) in a.borrow().iter() {
+            label.set_text(text);
+            show.set_visible(long);
+            line.set_visible(true);
+        }
+    });
+    HUSH.with(|h| {
+        if let Some(id) = h.borrow_mut().take() {
+            id.remove();
+        }
+        let id = gtk::glib::timeout_add_local_once(
+            std::time::Duration::from_millis(if long { 4000 } else { 1700 }),
+            || {
+                HUSH.with(|h| h.borrow_mut().take());
+                LAST_ANNOUNCEMENT.with(|l| *l.borrow_mut() = None);
+                ANNOUNCED_FILE.with(|f| *f.borrow_mut() = None);
+                ANNOUNCED.with(|a| {
+                    for (line, _, _) in a.borrow().iter() {
+                        line.set_visible(false);
+                    }
+                })
+            },
+        );
+        *h.borrow_mut() = Some(id);
+    });
+}
+
+/// What the line says now, if anything (Browser.announcement).
+#[allow(dead_code)]
+pub fn announcement_text() -> Option<String> {
+    LAST_ANNOUNCEMENT.with(|l| l.borrow().clone())
 }

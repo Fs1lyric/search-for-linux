@@ -52,6 +52,7 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
                 if let Some(data) = session.website_data_manager() {
                     data.set_favicons_enabled(true);
                 }
+                crate::site_location::SiteLocation::provide();
                 session.set_itp_enabled(!crate::prefs::with(|p| p.keeps_sign_ins()));
                 if let Some(cookies) = session.cookie_manager() {
                     cookies.set_persistent_storage(
@@ -94,7 +95,9 @@ pub fn settings(shy: bool) -> webkit6::Settings {
 /// A page, made as Search makes them.
 pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> webkit6::WebView {
     let session = if shy {
-        webkit6::NetworkSession::new_ephemeral()
+        let session = webkit6::NetworkSession::new_ephemeral();
+        crate::site_location::SiteLocation::provide();
+        session
     } else {
         session(space)
     };

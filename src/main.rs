@@ -59,6 +59,7 @@ mod shortcuts;
 mod side;
 mod side_panel;
 mod site_search;
+mod site_location;
 mod sleep;
 mod spaces;
 mod split;
