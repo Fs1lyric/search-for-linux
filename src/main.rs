@@ -92,3 +92,4 @@ mod page_drafts;
 mod auto_scroll;
 mod wheel_glide;
 mod find;
+mod hidden;

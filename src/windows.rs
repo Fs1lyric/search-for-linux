@@ -30,6 +30,7 @@ pub struct Window {
     pub stage: Rc<Stage>,
     pub omnibox: Rc<Omnibox>,
     pub find: crate::find::FindRef,
+    pub hidden: crate::hidden::HiddenRef,
 }
 
 /// The window in front, or the last one opened (Browsers.front).
@@ -75,6 +76,8 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     let find = crate::find::Find::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let hidden = crate::hidden::Hidden::new(&browser);
+    stage.root.add_overlay(&hidden.root);
     stage
         .root
         .add_overlay(&crate::tab_switcher::overlay(&browser));
@@ -202,6 +205,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         stage,
         omnibox,
         find,
+        hidden,
     });
     actions(&w);
     hook_pages(&w);
@@ -674,13 +678,10 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    let h1 = w.hidden.clone();
     add(win, "hidden", move || {
-        if let Some(h) = b1
-            .active()
-            .and_then(|t| crate::curtain::host(t.address().as_deref()))
-        {
-            b1.open(Some(&format!("search://hidden/{h}")), false);
-        }
+        let _ = &b1;
+        h1.toggle();
     });
     let b1 = b.clone();
     add(win, "unhide-last", move || {

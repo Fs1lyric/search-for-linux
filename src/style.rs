@@ -166,6 +166,10 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .at-rest-name { font-size: 12.5px; color: @search_ink; }
 .plate { background: @search_ground; border-radius: 16px; box-shadow: 0 12px 34px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
 .plate-title { font-size: 17px; font-weight: 600; color: @search_ink; }
+.hidden-row { padding: 9px 14px; }
+.hidden-row.hovering { background: @search_hover; }
+.hidden-label { font-size: 13px; color: @search_ink; }
+.hidden-note { font-size: 11.5px; color: @search_muted; }
 .plate-page-title { font-size: 22px; font-weight: 600; color: @search_ink; }
 .plate-card { background: @search_ground; border-radius: 11px; box-shadow: inset 0 0 0 1px @search_hairline; }
 separator.plate-rule { min-height: 1px; background: @search_hairline; }
