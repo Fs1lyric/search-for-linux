@@ -525,6 +525,10 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    add(win, "export-spaces", move || {
+        b1.export_spaces();
+    });
+    let b1 = b.clone();
     let wref = win.clone();
     add(win, "import", move || {
         let said = match crate::import::bring_over(&b1, true) {

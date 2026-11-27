@@ -147,7 +147,9 @@ fn file() -> std::path::PathBuf {
     crate::store::file("spaces.json")
 }
 
-/// The list, the first space first-found kept once; never empty.
+/// Every space of every profile, in the order the user arranged them — made
+/// on the spot if there is no list yet. The first space is the profile's
+/// home, not necessarily the leftmost one: it can be moved.
 pub fn read() -> Vec<Space> {
     let saved: Vec<Space> = crate::store::read_json(&file()).unwrap_or_default();
     if saved.is_empty() {
@@ -155,9 +157,12 @@ pub fn read() -> Vec<Space> {
     }
     let mut found_home = false;
     let mut spaces: Vec<Space> = saved
+        .clone()
         .into_iter()
         .filter_map(|mut s| {
             if s.is_first() {
+                // Keep the old reader's repair of a damaged list, without
+                // moving the first home entry away from its chosen place.
                 if found_home {
                     return None;
                 }
@@ -167,15 +172,105 @@ pub fn read() -> Vec<Space> {
             Some(s)
         })
         .collect();
-    if !found_home {
+    // The first space is the store and session there were before spaces. A
+    // file without it still has to leave that home reachable, once the
+    // profile's other spaces are restored — unless it was deleted, and
+    // Personal's home is another space of the list now.
+    let home = home_of(crate::profiles::PERSONAL_ID, None);
+    if !spaces.iter().any(|s| s.is_first())
+        && (home == FIRST_SPACE || !spaces.iter().any(|s| s.id == home))
+    {
         spaces.insert(0, Space::first());
     }
-    spaces
+    if keeps_order(&saved) {
+        return spaces;
+    }
+    let (first, rest): (Vec<Space>, Vec<Space>) =
+        spaces.into_iter().partition(|s| s.is_first());
+    first.into_iter().chain(rest).collect()
 }
 
+/// One profile's spaces in their saved order: what a window of that profile
+/// shows, and all it shows.
+pub fn read_profile(profile: &str) -> Vec<Space> {
+    let saved: Vec<Space> = crate::store::read_json(&file()).unwrap_or_default();
+    let mine: Vec<Space> = read()
+        .into_iter()
+        .filter(|s| s.profile_id() == profile)
+        .collect();
+    if keeps_order(&saved) {
+        return mine;
+    }
+    let home = home_of(profile, mine.first().map(|s| s.id.clone()));
+    let (home_space, rest): (Vec<Space>, Vec<Space>) =
+        mine.into_iter().partition(|s| s.id == home);
+    home_space.into_iter().chain(rest).collect()
+}
+
+/// Whether a spaces.json carries the user's order. A move made now marks it.
+/// A move made by an older Search is also recognised: within each profile's
+/// block, its home away from the front could only have been written by that
+/// move. Older untouched files still read home first.
+fn keeps_order(spaces: &[Space]) -> bool {
+    if crate::store::settings().bool("spaces.orderKept") {
+        return true;
+    }
+    let profiles: std::collections::BTreeSet<String> =
+        spaces.iter().map(|s| s.profile_id()).collect();
+    for profile in profiles {
+        let block: Vec<&Space> = spaces.iter().filter(|s| s.profile_id() == profile).collect();
+        let Some(first) = block.first() else { continue };
+        let home = home_of(&profile, Some(first.id.clone()));
+        if first.id != home {
+            return true;
+        }
+    }
+    false
+}
+
+/// A profile's home as profiles.json has it: for Personal the first space,
+/// unless that was deleted (see Browser.deleteSpace).
+pub fn home_of(profile: &str, other: Option<String>) -> String {
+    crate::profiles::Profiles::read()
+        .into_iter()
+        .find(|p| p.id == profile)
+        .map(|p| p.home)
+        .unwrap_or_else(|| {
+            if profile == crate::profiles::PERSONAL_ID {
+                FIRST_SPACE.to_string()
+            } else {
+                other.unwrap_or_else(|| FIRST_SPACE.to_string())
+            }
+        })
+}
+
+/// The whole list, every profile's spaces.
 pub fn write(spaces: &[Space]) {
     let s = spaces.to_vec();
     crate::store::Disk::write(file(), false, move || serde_json::to_vec(&s).ok());
+}
+
+/// One profile's spaces as a window now has them, in their order: the other
+/// profiles' are kept as the file has them.
+pub fn write_profile(spaces: &[Space], profile: &str) {
+    let personal = profile == crate::profiles::PERSONAL_ID;
+    let mine: Vec<Space> = spaces
+        .iter()
+        .cloned()
+        .map(|mut s| {
+            s.profile = if personal {
+                None
+            } else {
+                Some(profile.to_string())
+            };
+            s
+        })
+        .collect();
+    let others: Vec<Space> = read()
+        .into_iter()
+        .filter(|s| s.profile_id() != profile)
+        .collect();
+    write(&others.into_iter().chain(mine).collect::<Vec<Space>>());
 }
 
 impl Browser {

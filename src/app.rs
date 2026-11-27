@@ -234,6 +234,13 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 Some(&gtk::prelude::ToVariant::to_variant(&a)),
             );
         }
+        // `export:PATH`: File › Export Spaces… without its dialog, as
+        // Bench's own step does, and the line it says.
+        "export" => {
+            let said = w.browser.export_spaces_to(std::path::Path::new(&arg));
+            w.browser
+                .announce_file(&said, Some(std::path::PathBuf::from(&arg)));
+        }
         // `space:Name`: a new space, as New Space… makes one.
         "space" => {
             w.browser.add_space(&arg, true);

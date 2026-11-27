@@ -64,6 +64,7 @@ mod spaces;
 mod space_routes;
 mod accounts;
 mod profiles;
+mod spaces_export;
 mod split;
 mod stage;
 mod status_line;

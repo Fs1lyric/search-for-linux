@@ -49,6 +49,10 @@ pub struct Stage {
     line: gtk::ProgressBar,
     failure: gtk::Box,
     failure_text: gtk::Label,
+    /// The line that rises from the bottom (ContentView.announcement).
+    said: gtk::Box,
+    said_text: gtk::Label,
+    said_show: gtk::Label,
     browser: BrowserRef,
     shown: RefCell<Option<String>>,
     split_key: RefCell<Option<String>>,
@@ -102,6 +106,21 @@ impl Stage {
         failure.set_visible(false);
         root.add_overlay(&failure);
 
+        // A line that rises from the bottom, says one thing, and leaves.
+        let said = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        said.add_css_class("toast");
+        said.set_halign(gtk::Align::Center);
+        said.set_valign(gtk::Align::End);
+        said.set_visible(false);
+        let said_text = gtk::Label::new(None);
+        let said_show = gtk::Label::new(Some("Show in Files"));
+        said_show.add_css_class("muted");
+        said_show.set_visible(false);
+        said.append(&said_text);
+        said.append(&said_show);
+        let press = gtk::GestureClick::new();
+        root.add_overlay(&said);
+
         let stage = Rc::new(Stage {
             root,
             card,
@@ -109,6 +128,9 @@ impl Stage {
             line,
             failure,
             failure_text,
+            said,
+            said_text,
+            said_show,
             browser: browser.clone(),
             shown: RefCell::new(None),
             split_key: RefCell::new(None),
@@ -116,11 +138,23 @@ impl Stage {
         });
         stage.apply_layout();
         stage.carried();
+        // A file just saved: the line shows it in the file manager.
+        let weak = Rc::downgrade(&stage);
+        press.connect_released(move |_, _, _, _| {
+            if let Some(s) = weak.upgrade()
+                && let Some(file) = s.browser.announced_file.borrow().clone()
+            {
+                crate::platform::show_in_files(&file);
+            }
+        });
+        stage.said.add_controller(press);
+        stage.announced();
         let weak = Rc::downgrade(&stage);
         browser.watch(move |b, e| {
             let Some(s) = weak.upgrade() else { return };
             match e {
                 Event::Active | Event::Tabs => s.show(),
+                Event::Announcement => s.announced(),
                 Event::Tab(id, c) if b.active().is_some_and(|a| &a.id == id) => match c {
                     Change::Loading => s.loading(),
                     Change::Built | Change::Address => s.show(),
@@ -160,6 +194,20 @@ impl Stage {
         }
         self.line.set_margin_top(gap);
         self.line.set_margin_end(gap);
+    }
+
+    /// What Browser.announce last said, or nothing.
+    fn announced(&self) {
+        let said = self.browser.announcement.borrow().clone();
+        match said {
+            Some(text) => {
+                self.said_text.set_text(&text);
+                self.said_show
+                    .set_visible(self.browser.announced_file.borrow().is_some());
+                self.said.set_visible(true);
+            }
+            None => self.said.set_visible(false),
+        }
     }
 
     fn show(&self) {

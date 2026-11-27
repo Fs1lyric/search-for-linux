@@ -1,3 +1,6 @@
 //! Linux-only code: where a Mac API has no direct equivalent (PLAN rule 2).
 
+pub mod files;
 pub mod keys;
+
+pub use files::show_in_files;
