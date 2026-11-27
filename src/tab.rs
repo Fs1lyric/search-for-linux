@@ -84,6 +84,7 @@ impl Tab {
         content.register_script_message_handler("officeVeil", Some(crate::web::WORLD));
         content.register_script_message_handler(crate::forms::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::dusk::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::store_relay::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -128,6 +129,7 @@ impl Tab {
         tab.hear_veils();
         tab.hear_forms();
         tab.hear_dusk();
+        tab.hear_store();
         tab
     }
 
@@ -495,6 +497,9 @@ impl Tab {
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
             c.add_script(&s);
         }
+        // The store's own pages, mended (StoreRelay.script): every page,
+        // the main frame, and it returns at once anywhere but the store.
+        c.add_script(&search(crate::store_relay::SCRIPT, true));
         if let Some(d) = crate::dusk::script(host.as_deref()) {
             c.add_script(&search(&d, false));
         }
@@ -543,6 +548,43 @@ impl Tab {
                     body.get("dark").and_then(|d| d.as_bool()),
                 ) {
                     crate::dusk::saw(&host, dark);
+                }
+            });
+    }
+
+    /// What a store page says: its "Add to Search" pressed, or its button
+    /// put in place (StoreRelay.userContentController).
+    fn hear_store(&self) {
+        let me = self.me.borrow().clone();
+        self.content
+            .connect_script_message_received(Some(crate::store_relay::NAME), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                match crate::store_relay::read_message(&body) {
+                    Some(crate::store_relay::Said::Add) => {
+                        if let Some(b) = crate::windows::all()
+                            .into_iter()
+                            .find(|w| w.browser.tab(&t.id).is_some())
+                            .map(|w| w.browser.clone())
+                        {
+                            b.add_from_store(&t);
+                        }
+                    }
+                    // The button is in place: this page is ours to tell.
+                    Some(crate::store_relay::Said::Placed(_)) => {
+                        if let Some(b) = crate::windows::all()
+                            .into_iter()
+                            .find(|w| w.browser.tab(&t.id).is_some())
+                            .map(|w| w.browser.clone())
+                        {
+                            b.tell_store(&t);
+                        }
+                    }
+                    None => {}
                 }
             });
     }

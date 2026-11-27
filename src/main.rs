@@ -74,6 +74,7 @@ mod split_tab_item;
 mod stage;
 mod status_line;
 mod store;
+mod store_relay;
 mod style;
 mod tab;
 mod tab_bar;
