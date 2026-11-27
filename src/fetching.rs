@@ -52,7 +52,24 @@ pub fn attach(session: &webkit6::NetworkSession) {
                     .and_then(|r| r.uri())
                     .map(|u| u.to_string())
                     .unwrap_or_default();
-                RECENT.with(|r| r.borrow_mut().insert(0, (dest.to_string(), url)));
+                RECENT.with(|r| r.borrow_mut().insert(0, (dest.to_string(), url.clone())));
+                let path = std::path::PathBuf::from(dest.as_str());
+                let from = url::Url::parse(&url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_default();
+                crate::loot::with(|l| {
+                    l.add(crate::loot::Keep {
+                        name: path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_default(),
+                        from,
+                        path: dest.to_string(),
+                        date: crate::session::now(),
+                        address: crate::loot::Keep::address(Some(&url)),
+                    })
+                });
             }
         });
     });
