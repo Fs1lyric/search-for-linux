@@ -22,6 +22,10 @@ pub enum Said {
         typing: bool,
         passwords: bool,
         code: bool,
+        /// A first step's name box: a pick puts in the name alone.
+        name: bool,
+        /// Clearly a sign-in's: the site's other hosts' accounts too.
+        wide: bool,
     },
     Fullscreen(bool),
 }
@@ -52,6 +56,8 @@ pub fn read(body: &serde_json::Value) -> Option<Said> {
                 typing: b("typing", false),
                 passwords: b("passwords", true),
                 code: b("code", false),
+                name: b("name", false),
+                wide: b("wide", true),
             }
         }
         "fullscreen" => Said::Fullscreen(b("on", false)),
@@ -152,7 +158,9 @@ mod tests {
                 rect: Some((1.0, 2.0, 3.0, 4.0)),
                 typing: true,
                 passwords: true,
-                code: false
+                code: false,
+                name: false,
+                wide: true
             })
         );
         assert_eq!(read(&json!({"kind": "nope"})), None);

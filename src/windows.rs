@@ -107,6 +107,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     stage.root.add_overlay(&questions.bar);
     stage.root.add_overlay(&questions.ask_bar);
     stage.root.add_overlay(&questions.accounts);
+    crate::accounts::keys(&window, &browser);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);

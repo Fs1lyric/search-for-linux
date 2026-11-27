@@ -47,7 +47,7 @@ pub type BrowserRef = Rc<Browser>;
 pub struct Browser {
     pub space: RefCell<String>,
     pub tabs: RefCell<Vec<TabRef>>,
-    active_id: RefCell<Option<String>>,
+    pub(crate) active_id: RefCell<Option<String>>,
     pub ghosts: RefCell<Vec<Ghost>>,
     /// The field is up: over the page (⌘L) or for a new tab (⌘T).
     pub editing: Cell<bool>,
@@ -62,7 +62,7 @@ pub struct Browser {
     pub typed: RefCell<String>,
     pub folded: Cell<bool>,
     watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
-    me: RefCell<Weak<Browser>>,
+    pub(crate) me: RefCell<Weak<Browser>>,
     saving: Cell<bool>,
     pub space_list: RefCell<Vec<crate::spaces::Space>>,
     /// What the window does to every page as it is built.

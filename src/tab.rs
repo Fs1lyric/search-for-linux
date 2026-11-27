@@ -69,6 +69,8 @@ pub struct Tab {
     pub credentials: RefCell<Option<crate::forms::Offer>>,
     /// The sign-in box with the caret, on the page.
     pub field: RefCell<Option<(f64, f64, f64, f64)>>,
+    /// What that box said of itself: (passwords, name, wide) (accounts.rs).
+    pub field_says: Cell<(bool, bool, bool)>,
     pub reader: Cell<bool>,
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
@@ -116,6 +118,7 @@ impl Tab {
             sent: RefCell::new(None),
             credentials: RefCell::new(None),
             field: RefCell::new(None),
+            field_says: Cell::new((true, false, true)),
             reader: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
@@ -582,9 +585,14 @@ impl Tab {
                     Some(crate::forms::Said::Name(user)) => t.gave_name(&user),
                     Some(crate::forms::Said::Settled) => t.settle_sign_in(false),
                     Some(crate::forms::Said::Focus {
-                        rect, passwords, ..
+                        rect,
+                        passwords,
+                        name,
+                        wide,
+                        ..
                     }) => {
                         *t.field.borrow_mut() = rect.filter(|_| passwords);
+                        t.field_says.set((passwords, name, wide));
                         t.tell(Change::Field);
                     }
                     _ => {}
@@ -604,7 +612,7 @@ impl Tab {
         ));
     }
 
-    fn given_name(&self) -> Option<String> {
+    pub(crate) fn given_name(&self) -> Option<String> {
         let (site, user, at) = self.named.borrow().clone()?;
         let host = self.page_host()?;
         (crate::session::now() - at < 300.0 && crate::vault::registrable(&host) == site)
@@ -678,6 +686,21 @@ impl Tab {
                     crate::forms::offer_for(&host, &user, &password, clear);
                 t.tell(Change::Offer);
             },
+        );
+    }
+
+    /// A first step's name box: the name alone (Tab.fillName).
+    pub fn fill_name(&self, user: &str) {
+        let Some(view) = self.built() else { return };
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("user", user);
+        view.call_async_javascript_function(
+            "return window.__officeForms ? window.__officeForms.name(user) : false",
+            Some(&args.end()),
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            |_| {},
         );
     }
 
