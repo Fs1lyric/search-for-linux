@@ -21,6 +21,8 @@ mod engine;
 mod engine_suggest;
 mod fetching;
 mod loot;
+mod bookmarks_file;
+mod import_file;
 mod float;
 mod fold;
 mod forms;
