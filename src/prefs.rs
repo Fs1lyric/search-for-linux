@@ -147,6 +147,12 @@ pub fn watch(f: impl Fn(&str) + 'static) {
     WATCHERS.with(|w| w.borrow_mut().push(Box::new(f)));
 }
 
+/// For a setting written straight to the store rather than through a
+/// preference of its own (the fold, say): tell the watchers all the same.
+pub fn told(key: &str) {
+    changed(key);
+}
+
 fn changed(key: &str) {
     WATCHERS.with(|w| {
         for f in w.borrow().iter() {
