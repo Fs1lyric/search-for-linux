@@ -48,6 +48,8 @@ mod pin_icon_home;
 mod pins;
 mod plate;
 mod platform;
+mod pointer_lock;
+mod popup_gesture;
 mod prefs;
 mod privacy;
 mod reader;

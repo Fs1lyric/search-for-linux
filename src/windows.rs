@@ -87,6 +87,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     stage.root.add_overlay(&questions.accounts);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
     stage.root.add_overlay(&announcement());
+    stage.root.add_overlay(&crate::pointer_lock::shared().pill(&stage.root));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
@@ -226,6 +227,18 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     });
     // Ctrl held: the tabs' shortcut numbers (TabShortcutHint.swift). Let go,
     // or the window left, they go.
+    // Escape with the pointer held by a page is the page's (PointerLock).
+    let escape = gtk::EventControllerKey::new();
+    escape.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let win = window.clone();
+    escape.connect_key_pressed(move |_, key, _, _| {
+        if crate::pointer_lock::shared().escape(key, win.upcast_ref()) {
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(escape);
     let held = gtk::EventControllerKey::new();
     held.set_propagation_phase(gtk::PropagationPhase::Capture);
     let b = browser.clone();
@@ -335,6 +348,30 @@ fn hook_pages(w: &Rc<Window>) {
                 crate::history::with(|h| h.retitle(&uri, &title));
             }
         });
+        // A main-frame navigation leaving the document takes the page's
+        // click with it (PopupGesture.leavesDocument).
+        let t = Rc::downgrade(tab);
+        view.connect_decide_policy(move |v, decision, kind| {
+            if kind == webkit6::PolicyDecisionType::NavigationAction
+                && let Some(t) = t.upgrade()
+                && let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>()
+                && let Some(a) = d.navigation_action()
+                && let Some(r) = a.request()
+            {
+                let reload = a.navigation_type() == webkit6::NavigationType::Reload;
+                let to = r.uri();
+                let from = v.uri();
+                if crate::popup_gesture::PopupGesture::leaves_document(
+                    to.as_deref(),
+                    from.as_deref(),
+                    reload,
+                    r.http_method().as_deref(),
+                ) {
+                    crate::popup_gesture::with(&t.id, |g| g.clear());
+                }
+            }
+            false
+        });
         view.connect_decide_policy(|_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
             if (kind == webkit6::PolicyDecisionType::NavigationAction
@@ -373,6 +410,20 @@ fn hook_pages(w: &Rc<Window>) {
             if let Some(s) = x.borrow().as_ref() {
                 s.watch(view)
             }
+        });
+        // A page asking for the pointer (PointerLock.swift).
+        let t = Rc::downgrade(tab);
+        let b = browser.clone();
+        view.connect_permission_request(move |v, request| {
+            if !request.is::<webkit6::PointerLockPermissionRequest>() {
+                return false;
+            }
+            let t = t.upgrade();
+            let front = match (b.upgrade(), t.as_ref()) {
+                (Some(b), Some(t)) => b.active().map(|a| a.id == t.id).unwrap_or(false),
+                _ => false,
+            };
+            crate::pointer_lock::shared().request(v, t.as_ref(), front, request)
         });
         let t = Rc::downgrade(tab);
         view.connect_permission_request(move |_, request| {
