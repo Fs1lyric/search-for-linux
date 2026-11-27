@@ -259,10 +259,11 @@ impl LinkChooserPanel {
 
     /// A key pressed on the panel. Held down, only an arrow goes on.
     fn key(&self, c: &gtk::EventControllerKey, key: gdk::Key, _code: u32, m: gdk::ModifierType) {
-        let held = m & (gdk::ModifierType::CONTROL_MASK
-            | gdk::ModifierType::ALT_MASK
-            | gdk::ModifierType::SHIFT_MASK
-            | gdk::ModifierType::SUPER_MASK);
+        let held = m
+            & (gdk::ModifierType::CONTROL_MASK
+                | gdk::ModifierType::ALT_MASK
+                | gdk::ModifierType::SHIFT_MASK
+                | gdk::ModifierType::SUPER_MASK);
         let _ = c;
         // Ctrl+W, the way ⌘W closes it.
         if held == gdk::ModifierType::CONTROL_MASK && key.to_lower() == gdk::Key::w {
@@ -284,7 +285,8 @@ impl LinkChooserPanel {
             gdk::Key::Up => self.mark(-1),
             gdk::Key::space => {
                 if self.always_shown.get() {
-                    self.always_switch.set_active(!self.always_switch.is_active());
+                    self.always_switch
+                        .set_active(!self.always_switch.is_active());
                 }
             }
             gdk::Key::Escape => self.cancel(),
@@ -394,7 +396,9 @@ impl LinkChooserPanel {
 
     /// Where the site went, for the mark next time; with Always, its rule.
     fn remember(&self, space: &str) {
-        let Some(site) = self.site.borrow().clone() else { return };
+        let Some(site) = self.site.borrow().clone() else {
+            return;
+        };
         chooser::set_choices(&chooser::remembered(&chooser::choices(), &site, space));
         if self.makes_rule() {
             route(&site, space);
@@ -490,7 +494,12 @@ fn space_row(row: &Row) -> gtk::Box {
     dot.add_css_class("link-chooser-dot");
     if let Some((r, g, bl)) = row.tint {
         let css = gtk::CssProvider::new();
-        let rgb = format!("rgb({},{},{})", (r * 255.0) as u8, (g * 255.0) as u8, (bl * 255.0) as u8);
+        let rgb = format!(
+            "rgb({},{},{})",
+            (r * 255.0) as u8,
+            (g * 255.0) as u8,
+            (bl * 255.0) as u8
+        );
         css.load_from_string(&format!(
             "image {{ color: {rgb}; background: alpha({rgb}, 0.14); }}"
         ));
@@ -541,8 +550,14 @@ mod tests {
 
     #[test]
     fn site_of_a_web_address() {
-        assert_eq!(site_of("https://www.github.com/x").as_deref(), Some("github.com"));
-        assert_eq!(site_of("http://Example.ORG.:8080/").as_deref(), Some("example.org"));
+        assert_eq!(
+            site_of("https://www.github.com/x").as_deref(),
+            Some("github.com")
+        );
+        assert_eq!(
+            site_of("http://Example.ORG.:8080/").as_deref(),
+            Some("example.org")
+        );
         assert_eq!(site_of("https://www.com/").as_deref(), Some("www.com"));
         assert_eq!(site_of("mailto:a@b.c"), None);
         assert_eq!(site_of("file:///tmp/x"), None);

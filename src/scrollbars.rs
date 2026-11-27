@@ -39,11 +39,7 @@ pub fn set_fade(fade: bool) {
     };
     // WebKit hears this and tells every page's process; a page already up
     // changes at once.
-    settings.set_gtk_overlay_scrolling(if fade {
-        true
-    } else {
-        ORIGINAL.with(Cell::get)
-    });
+    settings.set_gtk_overlay_scrolling(if fade { true } else { ORIGINAL.with(Cell::get) });
 }
 
 /// Once, the first time it is turned on: GTK's answer, looked at first.
@@ -84,7 +80,11 @@ mod tests {
             set_fade(true);
             assert!(s.is_gtk_overlay_scrolling());
             set_fade(false);
-            assert_eq!(s.is_gtk_overlay_scrolling(), mac, "Off: the desktop's answer again");
+            assert_eq!(
+                s.is_gtk_overlay_scrolling(),
+                mac,
+                "Off: the desktop's answer again"
+            );
             set_fade(saved);
         });
     }
@@ -108,7 +108,10 @@ mod tests {
 
     #[test]
     fn off_by_default() {
-        assert_eq!(crate::prefs::Preferences::bool_default("scrollbars.fade"), Some(false));
+        assert_eq!(
+            crate::prefs::Preferences::bool_default("scrollbars.fade"),
+            Some(false)
+        );
         assert!(include_str!("../assets/settings.json").contains("\"id\": \"scrollbars.fade\""));
     }
 }

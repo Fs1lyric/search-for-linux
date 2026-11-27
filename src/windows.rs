@@ -31,6 +31,7 @@ pub struct Window {
     pub omnibox: Rc<Omnibox>,
     pub find: crate::find::FindRef,
     pub hidden: crate::hidden::HiddenRef,
+    pub style: crate::site_styles::StyleRef,
 }
 
 /// The window in front, or the last one opened (Browsers.front).
@@ -78,6 +79,8 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     stage.root.add_overlay(&find.root);
     let hidden = crate::hidden::Hidden::new(&browser);
     stage.root.add_overlay(&hidden.root);
+    let style = crate::site_styles::Style::new(&browser);
+    stage.root.add_overlay(&style.root);
     stage
         .root
         .add_overlay(&crate::tab_switcher::overlay(&browser));
@@ -110,7 +113,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     {
         let (b, p) = (Rc::downgrade(&beside), page_and_panel.downgrade());
         let place = move || {
-            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else { return };
+            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else {
+                return;
+            };
             b.place();
             // On the side away from the column.
             let left = prefs::with(|x| x.sidebar())
@@ -206,6 +211,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
         omnibox,
         find,
         hidden,
+        style,
     });
     actions(&w);
     hook_pages(&w);
@@ -683,6 +689,8 @@ fn actions(w: &Rc<Window>) {
         let _ = &b1;
         h1.toggle();
     });
+    let s1 = w.style.clone();
+    add(win, "style", move || s1.toggle());
     let b1 = b.clone();
     add(win, "unhide-last", move || {
         if let Some(t) = b1.active()

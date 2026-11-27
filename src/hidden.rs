@@ -191,7 +191,9 @@ impl Hidden {
     }
 
     fn restore(&self, veil: &Veil) {
-        let Some(host) = here_host(&self.browser) else { return };
+        let Some(host) = here_host(&self.browser) else {
+            return;
+        };
         curtain::with(|c| c.restore(&veil.selector, &host));
         reveil(&host);
         // The list itself, watched too: a row restored leaves it at once.
@@ -199,7 +201,9 @@ impl Hidden {
     }
 
     fn restore_all(&self) {
-        let Some(host) = here_host(&self.browser) else { return };
+        let Some(host) = here_host(&self.browser) else {
+            return;
+        };
         curtain::with(|c| c.restore_all(&host));
         reveil(&host);
         self.set_reviewing(false);
@@ -222,7 +226,12 @@ impl Hidden {
                 }
             }
         };
-        let p = plate::Plate::new(host.as_deref().unwrap_or("This page"), WIDTH as i32, false, close);
+        let p = plate::Plate::new(
+            host.as_deref().unwrap_or("This page"),
+            WIDTH as i32,
+            false,
+            close,
+        );
         p.root.add_css_class("hidden-panel");
         if veils.is_empty() {
             let card = plate::card();
@@ -230,7 +239,9 @@ impl Hidden {
             p.content.append(&card);
         } else {
             let col = gtk::Box::new(gtk::Orientation::Vertical, 6);
-            col.append(&plate::caption("Hidden on this site — rest on a line to see it"));
+            col.append(&plate::caption(
+                "Hidden on this site — rest on a line to see it",
+            ));
             let card = plate::card();
             for (i, veil) in veils.iter().enumerate() {
                 if i > 0 {
@@ -359,7 +370,9 @@ impl Hidden {
 
     /// HiddenPanelPlace: its corner, under the strip, moved as dragged.
     fn place(&self) {
-        let Some(p) = self.panel.borrow().clone() else { return };
+        let Some(p) = self.panel.borrow().clone() else {
+            return;
+        };
         let room = self.room();
         let spot = self.spot_now();
         let (dx, dy) = kept(spot, self.drag.get(), room, strip());
@@ -403,7 +416,10 @@ mod tests {
     fn opens_away_from_where_the_hidden_things_sat() {
         assert!(!leading(&[]), "the right edge, as before");
         assert!(!leading(&[veil(Some("10×10 · top left")), veil(None)]));
-        assert!(leading(&[veil(Some("10×10 · top right"))]), "a thing on the right: the left edge");
+        assert!(
+            leading(&[veil(Some("10×10 · top right"))]),
+            "a thing on the right: the left edge"
+        );
         assert!(leading(&[
             veil(Some("1×1 · middle right")),
             veil(Some("1×1 · bottom right")),
@@ -416,16 +432,29 @@ mod tests {
     fn dragged_stays_in_the_window() {
         let room = (1000.0, 700.0);
         let s = 52.0;
-        let right = Spot { leading: false, offset: (0.0, 0.0) };
+        let right = Spot {
+            leading: false,
+            offset: (0.0, 0.0),
+        };
         assert_eq!(kept(right, (-200.0, 100.0), room, s), (-200.0, 100.0));
-        assert_eq!(kept(right, (500.0, 0.0), room, s).0, 0.0, "no further right than its corner");
+        assert_eq!(
+            kept(right, (500.0, 0.0), room, s).0,
+            0.0,
+            "no further right than its corner"
+        );
         assert_eq!(
             kept(right, (-5000.0, 0.0), room, s).0,
             -(1000.0 - 380.0 - 28.0),
             "across to the left edge at most"
         );
-        let left = Spot { leading: true, offset: (50.0, 0.0) };
+        let left = Spot {
+            leading: true,
+            offset: (50.0, 0.0),
+        };
         assert_eq!(kept(left, (-500.0, 0.0), room, s).0, 0.0);
-        assert!(kept(left, (0.0, 5000.0), room, s).1 < 700.0, "its title stays in the window");
+        assert!(
+            kept(left, (0.0, 5000.0), room, s).1 < 700.0,
+            "its title stays in the window"
+        );
     }
 }

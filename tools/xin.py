@@ -43,6 +43,21 @@ elif sys.argv[1] == "key":
     for kc in kcs: t.XTestFakeKeyEvent(d, kc, 1, 0); flush()
     for kc in reversed(kcs): t.XTestFakeKeyEvent(d, kc, 0, 0); flush()
 else:
+    # type TEXT: a Latin-1 character's keysym is its own code point, and the
+    # key it sits on may need Shift ("{", ":"), so the map is read for both
+    # levels rather than guessing.
+    x.XKeycodeToKeysym.argtypes = [ctypes.c_void_p, ctypes.c_ubyte, ctypes.c_int]
+    x.XKeycodeToKeysym.restype = ctypes.c_ulong
+    shift = x.XKeysymToKeycode(d, x.XStringToKeysym(b"Shift_L"))
+    def where(ks):
+        for kc in range(8, 256):
+            for level in (0, 1):
+                if x.XKeycodeToKeysym(d, kc, level) == ks: return kc, level
+        return None, 0
     for ch in sys.argv[2]:
-        ks = x.XStringToKeysym(ch.encode()); kc = x.XKeysymToKeycode(d, ks)
+        ks = x.XStringToKeysym(ch.encode()) or ord(ch)
+        kc, level = where(ks)
+        if kc is None: continue
+        if level: t.XTestFakeKeyEvent(d, shift, 1, 0); flush()
         t.XTestFakeKeyEvent(d, kc, 1, 0); flush(); t.XTestFakeKeyEvent(d, kc, 0, 0); flush()
+        if level: t.XTestFakeKeyEvent(d, shift, 0, 0); flush()

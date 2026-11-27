@@ -226,6 +226,14 @@ fn detail(it: &Item) -> String {
     if it.id == crate::screenshots::KEY {
         return crate::screenshots::detail();
     }
+    if it.id == "sites.styles" {
+        // SiteStylesControl's menu of the sites that have one. Taking a
+        // style off for good is clearing it in the panel until Settings is
+        // drawn as upstream's own widgets.
+        if let Some(sites) = crate::site_styles::sites_line() {
+            return format!("{} — {sites}", it.detail);
+        }
+    }
     it.detail.clone()
 }
 

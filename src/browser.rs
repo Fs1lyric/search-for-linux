@@ -681,7 +681,11 @@ impl Browser {
     }
 
     pub fn pinned_count(&self) -> usize {
-        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_some()).count()
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_some())
+            .count()
     }
 
     /// `listed`: as a row under the squares rather than as a square. A page
@@ -745,7 +749,12 @@ impl Browser {
         if tab.pin.borrow().is_none() {
             return None;
         }
-        let pair = self.splits.borrow().iter().find(|s| s.contains(&tab.id)).cloned()?;
+        let pair = self
+            .splits
+            .borrow()
+            .iter()
+            .find(|s| s.contains(&tab.id))
+            .cloned()?;
         let members: Vec<TabRef> = pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
         (members.len() == pair.tabs.len() && members.iter().all(|m| m.pin.borrow().is_some()))
             .then_some(pair)
@@ -755,7 +764,9 @@ impl Browser {
     /// after the rows (`first`: at the top of the rows).
     fn settle_pin(&self, tab: &TabRef, first: bool) {
         let mut row = self.tabs.borrow().clone();
-        let Some(here) = row.iter().position(|t| t.id == tab.id) else { return };
+        let Some(here) = row.iter().position(|t| t.id == tab.id) else {
+            return;
+        };
         row.remove(here);
         let squares = row
             .iter()
@@ -790,7 +801,10 @@ impl Browser {
                 .filter(|t| !pair.contains(&t.id))
                 .cloned()
                 .collect();
-            let at = row.iter().position(|t| t.pin.borrow().is_none()).unwrap_or(row.len());
+            let at = row
+                .iter()
+                .position(|t| t.pin.borrow().is_none())
+                .unwrap_or(row.len());
             row.splice(at..at, members);
             *self.tabs.borrow_mut() = row;
             self.tell(Event::Tabs);

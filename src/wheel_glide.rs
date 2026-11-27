@@ -51,7 +51,10 @@ mod tests {
 
     #[test]
     fn on_by_default() {
-        assert_eq!(crate::prefs::Preferences::bool_default("wheel.smooth"), Some(true));
+        assert_eq!(
+            crate::prefs::Preferences::bool_default("wheel.smooth"),
+            Some(true)
+        );
     }
 
     #[test]

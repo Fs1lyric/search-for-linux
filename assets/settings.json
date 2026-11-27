@@ -1337,7 +1337,8 @@
     "sites.styles"
    ],
    "findOnly": false,
-   "note": false
+   "note": false,
+   "switch": "sitesStyles"
   },
   {
    "id": "pages.120",

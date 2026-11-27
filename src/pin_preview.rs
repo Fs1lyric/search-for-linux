@@ -80,7 +80,11 @@ struct State {
     /// The pin a picture is on its way for.
     asked: Option<String>,
     /// The window's watchers while a card is up: (window, controllers, notify).
-    watching: Option<(gtk::Window, Vec<gtk::EventController>, glib::SignalHandlerId)>,
+    watching: Option<(
+        gtk::Window,
+        Vec<gtk::EventController>,
+        glib::SignalHandlerId,
+    )>,
 }
 
 thread_local! {
@@ -115,11 +119,20 @@ pub fn hover(on: bool, tab: &TabRef, square: &gtk::Widget, browser: &BrowserRef)
         l.remove();
     }
     let delay = if is_shown() { NEXT_DELAY } else { FIRST_DELAY };
-    let (tab, square, browser): (Weak<crate::tab::Tab>, glib::WeakRef<gtk::Widget>, Weak<crate::browser::Browser>) =
-        (Rc::downgrade(tab), square.downgrade(), Rc::downgrade(browser));
+    let (tab, square, browser): (
+        Weak<crate::tab::Tab>,
+        glib::WeakRef<gtk::Widget>,
+        Weak<crate::browser::Browser>,
+    ) = (
+        Rc::downgrade(tab),
+        square.downgrade(),
+        Rc::downgrade(browser),
+    );
     let work = glib::timeout_add_local_once(std::time::Duration::from_millis(delay), move || {
         STATE.with(|s| s.borrow_mut().waiting = None);
-        if let (Some(tab), Some(square), Some(browser)) = (tab.upgrade(), square.upgrade(), browser.upgrade()) {
+        if let (Some(tab), Some(square), Some(browser)) =
+            (tab.upgrade(), square.upgrade(), browser.upgrade())
+        {
             show(&tab, &square, &browser);
         }
     });
@@ -127,7 +140,11 @@ pub fn hover(on: bool, tab: &TabRef, square: &gtk::Widget, browser: &BrowserRef)
 }
 
 /// Why a card for `tab` would not be shown now, None when it would.
-pub fn refusal(tab: &TabRef, square: Option<&gtk::Widget>, browser: &BrowserRef) -> Option<&'static str> {
+pub fn refusal(
+    tab: &TabRef,
+    square: Option<&gtk::Widget>,
+    browser: &BrowserRef,
+) -> Option<&'static str> {
     if !crate::prefs::with(|p| p.pin_previews()) {
         return Some("off");
     }
@@ -140,7 +157,9 @@ pub fn refusal(tab: &TabRef, square: Option<&gtk::Widget>, browser: &BrowserRef)
     if browser.editing_tab().as_deref() == Some(tab.id.as_str()) {
         return Some("being renamed");
     }
-    let Some(square) = square else { return Some("no square") };
+    let Some(square) = square else {
+        return Some("no square");
+    };
     if !square.is_mapped() {
         return Some("no square");
     }
@@ -189,7 +208,11 @@ fn show(tab: &TabRef, square: &gtk::Widget, browser: &BrowserRef) {
         return;
     }
     if let Some(view) = tab.built() {
-        let (t, sq, b) = (Rc::downgrade(tab), square.downgrade(), Rc::downgrade(browser));
+        let (t, sq, b) = (
+            Rc::downgrade(tab),
+            square.downgrade(),
+            Rc::downgrade(browser),
+        );
         webkit6::prelude::WebViewExt::snapshot(
             &view,
             webkit6::SnapshotRegion::Visible,
@@ -208,11 +231,19 @@ fn show(tab: &TabRef, square: &gtk::Widget, browser: &BrowserRef) {
         return;
     }
     // Asleep: the picture kept for its waking, if one was.
-    let kept = browser.switcher.borrow().preview(&tab.id, tab.address().as_deref());
+    let kept = browser
+        .switcher
+        .borrow()
+        .preview(&tab.id, tab.address().as_deref());
     present(tab, square, kept, browser);
 }
 
-fn present(tab: &TabRef, square: &gtk::Widget, picture: Option<gtk::gdk::Texture>, browser: &BrowserRef) {
+fn present(
+    tab: &TabRef,
+    square: &gtk::Widget,
+    picture: Option<gtk::gdk::Texture>,
+    browser: &BrowserRef,
+) {
     // Still on it, and still nothing in the way.
     if refusal(tab, Some(square), browser).is_some() {
         return;
@@ -267,7 +298,8 @@ fn present(tab: &TabRef, square: &gtk::Widget, picture: Option<gtk::gdk::Texture
         glib::idle_add_local_once(hide);
         glib::Propagation::Proceed
     });
-    let controllers: Vec<gtk::EventController> = vec![click.upcast(), keys.upcast(), scroll.upcast()];
+    let controllers: Vec<gtk::EventController> =
+        vec![click.upcast(), keys.upcast(), scroll.upcast()];
     for c in &controllers {
         window.add_controller(c.clone());
     }
@@ -316,7 +348,9 @@ pub fn glance_of(tab: &TabRef) -> Option<String> {
 
 /// SiteCard.site: the host without its www., "File" for a file.
 fn site(url: &str) -> String {
-    let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string));
+    let host = url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string));
     if let Some(host) = host.filter(|h| !h.is_empty()) {
         return host.strip_prefix("www.").unwrap_or(&host).to_string();
     }
@@ -343,7 +377,9 @@ fn card(tab: &TabRef, unread: Option<&str>, picture: Option<&gtk::gdk::Texture>)
     let text = gtk::Box::new(gtk::Orientation::Vertical, 3);
     text.add_css_class("pin-preview-text");
     let title = tab.title();
-    let name = gtk::Label::new(Some(if title.is_empty() { tab.label() } else { title }.as_str()));
+    let name = gtk::Label::new(Some(
+        if title.is_empty() { tab.label() } else { title }.as_str(),
+    ));
     name.add_css_class("pin-preview-title");
     name.set_wrap(true);
     name.set_lines(2);
@@ -380,21 +416,41 @@ mod tests {
     #[test]
     fn unread_from_titles() {
         assert_eq!(
-            unread("Inbox (3) - someone@example.com - Gmail", Some("mail.google.com")).as_deref(),
+            unread(
+                "Inbox (3) - someone@example.com - Gmail",
+                Some("mail.google.com")
+            )
+            .as_deref(),
             Some("3")
         );
         assert_eq!(
-            unread("Boîte de réception (1 204) - someone@example.com - Gmail", Some("mail.google.com"))
-                .as_deref(),
+            unread(
+                "Boîte de réception (1 204) - someone@example.com - Gmail",
+                Some("mail.google.com")
+            )
+            .as_deref(),
             Some("99+")
         );
         assert_eq!(
-            unread("Inbox (1,204) - someone@example.com - Gmail", Some("mail.google.com")).as_deref(),
+            unread(
+                "Inbox (1,204) - someone@example.com - Gmail",
+                Some("mail.google.com")
+            )
+            .as_deref(),
             Some("99+")
         );
-        assert_eq!(unread("Inbox - someone@example.com - Gmail", Some("mail.google.com")), None);
+        assert_eq!(
+            unread(
+                "Inbox - someone@example.com - Gmail",
+                Some("mail.google.com")
+            ),
+            None
+        );
         // The front count, anywhere: WhatsApp, Outlook.
-        assert_eq!(unread("(12) WhatsApp", Some("web.whatsapp.com")).as_deref(), Some("12"));
+        assert_eq!(
+            unread("(12) WhatsApp", Some("web.whatsapp.com")).as_deref(),
+            Some("12")
+        );
         assert_eq!(
             unread("(2) Mail - Someone - Outlook", Some("outlook.office.com")).as_deref(),
             Some("2")
@@ -403,12 +459,18 @@ mod tests {
         assert_eq!(unread("Dune (2021) - IMDb", Some("www.imdb.com")), None);
         assert_eq!(unread("Notes (3) - Docs", Some("docs.google.com")), None);
         // A mailbox's own subject line further along isn't its count.
-        assert_eq!(unread("Inbox - Meeting (2) - Gmail", Some("mail.google.com")), None);
+        assert_eq!(
+            unread("Inbox - Meeting (2) - Gmail", Some("mail.google.com")),
+            None
+        );
     }
 
     #[test]
     fn on_by_default() {
-        assert_eq!(crate::prefs::Preferences::bool_default("pins.preview"), Some(true));
+        assert_eq!(
+            crate::prefs::Preferences::bool_default("pins.preview"),
+            Some(true)
+        );
         assert!(
             crate::settings::INDEX.contains("\"id\": \"pins.preview\"")
                 || crate::settings::INDEX.contains("\"id\":\"pins.preview\""),

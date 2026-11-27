@@ -43,7 +43,11 @@ pub fn rows(profiles: &[(String, String)], spaces: impl Fn(&str) -> Vec<Space>) 
             symbol: space.symbol().to_string(),
             tint: tint(&space),
             profile,
-            digit: if index < 10 { Some((index as u32 + 1) % 10) } else { None },
+            digit: if index < 10 {
+                Some((index as u32 + 1) % 10)
+            } else {
+                None
+            },
         })
         .collect()
 }
@@ -55,11 +59,28 @@ pub fn rows(profiles: &[(String, String)], spaces: impl Fn(&str) -> Vec<Space>) 
 pub fn digit(key: gdk::Key) -> Option<u32> {
     use gdk::Key;
     const ROW: [Key; 10] = [
-        Key::_1, Key::_2, Key::_3, Key::_4, Key::_5, Key::_6, Key::_7, Key::_8, Key::_9, Key::_0,
+        Key::_1,
+        Key::_2,
+        Key::_3,
+        Key::_4,
+        Key::_5,
+        Key::_6,
+        Key::_7,
+        Key::_8,
+        Key::_9,
+        Key::_0,
     ];
     const PAD: [Key; 10] = [
-        Key::KP_1, Key::KP_2, Key::KP_3, Key::KP_4, Key::KP_5, Key::KP_6, Key::KP_7, Key::KP_8,
-        Key::KP_9, Key::KP_0,
+        Key::KP_1,
+        Key::KP_2,
+        Key::KP_3,
+        Key::KP_4,
+        Key::KP_5,
+        Key::KP_6,
+        Key::KP_7,
+        Key::KP_8,
+        Key::KP_9,
+        Key::KP_0,
     ];
     ROW.iter()
         .position(|k| *k == key)
@@ -114,7 +135,12 @@ pub fn remembered(list: &[Choice], site: &str, space: &str) -> Vec<Choice> {
 
 /// The row to pick first: where this site went last, else the space in
 /// front, else the top.
-pub fn preselected(site: Option<&str>, rows: &[Row], memory: &[Choice], front: Option<&str>) -> usize {
+pub fn preselected(
+    site: Option<&str>,
+    rows: &[Row],
+    memory: &[Choice],
+    front: Option<&str>,
+) -> usize {
     let last = memory
         .iter()
         .find(|c| Some(c.site.as_str()) == site)
@@ -126,12 +152,18 @@ pub fn preselected(site: Option<&str>, rows: &[Row], memory: &[Choice], front: O
 }
 
 pub fn pruned(list: &[Choice], known: &std::collections::HashSet<String>) -> Vec<Choice> {
-    list.iter().filter(|c| known.contains(&c.space)).cloned().collect()
+    list.iter()
+        .filter(|c| known.contains(&c.space))
+        .cloned()
+        .collect()
 }
 
 /// What is left after clearing the history of these spaces.
 pub fn cleared(list: &[Choice], spaces: &std::collections::HashSet<String>) -> Vec<Choice> {
-    list.iter().filter(|c| !spaces.contains(&c.space)).cloned().collect()
+    list.iter()
+        .filter(|c| !spaces.contains(&c.space))
+        .cloned()
+        .collect()
 }
 
 /// Preferences.linkChoices ("links.ask.last").
@@ -241,11 +273,18 @@ mod tests {
         let rows = rows(&p, by);
         assert_eq!(
             rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
-            ["Home", "Family", "Reading", "Travel", "Health", "Work", "Mail", "Calendar", "Docs", "Clients", "Studio"]
+            [
+                "Home", "Family", "Reading", "Travel", "Health", "Work", "Mail", "Calendar",
+                "Docs", "Clients", "Studio"
+            ]
         );
         assert_eq!(
             rows.iter().map(|r| r.digit).collect::<Vec<_>>(),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(Some).into_iter().chain([None]).collect::<Vec<_>>()
+            [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+                .map(Some)
+                .into_iter()
+                .chain([None])
+                .collect::<Vec<_>>()
         );
         assert_eq!(rows[5].profile, "Work");
         assert_eq!(rows[10].profile, "Side");
@@ -275,12 +314,27 @@ mod tests {
     #[test]
     fn preselects_memory_then_front() {
         let list = rows_of(&["Home", "Work", "Mail"]);
-        let memory = vec![Choice { site: "github.com".into(), space: list[2].space.clone() }];
-        assert_eq!(preselected(Some("github.com"), &list, &memory, Some(&list[1].space)), 2);
-        assert_eq!(preselected(Some("example.org"), &list, &memory, Some(&list[1].space)), 1);
+        let memory = vec![Choice {
+            site: "github.com".into(),
+            space: list[2].space.clone(),
+        }];
+        assert_eq!(
+            preselected(Some("github.com"), &list, &memory, Some(&list[1].space)),
+            2
+        );
+        assert_eq!(
+            preselected(Some("example.org"), &list, &memory, Some(&list[1].space)),
+            1
+        );
         assert_eq!(preselected(None, &list, &memory, None), 0);
-        let gone = vec![Choice { site: "github.com".into(), space: crate::ids::uuid() }];
-        assert_eq!(preselected(Some("github.com"), &list, &gone, Some(&list[1].space)), 1);
+        let gone = vec![Choice {
+            site: "github.com".into(),
+            space: crate::ids::uuid(),
+        }];
+        assert_eq!(
+            preselected(Some("github.com"), &list, &gone, Some(&list[1].space)),
+            1
+        );
     }
 
     #[test]
@@ -292,8 +346,14 @@ mod tests {
         assert_eq!(
             list,
             vec![
-                Choice { site: "a.com".into(), space: second.clone() },
-                Choice { site: "b.com".into(), space: first.clone() }
+                Choice {
+                    site: "a.com".into(),
+                    space: second.clone()
+                },
+                Choice {
+                    site: "b.com".into(),
+                    space: first.clone()
+                }
             ]
         );
         let mut many = vec![];
@@ -315,8 +375,14 @@ mod tests {
     fn pruned_drops_gone_spaces() {
         let (here, gone) = (crate::ids::uuid(), crate::ids::uuid());
         let list = vec![
-            Choice { site: "a.com".into(), space: gone },
-            Choice { site: "b.com".into(), space: here.clone() },
+            Choice {
+                site: "a.com".into(),
+                space: gone,
+            },
+            Choice {
+                site: "b.com".into(),
+                space: here.clone(),
+            },
         ];
         assert_eq!(pruned(&list, &HashSet::from([here])), vec![list[1].clone()]);
     }
@@ -342,15 +408,24 @@ mod tests {
 
     #[test]
     fn ask_is_off_by_default() {
-        assert_eq!(crate::prefs::Preferences::bool_default("links.ask"), Some(false));
+        assert_eq!(
+            crate::prefs::Preferences::bool_default("links.ask"),
+            Some(false)
+        );
     }
 
     #[test]
     fn link_choices_round_trip() {
         let saved = choices();
         let list = vec![
-            Choice { site: "example.com".into(), space: crate::ids::uuid() },
-            Choice { site: "example.org".into(), space: crate::ids::uuid() },
+            Choice {
+                site: "example.com".into(),
+                space: crate::ids::uuid(),
+            },
+            Choice {
+                site: "example.org".into(),
+                space: crate::ids::uuid(),
+            },
         ];
         set_choices(&list);
         assert_eq!(choices(), list);
@@ -359,8 +434,14 @@ mod tests {
 
     #[test]
     fn clearing_a_profile_drops_its_choices() {
-        let kept = Choice { site: "example.org".into(), space: crate::ids::uuid() };
-        let dropped = Choice { site: "example.com".into(), space: crate::ids::uuid() };
+        let kept = Choice {
+            site: "example.org".into(),
+            space: crate::ids::uuid(),
+        };
+        let dropped = Choice {
+            site: "example.com".into(),
+            space: crate::ids::uuid(),
+        };
         let list = vec![dropped.clone(), kept.clone()];
         assert_eq!(cleared(&list, &HashSet::from([dropped.space])), vec![kept]);
         assert_eq!(cleared(&list, &HashSet::new()), list);
