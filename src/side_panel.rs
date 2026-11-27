@@ -378,18 +378,14 @@ impl Beside {
                 }
             }
             Some(SidePanelContent::Downloads) => {
-                // The same list as its tab, as tall as the panel.
-                let line = panel_line("Downloads", b, false);
-                self.holder.append(&line);
-                self.holder.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-                let content = webkit6::UserContentManager::new();
-                let web = crate::web::view(false, &b.space.borrow(), &content);
-                web.load_uri(&crate::internal_pages::InternalPage::new(
-                    crate::internal_pages::Kind::Downloads,
-                    None,
-                )
-                .url());
-                self.holder.append(&web);
+                // As tall as the panel, as its list is in a tab.
+                let b2 = b.clone();
+                let list = crate::recall_panels::downloads_panel(
+                    true,
+                    Some(std::rc::Rc::new(move || b2.close_side_panel())),
+                );
+                list.set_vexpand(true);
+                self.holder.append(&list);
             }
             Some(SidePanelContent::Page { .. }) | None => {}
         }
