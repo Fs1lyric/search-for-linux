@@ -220,6 +220,15 @@ fn choice(id: &str) -> Option<(String, Vec<(String, String)>)> {
     })
 }
 
+/// A row's line where Linux reads differently from upstream's own, or where
+/// upstream draws a note beside the switch (ScreenshotsSwitch).
+fn detail(it: &Item) -> String {
+    if it.id == crate::screenshots::KEY {
+        return crate::screenshots::detail();
+    }
+    it.detail.clone()
+}
+
 pub fn page() -> String {
     let index: Index = serde_json::from_str(INDEX).expect("settings index");
     let mut nav = String::new();
@@ -274,7 +283,7 @@ pub fn page() -> String {
                 body += &format!(
                     r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>{d}</div></div>{control}</div>"#,
                     t = esc(&title),
-                    d = esc(&it.detail)
+                    d = esc(&detail(it))
                 );
             }
             body += "</div>";

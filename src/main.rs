@@ -95,3 +95,4 @@ mod find;
 mod hidden;
 mod link_chooser;
 mod link_chooser_panel;
+mod screenshots;
