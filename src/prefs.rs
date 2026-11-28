@@ -147,6 +147,12 @@ pub fn watch(f: impl Fn(&str) + 'static) {
     WATCHERS.with(|w| w.borrow_mut().push(Box::new(f)));
 }
 
+/// For a setting written straight to the store rather than through a
+/// preference of its own (the fold, say): tell the watchers all the same.
+pub fn told(key: &str) {
+    changed(key);
+}
+
 fn changed(key: &str) {
     WATCHERS.with(|w| {
         for f in w.borrow().iter() {
@@ -382,6 +388,28 @@ sets! {
     translate_always, set_translate_always = "translate.always";
 }
 
+/// Small windows for links became the default for new installs (Drice, 17
+/// Nov 2026); an install from before keeps its links in the browser's
+/// window, as they always went, rather than finding them changed by an
+/// update. Settled once, the first time a build with this runs: no line
+/// yet, and a line from an earlier launch (the welcome walked through, a
+/// glyph chosen, or the passkey lines every launch has written since
+/// 1.0.1) means an install from before, which gets its old value, off.
+pub mod little_default {
+    use crate::store::Settings;
+
+    /// The lines an install from before has written by now.
+    pub const TRACES: [&str; 4] = ["welcomed", "glyph", "passkeys.for", "passkeys.entitled"];
+
+    pub fn settle(store: &Settings) {
+        if store.object(super::LITTLE_KEY).is_some() {
+            return;
+        }
+        let before = TRACES.iter().any(|k| store.object(k).is_some());
+        store.set(super::LITTLE_KEY, !before);
+    }
+}
+
 impl Preferences {
     pub fn new(store: &'static Settings) -> Preferences {
         sidebar_default::settle(
@@ -389,7 +417,38 @@ impl Preferences {
             store::testing(),
             sidebar_default::ran_before(&store::folder()),
         );
+        little_default::settle(store);
         Preferences { store }
+    }
+
+    /// Send links to a space: each site's rule (SpaceRoutes.swift), kept as
+    /// a list of plain dictionaries under "spaces.links.rules".
+    pub fn space_routes(&self) -> Vec<crate::space_routes::SpaceRoute> {
+        match self.store.object(crate::space_routes::RULES_KEY) {
+            Some(serde_json::Value::Array(list)) => list
+                .iter()
+                .filter_map(crate::space_routes::SpaceRoute::from_plist)
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+    pub fn set_space_routes(&self, v: &[crate::space_routes::SpaceRoute]) {
+        let list: Vec<serde_json::Value> = v.iter().map(|r| r.plist()).collect();
+        self.put(crate::space_routes::RULES_KEY, list.into());
+    }
+    /// The space links from other apps that no rule names open in; None for
+    /// the current space.
+    pub fn space_for_other_links(&self) -> Option<String> {
+        self.store.string(crate::space_routes::OTHER_KEY)
+    }
+    pub fn set_space_for_other_links(&self, v: Option<&str>) {
+        match v {
+            Some(id) => self.put(crate::space_routes::OTHER_KEY, id.into()),
+            None => {
+                self.store.remove(crate::space_routes::OTHER_KEY);
+                changed(crate::space_routes::OTHER_KEY);
+            }
+        }
     }
 
     pub fn store(&self) -> &'static Settings {
@@ -663,6 +722,55 @@ mod tests {
         assert_eq!(p.fast_pages(), FastPages::OnPower);
         assert!(p.pins_go_home());
         assert_eq!(p.helm_doors(), 3);
+    }
+
+    /// LittleLinksDefaultTests.testANewInstallGetsSmallWindows and
+    /// testAnInstallFromBeforeKeepsThemOff.
+    #[test]
+    fn a_new_install_gets_small_windows_and_one_from_before_keeps_them_off() {
+        let s = temp();
+        little_default::settle(s);
+        assert_eq!(s.object(LITTLE_KEY), Some(true.into()));
+        for key in little_default::TRACES {
+            let s = temp();
+            s.set(
+                key,
+                if key == "glyph" {
+                    "letters".into()
+                } else {
+                    serde_json::Value::Bool(true)
+                },
+            );
+            little_default::settle(s);
+            assert_eq!(
+                s.object(LITTLE_KEY),
+                Some(false.into()),
+                "an install with {key} written"
+            );
+        }
+    }
+
+    /// LittleLinksDefaultTests.testAChoiceMadeStands and
+    /// testSettledOnceForANewInstall.
+    #[test]
+    fn a_choice_made_stands_and_a_new_install_settles_once() {
+        let s = temp();
+        s.set("welcomed", true);
+        s.set(LITTLE_KEY, true);
+        little_default::settle(s);
+        assert_eq!(s.object(LITTLE_KEY), Some(true.into()));
+        let s = temp();
+        s.set(LITTLE_KEY, false);
+        little_default::settle(s);
+        assert_eq!(s.object(LITTLE_KEY), Some(false.into()));
+        // The second launch of a new install finds the lines the first one
+        // wrote, and still has small windows on.
+        let s = temp();
+        little_default::settle(s);
+        s.set("welcomed", true);
+        s.set("passkeys.for", false);
+        little_default::settle(s);
+        assert_eq!(s.object(LITTLE_KEY), Some(true.into()));
     }
 
     #[test]

@@ -72,6 +72,7 @@ pub fn run() {
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
+        crate::one_window::watch();
         crate::shield::compile();
     });
     app.connect_activate(move |app| {
@@ -181,6 +182,14 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
         }
         "shot" => crate::app::shot(&w.window, &arg),
+        // `shotx:PATH`: the whole X screen through ImageMagick, for what a
+        // window's own snapshot can't see — a popover or a menu, which GTK
+        // gives a surface of its own (the Colour… picker, a space's menu).
+        "shotx" => {
+            let _ = std::process::Command::new("import")
+                .args(["-window", "root", &arg])
+                .status();
+        }
         // A screenshot of another of the app's windows, by its title.
         "shotwin" => {
             let (title, path) = arg.rsplit_once(' ').unwrap_or((&arg, "/tmp/shot.png"));
@@ -235,6 +244,46 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 Some(&gtk::prelude::ToVariant::to_variant(&a)),
             );
         }
+        // `look:WHAT ARG`: the space on screen's look, as the Colour…
+        // picker sets it (Tests/space_gradient.py chooses through the
+        // bench). colour N, preset N, custom, none, strength NAME,
+        // angle DEGREES, grain on|off.
+        "look" => {
+            use crate::space_gradient::{SpaceLookChoice, SpaceStrength};
+            let (what, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            let id = w.browser.space.borrow().clone();
+            match what {
+                "colour" => w
+                    .browser
+                    .choose_look(&id, SpaceLookChoice::Colour(a.parse().unwrap_or(0))),
+                "preset" => w
+                    .browser
+                    .choose_look(&id, SpaceLookChoice::Preset(a.parse().unwrap_or(0))),
+                "custom" => w.browser.choose_look(&id, SpaceLookChoice::Custom),
+                "none" => w.browser.choose_look(&id, SpaceLookChoice::None),
+                "strength" => w.browser.set_space_strength(
+                    &id,
+                    SpaceStrength::from_text(a).unwrap_or(SpaceStrength::Subtle),
+                ),
+                "angle" => {
+                    let angle = a.parse().unwrap_or(crate::space_gradient::DEFAULT_ANGLE);
+                    w.browser.edit_gradient(&id, |g| g.angle = angle);
+                }
+                "grain" => {
+                    let on = a != "off";
+                    w.browser.edit_gradient(&id, |g| g.grain = on);
+                }
+                "picker" => crate::space_gradient::show_picker(&w.browser),
+                _ => {}
+            }
+        }
+        // `export:PATH`: File › Export Spaces… without its dialog, as
+        // Bench's own step does, and the line it says.
+        "export" => {
+            let said = w.browser.export_spaces_to(std::path::Path::new(&arg));
+            w.browser
+                .announce_file(&said, Some(std::path::PathBuf::from(&arg)));
+        }
         // `space:Name`: a new space, as New Space… makes one.
         "space" => {
             w.browser.add_space(&arg, true);
@@ -256,6 +305,35 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 let v = serde_json::from_str(v).unwrap_or_else(|_| v.into());
                 crate::prefs::with(|p| p.set_raw(k, v));
             }
+        }
+        // `swipe:WHAT`: the swipe between spaces, driven as the trackpad
+        // drives it (upstream's bench "spacestroke"): begin, move N,
+        // end, cancel, notch N, go N.
+        "swipe" => {
+            let (what, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            let me = crate::space_swipe::shared();
+            me.start(&w.browser);
+            let n: f64 = a.parse().unwrap_or(0.0);
+            match what {
+                "begin" => me.began(),
+                "move" => {
+                    me.moved_along(n);
+                }
+                "end" => me.ended(false),
+                "cancel" => me.ended(true),
+                "notch" => {
+                    me.notch(n, &w.browser);
+                }
+                "go" => {
+                    me.go(n as i32, &w.browser);
+                }
+                _ => {}
+            }
+        }
+        // `profile:NAME`: a profile made, as Settings › New Profile… would
+        // (for checking profiles in one window, which needs two).
+        "profile" => {
+            crate::profiles::add(&arg, None);
         }
         _ => {}
     }
