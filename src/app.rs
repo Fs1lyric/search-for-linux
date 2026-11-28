@@ -305,6 +305,30 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 crate::prefs::with(|p| p.set_raw(k, v));
             }
         }
+        // `swipe:WHAT`: the swipe between spaces, driven as the trackpad
+        // drives it (upstream's bench "spacestroke"): begin, move N,
+        // end, cancel, notch N, go N.
+        "swipe" => {
+            let (what, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            let me = crate::space_swipe::shared();
+            me.start(&w.browser);
+            let n: f64 = a.parse().unwrap_or(0.0);
+            match what {
+                "begin" => me.began(),
+                "move" => {
+                    me.moved_along(n);
+                }
+                "end" => me.ended(false),
+                "cancel" => me.ended(true),
+                "notch" => {
+                    me.notch(n, &w.browser);
+                }
+                "go" => {
+                    me.go(n as i32, &w.browser);
+                }
+                _ => {}
+            }
+        }
         // `profile:NAME`: a profile made, as Settings › New Profile… would
         // (for checking profiles in one window, which needs two).
         "profile" => {
