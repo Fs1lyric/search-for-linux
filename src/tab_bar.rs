@@ -7,8 +7,8 @@ use crate::browser::{BrowserRef, Event};
 use crate::design::metrics;
 use crate::prefs;
 use crate::tab::{Change, TabRef};
-use gtk::prelude::*;
 use gtk::glib;
+use gtk::prelude::*;
 use std::rc::Rc;
 
 pub const BAND: i32 = 30;
@@ -77,7 +77,14 @@ impl TabBar {
                 .append(&self.pin(&t, active.as_deref() == Some(t.id.as_str())));
         }
         // Each tab 186 wide, shrinking together to fit, never under 36.
-        let tabs = self.browser.ordinary();
+        // A split's later pages stand in no place of their own: the pair
+        // is one item where its first page would be (Browser.displayedTabs).
+        let tabs: Vec<TabRef> = self
+            .browser
+            .displayed_tabs()
+            .into_iter()
+            .filter(|t| t.pin.borrow().is_none())
+            .collect();
         let pins = self.browser.pins().len() as f64;
         let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let _ = &spring;
@@ -86,15 +93,22 @@ impl TabBar {
             - 16.0
             - pins * (metrics::PIN_WIDTH + metrics::TAB_GAP)
             - metrics::PLUS_WIDTH;
-        let each = if tabs.is_empty() {
+        let mut each = if tabs.is_empty() {
             metrics::TAB_WIDTH
         } else {
             (room / tabs.len() as f64 - metrics::TAB_GAP)
                 .clamp(metrics::TAB_MIN_WIDTH, metrics::TAB_WIDTH)
         };
+        // TabBar.pairWidthExtra: a pair takes more of the strip than one
+        // tab, so the tabs beside it take what is left.
+        let extra = self.pair_width_extra(&tabs, each);
+        if extra > 0.0 && !tabs.is_empty() {
+            each = ((room - extra) / tabs.len() as f64 - metrics::TAB_GAP)
+                .clamp(metrics::TAB_MIN_WIDTH, metrics::TAB_WIDTH);
+        }
         for t in tabs {
-            let w = self.tab(&t, active.as_deref() == Some(t.id.as_str()));
-            w.set_size_request(each as i32, BAND);
+            let (w, wide) = self.tab_or_pair(&t, active.as_deref(), each);
+            w.set_size_request(wide as i32, BAND);
             // A title's expand would spread to its tab: tabs keep their width.
             w.set_hexpand(false);
             self.row.append(&w);
@@ -120,7 +134,78 @@ impl TabBar {
         b.upcast()
     }
 
-    fn tab(&self, t: &TabRef, live: bool) -> gtk::Widget {
+    /// TabBar.pairWidthExtra: what the pairs in the row take over and above
+    /// one tab each.
+    fn pair_width_extra(&self, tabs: &[TabRef], base: f64) -> f64 {
+        let ids: std::collections::HashSet<&str> = tabs.iter().map(|t| t.id.as_str()).collect();
+        self.browser
+            .splits
+            .borrow()
+            .iter()
+            .filter(|p| {
+                p.tabs.len() > 1 && p.tabs.first().is_some_and(|f| ids.contains(f.as_str()))
+            })
+            .map(|p| crate::split_tab_item::item_width(base, p.tabs.len()) - base)
+            .sum()
+    }
+
+    /// TabBar.rowItem: a split in one place in the row, its pages side by
+    /// side (SplitTabItem.swift); anything else as its own tab.
+    fn tab_or_pair(&self, t: &TabRef, active: Option<&str>, each: f64) -> (gtk::Widget, f64) {
+        let pair = self
+            .browser
+            .split_for(&t.id)
+            .filter(|p| p.tabs.first().map(String::as_str) == Some(t.id.as_str()));
+        let pages: Vec<TabRef> = pair
+            .as_ref()
+            .map(|p| {
+                p.tabs
+                    .iter()
+                    .filter_map(|id| self.browser.tab(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(pair) = pair.filter(|_| pages.len() >= 2) {
+            // The half being typed in takes the room a field needs.
+            let editing = pages
+                .iter()
+                .any(|p| self.browser.editing_tab().as_deref() == Some(p.id.as_str()));
+            let width = if editing {
+                340f64.min(self.root.width().max(900) as f64)
+            } else {
+                crate::split_tab_item::item_width(each, pair.tabs.len())
+            };
+            let lit = active.is_some_and(|a| pair.contains(a));
+            let w = crate::split_tab_item::item(
+                &self.browser,
+                &pages,
+                Some(width),
+                BAND as f64,
+                lit,
+                active,
+                true,
+            );
+            return (w, width);
+        }
+        (self.tab(t, active == Some(t.id.as_str()), each), each)
+    }
+
+    /// TabPill.titleRoom: what the title gets — the tab, less its own parts
+    /// (Metrics.tabFixed), less the signs before the title that stay while
+    /// the page does. The shortcut numbers and the cross under the pointer
+    /// come and go, and the tab doesn't change shape for them.
+    fn title_room(t: &TabRef, width: f64) -> f64 {
+        let mut room = width - metrics::TAB_FIXED;
+        if t.is_blank() {
+            room += metrics::TAB_MARK + metrics::TAB_SPACING;
+        }
+        if t.shy {
+            room -= metrics::TAB_GLYPH + metrics::TAB_SPACING;
+        }
+        room
+    }
+
+    fn tab(&self, t: &TabRef, live: bool, room: f64) -> gtk::Widget {
         let b = gtk::Box::new(gtk::Orientation::Horizontal, metrics::TAB_SPACING as i32);
         b.add_css_class("strip-tab");
         if live {
@@ -143,11 +228,19 @@ impl TabBar {
         title.set_width_chars(1);
         // Where there is room for the site beside its lock and port; a
         // warning however little room there is (TabBar's rest).
+        // Where there is room for the site's name beside its lock and port:
+        // a name cut down to "…" says nothing, so the title stands in for
+        // it. A warning is said however little room there is (TabPill.rest).
         let rest = if live && !self.browser.editing.get() {
             crate::at_rest::AtRest::said(
                 t.rest_address().as_deref(),
                 crate::prefs::with(|p| p.shows_address()),
             )
+            .filter(|said| {
+                said.warns()
+                    || Self::title_room(t, room) - crate::at_rest::beside_name(said, 12.5)
+                        >= metrics::TAB_TITLE_ROOM
+            })
         } else {
             None
         };

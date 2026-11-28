@@ -24,10 +24,12 @@ pub struct Space {
     pub downloads: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<String>,
+    /// Two or three colours in the colour's place (SpaceGradient.swift).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gradient: Option<serde_json::Value>,
+    pub gradient: Option<crate::space_gradient::SpaceGradient>,
+    /// How strongly it washes the chrome: none is Subtle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub strength: Option<serde_json::Value>,
+    pub strength: Option<crate::space_gradient::SpaceStrength>,
 }
 
 impl Space {
@@ -43,6 +45,12 @@ impl Space {
             gradient: None,
             strength: None,
         }
+    }
+    /// The profile it belongs to: Personal unless it says otherwise.
+    pub fn profile_id(&self) -> String {
+        self.profile
+            .clone()
+            .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string())
     }
     pub fn is_first(&self) -> bool {
         self.id == FIRST_SPACE
@@ -141,7 +149,9 @@ fn file() -> std::path::PathBuf {
     crate::store::file("spaces.json")
 }
 
-/// The list, the first space first-found kept once; never empty.
+/// Every space of every profile, in the order the user arranged them — made
+/// on the spot if there is no list yet. The first space is the profile's
+/// home, not necessarily the leftmost one: it can be moved.
 pub fn read() -> Vec<Space> {
     let saved: Vec<Space> = crate::store::read_json(&file()).unwrap_or_default();
     if saved.is_empty() {
@@ -149,9 +159,12 @@ pub fn read() -> Vec<Space> {
     }
     let mut found_home = false;
     let mut spaces: Vec<Space> = saved
+        .clone()
         .into_iter()
         .filter_map(|mut s| {
             if s.is_first() {
+                // Keep the old reader's repair of a damaged list, without
+                // moving the first home entry away from its chosen place.
                 if found_home {
                     return None;
                 }
@@ -161,15 +174,124 @@ pub fn read() -> Vec<Space> {
             Some(s)
         })
         .collect();
-    if !found_home {
+    // The first space is the store and session there were before spaces. A
+    // file without it still has to leave that home reachable, once the
+    // profile's other spaces are restored — unless it was deleted, and
+    // Personal's home is another space of the list now.
+    let home = home_of(crate::profiles::PERSONAL_ID, None);
+    if !spaces.iter().any(|s| s.is_first())
+        && (home == FIRST_SPACE || !spaces.iter().any(|s| s.id == home))
+    {
         spaces.insert(0, Space::first());
     }
-    spaces
+    if keeps_order(&saved) {
+        return spaces;
+    }
+    let (first, rest): (Vec<Space>, Vec<Space>) = spaces.into_iter().partition(|s| s.is_first());
+    first.into_iter().chain(rest).collect()
 }
 
+/// One profile's spaces in their saved order: what a window of that profile
+/// shows, and all it shows.
+pub fn read_profile(profile: &str) -> Vec<Space> {
+    let saved: Vec<Space> = crate::store::read_json(&file()).unwrap_or_default();
+    let mine: Vec<Space> = read()
+        .into_iter()
+        .filter(|s| s.profile_id() == profile)
+        .collect();
+    if keeps_order(&saved) {
+        return mine;
+    }
+    let home = home_of(profile, mine.first().map(|s| s.id.clone()));
+    let (home_space, rest): (Vec<Space>, Vec<Space>) = mine.into_iter().partition(|s| s.id == home);
+    home_space.into_iter().chain(rest).collect()
+}
+
+/// Whether a spaces.json carries the user's order. A move made now marks it.
+/// A move made by an older Search is also recognised: within each profile's
+/// block, its home away from the front could only have been written by that
+/// move. Older untouched files still read home first.
+fn keeps_order(spaces: &[Space]) -> bool {
+    if crate::store::settings().bool("spaces.orderKept") {
+        return true;
+    }
+    let profiles: std::collections::BTreeSet<String> =
+        spaces.iter().map(|s| s.profile_id()).collect();
+    for profile in profiles {
+        let block: Vec<&Space> = spaces
+            .iter()
+            .filter(|s| s.profile_id() == profile)
+            .collect();
+        let Some(first) = block.first() else { continue };
+        let home = home_of(&profile, Some(first.id.clone()));
+        if first.id != home {
+            return true;
+        }
+    }
+    false
+}
+
+/// A profile's home as profiles.json has it: for Personal the first space,
+/// unless that was deleted (see Browser.deleteSpace).
+pub fn home_of(profile: &str, other: Option<String>) -> String {
+    crate::profiles::Profiles::read()
+        .into_iter()
+        .find(|p| p.id == profile)
+        .map(|p| p.home)
+        .unwrap_or_else(|| {
+            if profile == crate::profiles::PERSONAL_ID {
+                FIRST_SPACE.to_string()
+            } else {
+                other.unwrap_or_else(|| FIRST_SPACE.to_string())
+            }
+        })
+}
+
+/// The whole list, every profile's spaces.
 pub fn write(spaces: &[Space]) {
     let s = spaces.to_vec();
     crate::store::Disk::write(file(), false, move || serde_json::to_vec(&s).ok());
+}
+
+/// Written where the call is made, for a space another step reads back at
+/// once — a profile's first space, with its window opening next.
+pub fn write_now(spaces: &[Space]) {
+    let s = spaces.to_vec();
+    crate::store::Disk::write(file(), true, move || serde_json::to_vec(&s).ok());
+}
+
+/// Spaces.eraseStore: a space's (or a profile's) own store taken off
+/// disk — its cookies, sign-ins and caches, under its own folder.
+pub fn erase_store(id: &str) {
+    for folder in [
+        crate::store::websites_folder().join(id),
+        crate::store::cache_folder().join("WebKit").join(id),
+    ] {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
+/// One profile's spaces as a window now has them, in their order: the other
+/// profiles' are kept as the file has them.
+pub fn write_profile(spaces: &[Space], profile: &str) {
+    let personal = profile == crate::profiles::PERSONAL_ID;
+    let mine: Vec<Space> = spaces
+        .iter()
+        .cloned()
+        .map(|mut s| {
+            s.profile = if personal {
+                None
+            } else {
+                Some(profile.to_string())
+            };
+            s
+        })
+        .collect();
+    let others: Vec<Space> = read()
+        .into_iter()
+        .filter(|s| s.profile_id() != profile)
+        .collect();
+    write(&others.into_iter().chain(mine).collect::<Vec<Space>>());
 }
 
 impl Browser {
@@ -222,6 +344,17 @@ impl Browser {
 
     /// ⌃1…⌃9 (Settings › Spaces › Spaces on number keys) or a step along.
     pub fn switch_space_index(&self, index: usize) {
+        // With profiles in one window, ⌃1–⌃9 count through every
+        // profile's spaces, profile by profile (OneWindow.everySpace).
+        if self.merges() {
+            if let Some(s) = self.every_space().get(index) {
+                let id = s.id.clone();
+                if let Some(me) = self.me.borrow().upgrade() {
+                    crate::one_window::join_space(&id, &me);
+                }
+            }
+            return;
+        }
         if let Some(s) = self.spaces().get(index) {
             self.switch_space(&s.id.clone());
         }
@@ -278,12 +411,60 @@ impl Browser {
         self.edit_space(id, |s| s.icon = Some(icon.to_string()));
     }
     pub fn set_space_colour(&self, id: &str, colour: i64) {
-        self.edit_space(id, |s| s.colour = colour.clamp(0, 5));
+        if !(0..COLOURS.len() as i64).contains(&colour) {
+            return;
+        }
+        self.edit_space(id, |s| {
+            s.colour = colour;
+            // A colour picked is the colour wanted: the gradient goes.
+            s.gradient = None;
+        });
+    }
+
+    /// The space's gradient, or none to go back to its colour. One that
+    /// can't be drawn (fewer than two colours) is none.
+    pub fn set_space_gradient(
+        &self,
+        id: &str,
+        gradient: Option<crate::space_gradient::SpaceGradient>,
+    ) {
+        let gradient = gradient.filter(|g| g.usable());
+        if self
+            .spaces()
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| &s.gradient)
+            == Some(&gradient)
+        {
+            return;
+        }
+        self.edit_space(id, |s| s.gradient = gradient);
+    }
+
+    /// How strongly the space's colour or gradient washes the chrome.
+    /// Subtle is kept as none, so the space reads and writes as before.
+    pub fn set_space_strength(&self, id: &str, strength: crate::space_gradient::SpaceStrength) {
+        let kept = (strength != crate::space_gradient::SpaceStrength::Subtle).then_some(strength);
+        if self
+            .spaces()
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| s.strength)
+            == Some(kept)
+        {
+            return;
+        }
+        self.edit_space(id, |s| s.strength = kept);
     }
 
     fn edit_space(&self, id: &str, f: impl FnOnce(&mut Space)) {
+        let mut changed = false;
         if let Some(s) = self.space_list.borrow_mut().iter_mut().find(|s| s.id == id) {
             f(s);
+            changed = true;
+        }
+        if !changed {
+            return;
         }
         write(&self.spaces());
         self.tell(Event::Space);

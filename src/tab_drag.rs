@@ -188,13 +188,17 @@ impl TabDrag {
                 h: b.height() as f64,
             })
         });
-        widget.as_ref().connect_destroy(move |_| shared().unregister(id));
+        widget
+            .as_ref()
+            .connect_destroy(move |_| shared().unregister(id));
     }
 
     /// The markers of `browser` under `point`, and whether each is shown.
     fn under(&self, browser: &Browser, point: (f64, f64)) -> Vec<(Kind, Option<String>, Rect)> {
         let mut found = vec![];
-        self.markers.borrow_mut().retain(|(_, m)| m.browser.strong_count() > 0);
+        self.markers
+            .borrow_mut()
+            .retain(|(_, m)| m.browser.strong_count() > 0);
         for (_, m) in self.markers.borrow().iter() {
             if m.browser.upgrade().is_none_or(|b| key(&b) != key(browser)) {
                 continue;
@@ -326,9 +330,8 @@ impl TabDrag {
         }
         let me = Rc::downgrade(&shared());
         let b = browser.me();
-        let id = glib::timeout_add_local_once(
-            std::time::Duration::from_secs_f64(after),
-            move || {
+        let id =
+            glib::timeout_add_local_once(std::time::Duration::from_secs_f64(after), move || {
                 let (Some(me), Some(b)) = (me.upgrade(), b.upgrade()) else {
                     return;
                 };
@@ -342,8 +345,7 @@ impl TabDrag {
                     let p = me.pointer_in(&b);
                     me.look(&b, p);
                 }
-            },
-        );
+            });
         *self.recheck.borrow_mut() = Some(id);
     }
 
@@ -488,7 +490,8 @@ impl TabDrag {
     fn clear(&self) {
         self.cancel_recheck();
         self.trail.borrow_mut().clear();
-        let had = self.preview.borrow_mut().take().is_some() | self.over.borrow_mut().take().is_some();
+        let had =
+            self.preview.borrow_mut().take().is_some() | self.over.borrow_mut().take().is_some();
         self.show_separation(None);
         *self.source_browser.borrow_mut() = Weak::new();
         *self.gesture_tab.borrow_mut() = None;
@@ -501,7 +504,12 @@ impl TabDrag {
 
     /// The page under the hand, anywhere on it, that the carried tab could be
     /// split with.
-    fn splittable_page(&self, browser: &Browser, source: &str, point: (f64, f64)) -> Option<String> {
+    fn splittable_page(
+        &self,
+        browser: &Browser,
+        source: &str,
+        point: (f64, f64),
+    ) -> Option<String> {
         let under = self.under(browser, point);
         if under.iter().any(|(k, _, _)| *k == Kind::Strip) {
             return None;
@@ -530,8 +538,18 @@ impl TabDrag {
                 .as_ref()
                 .filter(|p| p.target == *page)
                 .map(|p| p.side);
-            let left = band + if shown == Some(Side::Left) { SLACK } else { 0.0 };
-            let right = band + if shown == Some(Side::Right) { SLACK } else { 0.0 };
+            let left = band
+                + if shown == Some(Side::Left) {
+                    SLACK
+                } else {
+                    0.0
+                };
+            let right = band
+                + if shown == Some(Side::Right) {
+                    SLACK
+                } else {
+                    0.0
+                };
             if point.0 <= frame.x + left {
                 return Drop::Stage(page.clone(), true);
             }
@@ -542,10 +560,9 @@ impl TabDrag {
         let Some(pair) = browser.split_for(source) else {
             return Drop::Outside;
         };
-        if let Some((_, Some(page), _)) = candidates
-            .iter()
-            .find(|(k, tab, _)| *k == Kind::Strip && tab.as_ref().is_some_and(|t| !pair.contains(t)))
-        {
+        if let Some((_, Some(page), _)) = candidates.iter().find(|(k, tab, _)| {
+            *k == Kind::Strip && tab.as_ref().is_some_and(|t| !pair.contains(t))
+        }) {
             return Drop::Strip(Some(page.clone()));
         }
         if candidates
@@ -554,7 +571,10 @@ impl TabDrag {
         {
             return Drop::Outside;
         }
-        if candidates.iter().any(|(k, tab, _)| *k == Kind::Strip && tab.is_none()) {
+        if candidates
+            .iter()
+            .any(|(k, tab, _)| *k == Kind::Strip && tab.is_none())
+        {
             return Drop::Strip(None);
         }
         Drop::Outside
@@ -600,7 +620,14 @@ mod tests {
             b,
             Kind::Stage,
             move || me.upgrade()?.active().map(|t| t.id.clone()),
-            || Some(Rect { x: 200.0, y: 0.0, w: 600.0, h: 400.0 }),
+            || {
+                Some(Rect {
+                    x: 200.0,
+                    y: 0.0,
+                    w: 600.0,
+                    h: 400.0,
+                })
+            },
         );
     }
 
@@ -627,10 +654,19 @@ mod tests {
             zones(&drag, &b);
             carry(&drag, &b, &t[2].id, 0.5);
             wait(200);
-            assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
-            assert!(drag.preview.borrow().is_none(), "no split shown over the middle");
+            assert_eq!(
+                drag.over.borrow().as_ref().map(|o| o.target.clone()),
+                Some(t[0].id.clone())
+            );
+            assert!(
+                drag.preview.borrow().is_none(),
+                "no split shown over the middle"
+            );
             let (_, d, _) = drag.finish(&b, &t[2].id);
-            assert!(!matches!(d, Drop::Stage(..)), "nothing splits over the middle");
+            assert!(
+                !matches!(d, Drop::Stage(..)),
+                "nothing splits over the middle"
+            );
             assert!(drag.over.borrow().is_none(), "gone once let go");
         });
     }
@@ -645,8 +681,14 @@ mod tests {
             wait(200);
             drag.test_pointer.set(Some((200.0 + 600.0 * 0.95, 200.0)));
             drag.update(&b, &t[2].id, (0.0, 0.0));
-            assert_eq!(drag.preview.borrow().as_ref().map(|p| p.side), Some(Side::Right));
-            assert_eq!(drag.over.borrow().as_ref().map(|o| o.target.clone()), Some(t[0].id.clone()));
+            assert_eq!(
+                drag.preview.borrow().as_ref().map(|p| p.side),
+                Some(Side::Right)
+            );
+            assert_eq!(
+                drag.over.borrow().as_ref().map(|o| o.target.clone()),
+                Some(t[0].id.clone())
+            );
             let (source, d, _) = drag.finish(&b, &t[2].id);
             assert_eq!(d, Drop::Stage(t[0].id.clone(), false));
             b.pair(&source, &t[0].id, false);
@@ -677,7 +719,10 @@ mod tests {
             let drag = TabDrag::default();
             zones(&drag, &b);
             carry(&drag, &b, &t[0].id, 0.5);
-            assert!(drag.over.borrow().is_none(), "a page can't be split with itself");
+            assert!(
+                drag.over.borrow().is_none(),
+                "a page can't be split with itself"
+            );
         });
     }
 
@@ -688,13 +733,33 @@ mod tests {
         let rows = [(0, 0.0), (1, 30.0), (2, 58.0), (3, 88.0), (4, 118.0)];
         for (i, y) in rows {
             let id = t[i].id.clone();
-            drag.register(b, Kind::Strip, move || Some(id.clone()), move || {
-                Some(Rect { x: 0.0, y, w: 200.0, h: 28.0 })
-            });
+            drag.register(
+                b,
+                Kind::Strip,
+                move || Some(id.clone()),
+                move || {
+                    Some(Rect {
+                        x: 0.0,
+                        y,
+                        w: 200.0,
+                        h: 28.0,
+                    })
+                },
+            );
         }
-        drag.register(b, Kind::Strip, || None, || {
-            Some(Rect { x: 0.0, y: 0.0, w: 200.0, h: 400.0 })
-        });
+        drag.register(
+            b,
+            Kind::Strip,
+            || None,
+            || {
+                Some(Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 200.0,
+                    h: 400.0,
+                })
+            },
+        );
     }
 
     fn down(drag: &TabDrag, b: &Browser, tab: &str, from: f64, to: f64) {
@@ -732,7 +797,11 @@ mod tests {
             // The look again a hand at rest gets (no main loop in a test).
             wait(320);
             drag.look(&b, drag.pointer_in(&b));
-            assert_eq!(drag.leaving.borrow().clone(), Some(t[2].id.clone()), "the half held leaves");
+            assert_eq!(
+                drag.leaving.borrow().clone(),
+                Some(t[2].id.clone()),
+                "the half held leaves"
+            );
             let (source, d, _) = drag.finish(&b, &t[2].id);
             assert_eq!(d, Drop::Strip(Some(t[3].id.clone())));
             b.drop_tab_into_strip(&source, Some(&t[3].id));

@@ -25,7 +25,11 @@ use webkit6::prelude::*;
 pub enum SidePanelContent {
     /// An extension's panel page. `tab`: the tab it was opened for, when the
     /// extension named one; None: the window's.
-    Page { extension_id: String, url: String, tab: Option<String> },
+    Page {
+        extension_id: String,
+        url: String,
+        tab: Option<String>,
+    },
     /// A website, in the space the window was in when it opened.
     Site { url: String, space: String },
     /// Downloads, beside every page.
@@ -84,7 +88,12 @@ fn key(browser: &Browser) -> usize {
 
 /// SidePanelPages.web(in:).
 pub fn web(browser: &Browser) -> Option<webkit6::WebView> {
-    PAGES.with(|p| p.borrow().iter().find(|(k, _)| *k == key(browser)).map(|(_, pg)| pg.web.clone()))
+    PAGES.with(|p| {
+        p.borrow()
+            .iter()
+            .find(|(k, _)| *k == key(browser))
+            .map(|(_, pg)| pg.web.clone())
+    })
 }
 
 /// SidePanelPages.siteArrived(in:): where the site's page is now.
@@ -133,7 +142,11 @@ fn load_site(url: &str, space: &str, browser: &BrowserRef) {
     // Links it opens in a new window go to a tab.
     let b = Rc::downgrade(browser);
     web.connect_create(move |_, action| {
-        let url = action.clone().request().and_then(|r| r.uri()).map(|u| u.to_string());
+        let url = action
+            .clone()
+            .request()
+            .and_then(|r| r.uri())
+            .map(|u| u.to_string());
         if let (Some(b), Some(url)) = (b.upgrade(), url) {
             b.open(Some(&url), false);
         }
@@ -146,7 +159,12 @@ fn load_site(url: &str, space: &str, browser: &BrowserRef) {
 impl Browser {
     /// An extension's panel page in this window's side panel: none until
     /// extensions are ported (B13), so the caller opens it as a tab.
-    pub fn show_side_panel(&self, _extension_id: &str, _url: &str, _tab: Option<&str>) -> SidePanelAnswer {
+    pub fn show_side_panel(
+        &self,
+        _extension_id: &str,
+        _url: &str,
+        _tab: Option<&str>,
+    ) -> SidePanelAnswer {
         SidePanelAnswer::NoPanel
     }
 
@@ -154,13 +172,22 @@ impl Browser {
     /// are. The same site again closes it, as a second press on an
     /// extension's button does.
     pub fn show_site_in_panel(&self, url: &str) -> bool {
-        let Some(me) = self.me().upgrade() else { return false };
+        let Some(me) = self.me().upgrade() else {
+            return false;
+        };
         if !allowed(Some(url)) {
             return false;
         }
-        let host = |u: &str| url::Url::parse(u).ok().and_then(|u| u.host_str().map(str::to_string));
+        let host = |u: &str| {
+            url::Url::parse(u)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_string))
+        };
         if self.side_panel_shown.get()
-            && matches!(*self.side_panel.borrow(), Some(SidePanelContent::Site { .. }))
+            && matches!(
+                *self.side_panel.borrow(),
+                Some(SidePanelContent::Site { .. })
+            )
             && site_arrived(self).and_then(|a| host(&a)) == host(url)
         {
             self.close_side_panel();
@@ -168,7 +195,10 @@ impl Browser {
         }
         let space = self.space.borrow().clone();
         load_site(url, &space, &me);
-        *self.side_panel.borrow_mut() = Some(SidePanelContent::Site { url: url.to_string(), space });
+        *self.side_panel.borrow_mut() = Some(SidePanelContent::Site {
+            url: url.to_string(),
+            space,
+        });
         self.side_panel_shown.set(true);
         crate::prefs::with(|p| p.set_panel_site(url));
         self.tell(Event::SidePanel);
@@ -188,7 +218,9 @@ impl Browser {
     /// Downloads in the side panel; again, and it goes. Whatever page was
     /// there is let go, as another site replacing it would be.
     pub fn toggle_downloads_panel(&self, closes: bool) {
-        if self.side_panel_shown.get() && *self.side_panel.borrow() == Some(SidePanelContent::Downloads) {
+        if self.side_panel_shown.get()
+            && *self.side_panel.borrow() == Some(SidePanelContent::Downloads)
+        {
             if closes {
                 self.close_side_panel();
             }
@@ -212,7 +244,8 @@ impl Browser {
 
     /// The site in the panel, as a tab of its own, and the panel closed.
     pub fn site_panel_to_tab(&self) {
-        let Some(SidePanelContent::Site { url: first, .. }) = self.side_panel.borrow().clone() else {
+        let Some(SidePanelContent::Site { url: first, .. }) = self.side_panel.borrow().clone()
+        else {
             return;
         };
         let url = site_arrived(self).unwrap_or(first);
@@ -223,14 +256,17 @@ impl Browser {
     /// The window went to another space: the site comes again, signed in as
     /// that space is.
     pub fn site_panel_follows_space(&self) {
-        let Some(SidePanelContent::Site { url: first, space }) = self.side_panel.borrow().clone() else {
+        let Some(SidePanelContent::Site { url: first, space }) = self.side_panel.borrow().clone()
+        else {
             return;
         };
         let now = self.space.borrow().clone();
         if space == now {
             return;
         }
-        let Some(me) = self.me().upgrade() else { return };
+        let Some(me) = self.me().upgrade() else {
+            return;
+        };
         let url = site_arrived(self).unwrap_or(first);
         load_site(&url, &now, &me);
         *self.side_panel.borrow_mut() = Some(SidePanelContent::Site { url, space: now });
@@ -280,7 +316,12 @@ impl Beside {
         holder.add_css_class("side-panel");
         holder.set_overflow(gtk::Overflow::Hidden);
         holder.set_hexpand(false);
-        let me = Rc::new(Beside { root, edge, holder, browser: browser.clone() });
+        let me = Rc::new(Beside {
+            root,
+            edge,
+            holder,
+            browser: browser.clone(),
+        });
         me.handle();
         let weak = Rc::downgrade(&me);
         browser.watch(move |b, e| {
@@ -369,7 +410,8 @@ impl Beside {
         match b.side_panel.borrow().clone() {
             Some(SidePanelContent::Site { .. }) => {
                 self.holder.append(&site_line(b));
-                self.holder.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+                self.holder
+                    .append(&gtk::Separator::new(gtk::Orientation::Horizontal));
                 if let Some(web) = web(b) {
                     if let Some(p) = web.parent().and_downcast::<gtk::Box>() {
                         p.remove(&web);
@@ -394,10 +436,21 @@ impl Beside {
 
 /// SiteLine.Seen.name: the host without www., and "(not secure)" for http.
 pub fn seen_name(url: Option<&str>) -> String {
-    let Some(u) = url.and_then(|u| url::Url::parse(u).ok()) else { return String::new() };
-    let Some(host) = u.host_str() else { return String::new() };
+    let Some(u) = url.and_then(|u| url::Url::parse(u).ok()) else {
+        return String::new();
+    };
+    let Some(host) = u.host_str() else {
+        return String::new();
+    };
     let host = host.strip_prefix("www.").unwrap_or(host);
-    format!("{host}{}", if u.scheme() == "http" { " (not secure)" } else { "" })
+    format!(
+        "{host}{}",
+        if u.scheme() == "http" {
+            " (not secure)"
+        } else {
+            ""
+        }
+    )
 }
 
 /// A website's line above it in the panel: where it is, since it stays
@@ -455,7 +508,10 @@ mod tests {
     #[test]
     fn the_line_names_the_site() {
         assert_eq!(seen_name(Some("https://www.claude.ai/new")), "claude.ai");
-        assert_eq!(seen_name(Some("http://example.com/")), "example.com (not secure)");
+        assert_eq!(
+            seen_name(Some("http://example.com/")),
+            "example.com (not secure)"
+        );
         assert_eq!(seen_name(None), "");
     }
 

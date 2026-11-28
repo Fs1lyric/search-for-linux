@@ -208,9 +208,8 @@ pub(crate) mod tests {
                     // a GTK widget: GTK set up here, the thread it lives on.
                     let _ = gtk::init();
                     for (job, done) in rx {
-                        let _ = done.send(std::panic::catch_unwind(
-                            std::panic::AssertUnwindSafe(job),
-                        ));
+                        let _ =
+                            done.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)));
                     }
                 })
                 .expect("webkit test thread");

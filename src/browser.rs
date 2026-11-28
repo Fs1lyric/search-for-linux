@@ -24,6 +24,9 @@ pub enum Event {
     Field,
     /// The space in front, or the list of spaces.
     Space,
+    /// A swipe between spaces carried the rows (SpaceSwipe.swift): the
+    /// column and the strip follow it, frame by frame.
+    Swipe,
     /// ⌃Tab's switcher came up, walked or went (TabSwitcher.swift).
     Switcher,
     /// A tab's address or name began or stopped being edited in the tab.
@@ -32,6 +35,8 @@ pub enum Event {
     TabOffers,
     /// The side panel opened, closed, or its page moved on (SidePanel.swift).
     SidePanel,
+    /// A line rose from the bottom, said one thing, and left (Browser.announce).
+    Announcement,
 }
 
 /// A closed tab, kept for Reopen Closed Tab.
@@ -47,7 +52,7 @@ pub type BrowserRef = Rc<Browser>;
 pub struct Browser {
     pub space: RefCell<String>,
     pub tabs: RefCell<Vec<TabRef>>,
-    active_id: RefCell<Option<String>>,
+    pub(crate) active_id: RefCell<Option<String>>,
     pub ghosts: RefCell<Vec<Ghost>>,
     /// The field is up: over the page (⌘L) or for a new tab (⌘T).
     pub editing: Cell<bool>,
@@ -62,7 +67,7 @@ pub struct Browser {
     pub typed: RefCell<String>,
     pub folded: Cell<bool>,
     watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
-    me: RefCell<Weak<Browser>>,
+    pub(crate) me: RefCell<Weak<Browser>>,
     saving: Cell<bool>,
     pub space_list: RefCell<Vec<crate::spaces::Space>>,
     /// What the window does to every page as it is built.
@@ -77,15 +82,48 @@ pub struct Browser {
     pub side_panel_shown: Cell<bool>,
     /// The group whose name is being typed.
     pub editing_group: RefCell<Option<String>>,
+    /// The profile this window belongs to for its whole life (Profiles.swift).
+    pub profile: String,
+    /// How far a swipe between spaces has carried the rows
+    /// (SpaceSwipe.swift's SwipeOffset), which way (-1, 0, 1; SwipeSide),
+    /// the space on its way in and the slot it is drawn in, the way the
+    /// last one came, the card for a new space being filled in, and the
+    /// space whose colour the column wears while one comes.
+    pub space_swipe: Cell<f64>,
+    pub swipe_side: Cell<i32>,
+    pub space_coming: RefCell<Option<String>>,
+    pub coming_slot: Cell<i32>,
+    pub space_step: Cell<i32>,
+    pub making_space: Cell<bool>,
+    pub space_heading: RefCell<Option<String>>,
+    /// Which merged window it is part of, with profiles in one window
+    /// (OneWindow.swift); none for a window of its own.
+    pub merge_id: RefCell<Option<String>>,
+    /// Tucked behind the one of its merged window that is on screen.
+    pub tucked: Cell<bool>,
     /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
     pub selected: RefCell<std::collections::HashSet<String>>,
     pub selection_anchor: RefCell<Option<String>>,
     /// The address, in the tab itself (browser_tab_edit.rs).
     pub tab_edit: RefCell<crate::browser_tab_edit::TabEdit>,
+    /// What the line at the foot of the window says, while it says it.
+    pub announcement: RefCell<Option<String>>,
+    /// A file just saved: the line offers to show it.
+    pub announced_file: RefCell<Option<std::path::PathBuf>>,
+    /// The timer that takes the line away again.
+    hush: RefCell<Option<gtk::glib::SourceId>>,
 }
 
 impl Browser {
     pub fn new(space: &str) -> BrowserRef {
+        // A window belongs to one profile for its whole life: the one whose
+        // space it opens at (Profiles.swift), and it shows that profile's
+        // spaces, and all it shows (Spaces.read(profile:)).
+        let profile = crate::spaces::read()
+            .into_iter()
+            .find(|s| s.id == space)
+            .map(|s| s.profile_id())
+            .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string());
         let b = Rc::new(Browser {
             space: RefCell::new(space.to_string()),
             tabs: RefCell::new(Vec::new()),
@@ -101,7 +139,7 @@ impl Browser {
             watchers: RefCell::new(Vec::new()),
             me: RefCell::new(Weak::new()),
             saving: Cell::new(false),
-            space_list: RefCell::new(crate::spaces::read()),
+            space_list: RefCell::new(crate::spaces::read_profile(&profile)),
             page_hook: RefCell::new(None),
             splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
@@ -109,9 +147,22 @@ impl Browser {
             side_panel: RefCell::new(None),
             side_panel_shown: Cell::new(false),
             editing_group: RefCell::new(None),
+            space_swipe: Cell::new(0.0),
+            swipe_side: Cell::new(0),
+            space_coming: RefCell::new(None),
+            coming_slot: Cell::new(0),
+            space_step: Cell::new(0),
+            making_space: Cell::new(false),
+            space_heading: RefCell::new(None),
+            merge_id: RefCell::new(None),
+            tucked: Cell::new(false),
+            profile,
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),
             tab_edit: RefCell::new(Default::default()),
+            announcement: RefCell::new(None),
+            announced_file: RefCell::new(None),
+            hush: RefCell::new(None),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -119,6 +170,25 @@ impl Browser {
 
     pub fn watch(&self, f: impl Fn(&Browser, &Event) + 'static) {
         self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    /// How far the swipe has carried the rows, told to the column and the
+    /// strip (SwipeOffset). The side is -1, 0 or 1, and only its changes
+    /// are worth a redraw of the neighbour's rows (SwipeSide).
+    pub fn set_space_swipe(&self, at: f64) {
+        if self.space_swipe.get() == at {
+            return;
+        }
+        self.space_swipe.set(at);
+        let side = if at > 0.0 {
+            1
+        } else if at < 0.0 {
+            -1
+        } else {
+            0
+        };
+        self.swipe_side.set(side);
+        self.tell(Event::Swipe);
     }
 
     pub fn tell(&self, e: Event) {
@@ -417,6 +487,95 @@ impl Browser {
         self.tell(Event::Tabs);
     }
 
+    /// Browser.liftable: a tab that can go into a small window of its own
+    /// — not a pin, not a private tab, a website, and still in this row.
+    pub fn liftable(&self, tab: &TabRef) -> bool {
+        tab.pin.borrow().is_none() && !tab.shy && tab.is_web() && self.index(&tab.id).is_some()
+    }
+
+    /// Browser.openInLittleWindow: into the small window a link from
+    /// another app uses (see little.rs), the page as it is, beside this
+    /// window. Open in Search puts it back.
+    pub fn open_in_little_window(self: &Rc<Self>, tab: &TabRef) {
+        if !self.liftable(tab) {
+            return;
+        }
+        // A tab asleep has only its address: the small window draws the
+        // page, so the page is loaded first.
+        if tab.asleep()
+            && let Some(url) = tab.rest_address()
+        {
+            tab.go(&url);
+        }
+        self.detach(tab);
+        // In front, as upstream's; a test run notes it instead (see
+        // little::LittleWindow::front).
+        crate::little::show_tab(tab, self, true, true, None);
+        self.save_now();
+    }
+
+    /// Browser.rememberLifted: a lifted tab's small window closed — ⇧⌘T
+    /// brings it back, at the end of the row, as it would a tab closed
+    /// there.
+    pub fn remember_lifted(&self, tab: &TabRef) {
+        let index = self.tabs.borrow().len();
+        self.ghosts.borrow_mut().push(Ghost {
+            entry: tab.entry(),
+            index,
+            at: session::now(),
+        });
+    }
+
+    /// Browser.dropLifted: a lifted tab's small window was closed, or the
+    /// tab was kept — the space it came from forgets it. The space on
+    /// screen is written again without it; one only on disk loses the
+    /// entry written for this tab, found by its mark, since two tabs can
+    /// have the same address and only one of them was lifted.
+    pub fn drop_lifted(&self, id: &str, from: &str) {
+        if from == *self.space.borrow() {
+            self.save_now();
+            return;
+        }
+        let mut saved = session::read(from);
+        let count = saved.tabs.len();
+        saved.tabs.retain(|e| e.lifted.as_deref() != Some(id));
+        // Not there, as in a space deleted since: nothing to write.
+        if saved.tabs.len() < count {
+            session::write(true, from, &saved);
+        }
+    }
+
+    /// Out of this row, not closed: it is on its way to another window.
+    pub fn detach(&self, tab: &TabRef) {
+        let Some(i) = self.index(&tab.id) else { return };
+        self.switcher.borrow_mut().remove(&tab.id);
+        self.leave_split(&tab.id);
+        self.tabs.borrow_mut().remove(i);
+        self.drop_from_splits(&tab.id);
+        // A group lasts as long as its tabs.
+        if let Some(g) = tab.group_id.borrow().clone()
+            && !self
+                .tabs
+                .borrow()
+                .iter()
+                .any(|t| t.group_id.borrow().as_deref() == Some(g.as_str()))
+        {
+            self.tab_groups.borrow_mut().retain(|x| x.id != g);
+        }
+        *tab.group_id.borrow_mut() = None;
+        self.prune_selection();
+        if self.active_id.borrow().as_deref() == Some(tab.id.as_str()) {
+            self.front_after_closing(i, tab);
+        }
+        if self.tabs.borrow().is_empty() {
+            let fresh = crate::tab::Tab::new(false, &self.space.borrow());
+            self.adopt_tab(&fresh);
+            self.tabs.borrow_mut().push(fresh.clone());
+            self.select(&fresh.id);
+        }
+        self.tell(Event::Tabs);
+    }
+
     fn front_after_closing(&self, i: usize, closed: &TabRef) {
         let tabs = self.tabs.borrow().clone();
         let back = if prefs::with(|p| p.close_goes_back()) {
@@ -681,7 +840,11 @@ impl Browser {
     }
 
     pub fn pinned_count(&self) -> usize {
-        self.tabs.borrow().iter().filter(|t| t.pin.borrow().is_some()).count()
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_some())
+            .count()
     }
 
     /// `listed`: as a row under the squares rather than as a square. A page
@@ -745,7 +908,12 @@ impl Browser {
         if tab.pin.borrow().is_none() {
             return None;
         }
-        let pair = self.splits.borrow().iter().find(|s| s.contains(&tab.id)).cloned()?;
+        let pair = self
+            .splits
+            .borrow()
+            .iter()
+            .find(|s| s.contains(&tab.id))
+            .cloned()?;
         let members: Vec<TabRef> = pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
         (members.len() == pair.tabs.len() && members.iter().all(|m| m.pin.borrow().is_some()))
             .then_some(pair)
@@ -755,7 +923,9 @@ impl Browser {
     /// after the rows (`first`: at the top of the rows).
     fn settle_pin(&self, tab: &TabRef, first: bool) {
         let mut row = self.tabs.borrow().clone();
-        let Some(here) = row.iter().position(|t| t.id == tab.id) else { return };
+        let Some(here) = row.iter().position(|t| t.id == tab.id) else {
+            return;
+        };
         row.remove(here);
         let squares = row
             .iter()
@@ -790,7 +960,10 @@ impl Browser {
                 .filter(|t| !pair.contains(&t.id))
                 .cloned()
                 .collect();
-            let at = row.iter().position(|t| t.pin.borrow().is_none()).unwrap_or(row.len());
+            let at = row
+                .iter()
+                .position(|t| t.pin.borrow().is_none())
+                .unwrap_or(row.len());
             row.splice(at..at, members);
             *self.tabs.borrow_mut() = row;
             self.tell(Event::Tabs);
@@ -894,7 +1067,13 @@ impl Browser {
         let Some(current) = self.active().map(|t| t.id.clone()) else {
             return;
         };
-        let started = self.switcher.borrow_mut().step(&row, &current, backwards);
+        // The small windows beside the grid, as its moons (Little.swift).
+        let moons = crate::little::stacked();
+        self.switcher.borrow_mut().partners = self.switcher_partners();
+        let started = self
+            .switcher
+            .borrow_mut()
+            .step_with_moons(&row, &current, backwards, &moons);
         if !started {
             return;
         }
@@ -917,6 +1096,29 @@ impl Browser {
     }
 
     /// ⌃ let go: the card picked is the tab on screen.
+    /// Browser.switcherPartners: each pair's left page and its right, so
+    /// one card stands for both.
+    pub fn switcher_partners(&self) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        for split in self.splits.borrow().iter() {
+            if let (Some(left), Some(right)) = (split.tabs.first(), split.tabs.get(1)) {
+                out.entry(left.clone()).or_insert_with(|| right.clone());
+            }
+        }
+        out
+    }
+
+    /// Browser.switcherPlanet: the row as the switcher's grid shows it,
+    /// for a small window's switcher to show as its planet.
+    pub fn switcher_planet(&self) -> Vec<String> {
+        let row: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+        let current = self.active().map(|t| t.id.clone());
+        let behind_first = crate::prefs::with(|p| p.switcher_behind_first());
+        self.switcher
+            .borrow()
+            .ordered(&row, current.as_deref(), behind_first)
+    }
+
     pub fn recent_finish(&self) {
         if !self.switcher.borrow().active() {
             return;
@@ -1035,6 +1237,13 @@ impl Browser {
         let saved = session::read(&space);
         let mut row = vec![];
         for e in &saved.tabs {
+            // A tab still in its small window: written so a quit keeps it,
+            // not made a second time while it is open.
+            if let Some(lifted) = &e.lifted
+                && crate::little::holding(lifted).is_some()
+            {
+                continue;
+            }
             let t = Tab::from_entry(e, &space);
             self.adopt(&t);
             row.push(t);
@@ -1075,6 +1284,19 @@ impl Browser {
             .filter(|t| !t.is_blank() || t.pin.borrow().is_some())
             .map(|t| t.entry())
             .collect();
+        // Tabs lifted into small windows, written after the row and
+        // marked, so a quit keeps them and a relaunch puts them back where
+        // they came from (Little.swift's parked).
+        let space = self.space.borrow().clone();
+        let me = self.me.borrow().upgrade();
+        let mut entries = entries;
+        if let Some(me) = me {
+            for tab in crate::little::parked(&me, &space) {
+                let mut entry = tab.entry();
+                entry.lifted = Some(tab.id.clone());
+                entries.push(entry);
+            }
+        }
         let kept: Vec<_> = tabs
             .iter()
             .filter(|t| !t.is_blank() || t.pin.borrow().is_some())
@@ -1112,5 +1334,37 @@ impl Browser {
                 session::write(false, &b.space.borrow(), &b.shape());
             }
         });
+    }
+}
+
+impl Browser {
+    /// A line that rises from the bottom, says one thing, and leaves: 1.7
+    /// seconds for a word, 4 for a file just saved, which it also offers to
+    /// show (ContentView.announcement).
+    pub fn announce(self: &Rc<Self>, text: &str) {
+        self.announce_file(text, None);
+    }
+
+    pub fn announce_file(self: &Rc<Self>, text: &str, file: Option<std::path::PathBuf>) {
+        let seconds = if file.is_none() { 1.7 } else { 4.0 };
+        *self.announcement.borrow_mut() = Some(text.to_string());
+        *self.announced_file.borrow_mut() = file;
+        if let Some(old) = self.hush.borrow_mut().take() {
+            old.remove();
+        }
+        self.tell(Event::Announcement);
+        let me = Rc::downgrade(self);
+        let work = gtk::glib::timeout_add_local_once(
+            std::time::Duration::from_secs_f64(seconds),
+            move || {
+                if let Some(b) = me.upgrade() {
+                    b.hush.borrow_mut().take();
+                    *b.announcement.borrow_mut() = None;
+                    *b.announced_file.borrow_mut() = None;
+                    b.tell(Event::Announcement);
+                }
+            },
+        );
+        *self.hush.borrow_mut() = Some(work);
     }
 }
