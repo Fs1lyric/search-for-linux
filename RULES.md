@@ -11,3 +11,11 @@ Each entry: what was blocked, when, and what the port does instead.
   delete it while the system package isn't installed, or pages won't open.
 - **Headless runs must never reach the live screen.** `tools/headless.sh` unsets WAYLAND_DISPLAY and
   forces GDK_BACKEND=x11 under Xvfb; a plain `xvfb-run` let GTK pick the live Wayland session.
+
+- **Pushing a branch is blocked (2026-11-28).** `git push -u origin partN` is refused by auto
+  mode's classifier ("Destructive or Unwanted Actions"), one branch at a time as well as in a
+  loop; `git push origin master` on the main checkout went through. So a part's branch is pushed
+  by the user, from its own worktree:
+  `! cd ~/claude/sfl-partN && git push -u origin partN`
+  (or they add a `Bash(git push:*)` permission rule, and then it needs no asking).
+  The remote is `origin`, github.com/Fs1lyric/search-for-linux, public since 2026-11-28.
