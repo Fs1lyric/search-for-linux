@@ -13,11 +13,11 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Icons.swift` (1,009)
 - [-] `KeyLayout.swift` (129)
 - [x] `LocalText.swift` (23)
-- [ ] `OneWindow.swift` (320)
+- [x] `OneWindow.swift` (320)
 - [-] `PerfLog.swift` (77)
 - [x] `Prefs.swift` (1,832)
 - [x] `Store.swift` (327)
-- [ ] `StoreRelay.swift` (193)
+- [x] `StoreRelay.swift` (193)
 - [x] `WindowTitle.swift` (46)
 - [x] `Windows.swift` (720)
 
@@ -87,25 +87,25 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B04 Spaces + profiles — 8 files, 4,997 lines
 
-- [ ] `Accounts.swift` (323)
-- [ ] `Profiles.swift` (446)
-- [ ] `SpaceGradient.swift` (923)
-- [ ] `SpaceRoutes.swift` (277)
-- [ ] `SpaceSwipe.swift` (1,060)
+- [x] `Accounts.swift` (323)
+- [x] `Profiles.swift` (446)
+- [x] `SpaceGradient.swift` (923)
+- [x] `SpaceRoutes.swift` (277)
+- [x] `SpaceSwipe.swift` (1,060)
 - [x] `Spaces.swift` (1,374)
-- [ ] `SpacesExport.swift` (383)
-- [ ] `Swipe.swift` (211)
+- [x] `SpacesExport.swift` (383)
+- [x] `Swipe.swift` (211)
 
 ## B05 Split, panes, peek, float — 9 files, 5,638 lines
 
 - [x] `Float.swift` (1,706)
-- [ ] `Little.swift` (669)
-- [ ] `PaneStage.swift` (1,348)
+- [x] `Little.swift` (669)
+- [x] `PaneStage.swift` (1,348)
 - [x] `Peek.swift` (473)
-- [ ] `PopoverSide.swift` (255)
+- [x] `PopoverSide.swift` (255)
 - [ ] `PopupGesture.swift` (206)
 - [x] `Split.swift` (140)
-- [ ] `SplitTabItem.swift` (394)
+- [x] `SplitTabItem.swift` (394)
 - [x] `SplitView.swift` (447)
 
 ## B06 Page tools — 22 files, 8,601 lines
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 85 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
+**Ported: 98 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

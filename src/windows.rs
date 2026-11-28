@@ -44,11 +44,36 @@ pub fn front() -> Option<Rc<Window>> {
     })
 }
 
+/// Every window open, the newest last (Browsers.all).
+pub fn all() -> Vec<Rc<Window>> {
+    ALL.with(|a| a.borrow().clone())
+}
+
+/// The window holding `browser`, if it is open.
+pub fn of(browser: &BrowserRef) -> Option<Rc<Window>> {
+    all().into_iter().find(|w| Rc::ptr_eq(&w.browser, browser))
+}
+
+/// Browsers.show: that window brought to the front.
+pub fn show(browser: &BrowserRef) {
+    if let Some(w) = of(browser) {
+        w.window.present();
+    }
+}
+
 pub fn open(app: &gtk::Application) -> Rc<Window> {
     let current = crate::store::settings()
         .string("space.current")
         .filter(|id| crate::spaces::read().iter().any(|s| &s.id == id));
-    let browser = Browser::new(current.as_deref().unwrap_or(crate::session::FIRST_SPACE));
+    open_in(
+        app,
+        current.as_deref().unwrap_or(crate::session::FIRST_SPACE),
+    )
+}
+
+/// A window at `space` (Browser(record: WindowRecord(space:))).
+pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
+    let browser = Browser::new(space);
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("Search")
@@ -85,6 +110,7 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     stage.root.add_overlay(&questions.bar);
     stage.root.add_overlay(&questions.ask_bar);
     stage.root.add_overlay(&questions.accounts);
+    crate::accounts::keys(&window, &browser);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
@@ -102,7 +128,9 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     {
         let (b, p) = (Rc::downgrade(&beside), page_and_panel.downgrade());
         let place = move || {
-            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else { return };
+            let (Some(b), Some(p)) = (b.upgrade(), p.upgrade()) else {
+                return;
+            };
             b.place();
             // On the side away from the column.
             let left = prefs::with(|x| x.sidebar())
@@ -144,6 +172,12 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     });
     // Tabs down the side, or across the top (Settings › Appearance).
     let bar = crate::tab_bar::TabBar::new(&browser);
+    // The space's wash: one line across the window, each piece of chrome
+    // showing its own stretch of it (SpaceGradient.swift).
+    crate::space_gradient::wears_wash(&browser, &side.root);
+    crate::space_gradient::wears_wash(&browser, &bar.root);
+    crate::space_gradient::wears_wash(&browser, &stage.root);
+    crate::space_gradient::watch(&browser, &window);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     column.append(&bar.root);
     column.append(&paned);
@@ -214,10 +248,23 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
 
     browser.restore_session();
     browser.watch_for_sleep();
+    // Two fingers sideways over the tabs, a wheel's notch, the mouse's
+    // back and forward buttons: the spaces, paged through (SpaceSwipe).
+    crate::space_swipe::watch(&window, &browser);
     let b = browser.clone();
     window.connect_close_request(move |_| {
         crate::links::window_closed(&b);
+        // The one on screen of a merged window takes its tucked ones with
+        // it (OneWindow.swift).
+        crate::one_window::closing(&b);
         ALL.with(|a| a.borrow_mut().retain(|w| !Rc::ptr_eq(&w.browser, &b)));
+        // Its tabs in small windows stay open: another window of this
+        // profile keeps them, so a quit still writes them down
+        // (LittleWindow.rehome).
+        if let Some(heir) = all().first().map(|w| w.browser.clone()) {
+            crate::little::rehome(&b, &heir);
+        }
+        crate::one_window::tidy();
         b.save_now();
         crate::store::settings().flush();
         crate::store::Disk::drain();
@@ -307,12 +354,27 @@ fn hook_pages(w: &Rc<Window>) {
     let browser = Rc::downgrade(&w.browser);
     let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
         let b = browser.clone();
+        let opener = Rc::downgrade(tab);
         view.connect_create(move |_, action| {
             let b = b.upgrade()?;
             let uri = action
                 .request()
                 .and_then(|r| r.uri())
                 .map(|u| u.to_string())?;
+            // A link clicked open in a new tab, to a site Settings sends to
+            // another space: there instead, without its opener, which is in
+            // another space's store anyway (see space_routes.rs).
+            let mut action = action.clone();
+            let get = action
+                .request()
+                .and_then(|r| r.http_method())
+                .is_none_or(|m| m.eq_ignore_ascii_case("GET"));
+            if action.navigation_type() == webkit6::NavigationType::LinkClicked
+                && get
+                && b.send_to_space(&uri, opener.upgrade().as_ref())
+            {
+                return None;
+            }
             let behind = prefs::with(|p| !p.front_links_beside());
             let tab = b.open(Some(&uri), behind && false);
             Some(tab.web().upcast())
@@ -487,6 +549,10 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    add(win, "export-spaces", move || {
+        b1.export_spaces();
+    });
+    let b1 = b.clone();
     let wref = win.clone();
     add(win, "import", move || {
         let said = match crate::import::bring_over(&b1, true) {
@@ -648,6 +714,19 @@ fn actions(w: &Rc<Window>) {
     add(win, "split-add", move || b1.add_pane());
     let b1 = b.clone();
     add(win, "split-turn", move || b1.turn_split());
+    // The divider's menu (PaneDivider.menu).
+    let b1 = b.clone();
+    add(win, "split-swap", move || b1.swap_split());
+    let b1 = b.clone();
+    add(win, "split-even", move || b1.even_split());
+    let b1 = b.clone();
+    add(win, "split-separate", move || {
+        if let Some(t) = b1.active() {
+            b1.leave_split(&t.id);
+        }
+    });
+    let b1 = b.clone();
+    add(win, "split-close", move || b1.close_split());
     let b1 = b.clone();
     add(win, "reader", move || {
         if let Some(t) = b1.active() {
@@ -692,6 +771,20 @@ fn actions(w: &Rc<Window>) {
     add(win, "pin", move || {
         if let Some(t) = b1.active() {
             b1.toggle_pin(&t.id);
+        }
+    });
+    // Open in Small Window (Little.swift), on only with small windows
+    // turned on in Settings › General.
+    let b1 = b.clone();
+    add(win, "little-window", move || {
+        if let Some(t) = b1.active() {
+            b1.open_in_little_window(&t);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-little", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.open_in_little_window(&t);
         }
     });
     let b1 = b.clone();
@@ -893,6 +986,10 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    add_id(win, "space-look", move |_id| {
+        crate::space_gradient::show_picker(&b1);
+    });
+    let b1 = b.clone();
     add_id(win, "space-icon", move |arg| {
         if let Some((id, icon)) = arg.split_once('|') {
             b1.set_space_icon(id, icon);
@@ -908,6 +1005,34 @@ fn actions(w: &Rc<Window>) {
         let b1 = b.clone();
         add(win, &format!("space-{n}"), move || {
             b1.switch_space_index(n - 1)
+        });
+    }
+    // The group menu's Move Group to Space (TabGroups.swift).
+    let b1 = b.clone();
+    add_id(win, "group-to-space", move |arg| {
+        if let Some((group, space)) = arg.split_once('|') {
+            b1.move_group_to_space(group, space);
+        }
+    });
+    // The badge's menu: a profile chosen, and New Profile… (ProfileMenu).
+    add_id(win, "profile-open", move |id| {
+        crate::profiles::open(id);
+    });
+    let wref = win.clone();
+    add(win, "profile-new", move || {
+        crate::profile_badge::ask_new(&wref);
+    });
+    // Next Profile, Previous Profile and Profile 1–9 (Profiles.go/step).
+    let b1 = b.clone();
+    add(win, "next-profile", move || crate::profiles::step(1, &b1));
+    let b1 = b.clone();
+    add(win, "previous-profile", move || {
+        crate::profiles::step(-1, &b1)
+    });
+    for n in 1..=9 {
+        let b1 = b.clone();
+        add(win, &format!("profile-{n}"), move || {
+            crate::profiles::go(n - 1, &b1)
         });
     }
 

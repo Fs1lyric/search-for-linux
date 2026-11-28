@@ -307,14 +307,34 @@ pub fn tree(flat: Vec<(Vec<String>, String, String)>) -> Vec<Bookmark> {
 }
 
 thread_local! {
-    static SHARED: RefCell<Option<Bookmarks>> = const { RefCell::new(None) };
+    /// One list per profile, read on first use (Profiles.bookmarkLists).
+    static SHARED: RefCell<std::collections::HashMap<String, Bookmarks>> =
+        RefCell::new(std::collections::HashMap::new());
 }
 
-pub fn with<R>(f: impl FnOnce(&mut Bookmarks) -> R) -> R {
+/// Profiles.bookmarks(_:): a profile's bookmarks. Personal's is
+/// bookmarks.json; another's is a file of its own.
+pub fn of<R>(profile: &str, f: impl FnOnce(&mut Bookmarks) -> R) -> R {
+    let name = if profile == crate::profiles::PERSONAL_ID {
+        "bookmarks.json".to_string()
+    } else {
+        format!("bookmarks-{profile}.json")
+    };
     SHARED.with(|b| {
-        f(b.borrow_mut()
-            .get_or_insert_with(|| Bookmarks::at(crate::store::file("bookmarks.json"))))
+        let mut b = b.borrow_mut();
+        f(b.entry(profile.to_string())
+            .or_insert_with(|| Bookmarks::at(crate::store::file(&name))))
     })
+}
+
+/// The bookmarks of the window in front's profile.
+pub fn with<R>(f: impl FnOnce(&mut Bookmarks) -> R) -> R {
+    of(&crate::profiles::here(), f)
+}
+
+/// Its profile deleted: the list goes with it (Bookmarks.retire).
+pub fn retire(profile: &str) {
+    SHARED.with(|b| b.borrow_mut().remove(profile));
 }
 
 #[cfg(test)]
