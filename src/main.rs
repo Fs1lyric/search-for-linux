@@ -78,6 +78,7 @@ mod status_line;
 mod store;
 mod store_relay;
 mod style;
+mod swipe;
 mod tab;
 mod tab_bar;
 mod tab_drag;

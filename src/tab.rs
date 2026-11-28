@@ -85,6 +85,7 @@ impl Tab {
         content.register_script_message_handler(crate::forms::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::dusk::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::store_relay::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::swipe::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -129,6 +130,7 @@ impl Tab {
         tab.hear_veils();
         tab.hear_forms();
         tab.hear_dusk();
+        tab.hear_scroll();
         tab.hear_store();
         tab
     }
@@ -479,6 +481,9 @@ impl Tab {
         };
         c.add_script(&search(&crate::curtain::picker(), true));
         c.add_script(&search(crate::float::WATCH, false));
+        // Whether a sideways swipe here would scroll something, asked of
+        // every frame (Swipe.watch).
+        c.add_script(&search(crate::swipe::WATCH, false));
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
@@ -529,6 +534,24 @@ impl Tab {
                     }
                     Some(crate::curtain::Said::Ended) => t.tell(Change::Picking),
                     Some(crate::curtain::Said::Trouble(_)) | None => {}
+                }
+            });
+    }
+
+    /// What the page said of a sideways swipe: free, or taken by the page
+    /// (Swipe.watch, through ScrollRelay's `side`).
+    fn hear_scroll(&self) {
+        let me = self.me.borrow().clone();
+        self.content
+            .connect_script_message_received(Some(crate::swipe::NAME), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                if let Some(side) = body.get("side").and_then(|s| s.as_str()) {
+                    crate::swipe::answered(&t.id, side == "free");
                 }
             });
     }
