@@ -128,6 +128,35 @@ pub struct Side {
     foot: gtk::Box,
 }
 
+/// A space's menu in the column (SpaceMenu.menu): Rename, Colour…
+/// — the whole picker in one popover, never a submenu — the icons, and
+/// Delete for every space but the first.
+pub(crate) fn space_menu(id: &str, first: bool) -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+    menu.append(
+        Some("Rename Space…"),
+        Some(&format!("win.space-rename::{id}")),
+    );
+    // Colour…: the whole picker in one popover by the icon
+    // (SpaceGradient.swift's SpaceLookPicker).
+    menu.append(Some("Colour…"), Some(&format!("win.space-look::{id}")));
+    let icons = gtk::gio::Menu::new();
+    for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
+        icons.append(
+            Some(name),
+            Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])),
+        );
+    }
+    menu.append_submenu(Some("Icon"), &icons);
+    if !first {
+        menu.append(
+            Some("Delete Space"),
+            Some(&format!("win.space-delete::{id}")),
+        );
+    }
+    menu
+}
+
 impl Side {
     pub fn new(browser: &BrowserRef) -> Rc<Side> {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -172,7 +201,12 @@ impl Side {
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroller.set_vexpand(true);
         scroller.set_child(Some(&list));
-        root.append(&scroller);
+        // The rows ride in the swipe's map: the space on screen and, as
+        // the fingers bring it, the one beside it (SpaceSwipe's
+        // SwipeShift).
+        let map = crate::space_swipe::Map::new(browser, &scroller);
+        map.root.set_vexpand(true);
+        root.append(&map.root);
         // A right-click where nothing else answers it (ColumnMenu.swift).
         crate::column_menu::attach(&scroller);
         crate::column_menu::attach(&handle);
@@ -278,8 +312,17 @@ impl Side {
         while let Some(c) = self.space_row.first_child() {
             self.space_row.remove(&c);
         }
-        let spaces = self.browser.spaces();
-        self.space_row.set_visible(spaces.len() > 1);
+        // With profiles in one window, every profile's spaces are listed,
+        // profile by profile (OneWindow.everySpace).
+        let spaces = self.browser.every_space();
+        // The profile this window is in, beside the space's icons, only
+        // once there is more than one profile (ProfileBadge).
+        let badge = crate::profile_badge::badge(&self.browser);
+        self.space_row
+            .set_visible(spaces.len() > 1 || badge.is_some());
+        if let Some(badge) = badge {
+            self.space_row.append(&badge);
+        }
         let here = self.browser.space.borrow().clone();
         let root = self.root.clone();
         for s in spaces {
@@ -289,37 +332,25 @@ impl Side {
             }
             let browser = self.browser.clone();
             let id = s.id.clone();
-            b.connect_clicked(move |_| browser.switch_space(&id));
+            b.connect_clicked(move |_| {
+                // A space of another profile: that profile's window takes
+                // this one's place (Browsers.join(space:from:)).
+                if browser.merges() {
+                    crate::one_window::join_space(&id, &browser);
+                } else {
+                    browser.switch_space(&id);
+                }
+            });
             let click = gtk::GestureClick::new();
             click.set_button(3);
             let id = s.id.clone();
             let first = s.is_first();
             let b2 = b.clone();
             click.connect_pressed(move |_, _, _, _| {
-                let menu = gtk::gio::Menu::new();
-                menu.append(
-                    Some("Rename Space…"),
-                    Some(&format!("win.space-rename::{id}")),
-                );
-                let colours = gtk::gio::Menu::new();
-                for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
-                    colours.append(Some(name), Some(&format!("win.space-colour::{id}|{i}")));
-                }
-                menu.append_submenu(Some("Colour"), &colours);
-                let icons = gtk::gio::Menu::new();
-                for (i, name) in crate::spaces::ICON_NAMES.iter().enumerate() {
-                    icons.append(
-                        Some(name),
-                        Some(&format!("win.space-icon::{id}|{}", crate::spaces::ICONS[i])),
-                    );
-                }
-                menu.append_submenu(Some("Icon"), &icons);
-                if !first {
-                    menu.append(
-                        Some("Delete Space"),
-                        Some(&format!("win.space-delete::{id}")),
-                    );
-                }
+                crate::space_gradient::set_anchor(Some(
+                    &gtk::prelude::Cast::upcast_ref::<gtk::Widget>(&b2).clone(),
+                ));
+                let menu = space_menu(&id, first);
                 let pop = gtk::PopoverMenu::from_model(Some(&menu));
                 pop.set_parent(&b2);
                 pop.set_has_arrow(false);
@@ -332,14 +363,10 @@ impl Side {
             b.add_controller(click);
             self.space_row.append(&b);
         }
-        // The column wears the space's colour, faintly (Spaces.wash).
-        let space = self.browser.space();
-        for i in 1..6 {
-            root.remove_css_class(&format!("wash-{i}"));
-        }
-        if crate::spaces::wash(space.colour, crate::style::dark()).is_some() {
-            root.add_css_class(&format!("wash-{}", space.colour));
-        }
+        // The column wears the space's colour or gradient, faintly
+        // (Spaces.wash, SpaceGradient.swift).
+        let _ = &root;
+        crate::space_gradient::repaint_soon();
     }
 
     fn rebuild(&self) {
@@ -1001,11 +1028,77 @@ impl Side {
     }
 
     fn row_or_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+        // A split stands in one place in the row, where its first page
+        // would be: its pages as lines one under the other
+        // (SplitTabItem.swift), or as one tile of halves (IconPair).
+        let pair = self
+            .browser
+            .split_for(&tab.id)
+            .filter(|p| p.tabs.first().map(String::as_str) == Some(tab.id.as_str()));
+        let pages: Vec<TabRef> = pair
+            .as_ref()
+            .map(|p| {
+                p.tabs
+                    .iter()
+                    .filter_map(|id| self.browser.tab(id))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(pair) = pair.filter(|_| pages.len() >= 2) {
+            let active = self.browser.active().map(|t| t.id.clone());
+            let lit = active.as_deref().is_some_and(|a| pair.contains(a));
+            if crate::browser_tab_edit::icon_column() {
+                return self.icon_pair(&pages, lit, active.as_deref());
+            }
+            return crate::split_tab_item::item(
+                &self.browser,
+                &pages,
+                None,
+                row_height() as f64,
+                lit,
+                active.as_deref(),
+                true,
+            );
+        }
         if crate::browser_tab_edit::icon_column() {
-            self.icon_tile(tab, live)
+            self.icon_tile(tab, live, false)
         } else {
             self.row(tab, live)
         }
+    }
+
+    /// SideIcons.swift's IconPair: a split as one tile of the column of
+    /// icons, its pages' marks one under the other inside one edge. Each
+    /// half is pressed on its own, as a half of a split's row is.
+    fn icon_pair(&self, pages: &[TabRef], live: bool, focused: Option<&str>) -> gtk::Widget {
+        let pair = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        pair.add_css_class("icon-pair");
+        if live {
+            pair.add_css_class("live");
+        }
+        let ids: Vec<String> = pages.iter().map(|t| t.id.clone()).collect();
+        let mut weak = vec![];
+        for tab in pages {
+            let w = self.icon_tile(tab, focused == Some(tab.id.as_str()), true);
+            weak.push((tab.id.clone(), w.downgrade()));
+            pair.append(&w);
+        }
+        // Carried and about to come apart: the half that stays dims.
+        crate::tab_drag::shared().watch(move || {
+            let leaving = crate::tab_drag::shared().leaving.borrow().clone();
+            for (id, w) in &weak {
+                if let Some(w) = w.upgrade() {
+                    w.set_opacity(
+                        if crate::split_tab_item::staying(&ids, leaving.as_deref(), id) {
+                            0.35
+                        } else {
+                            1.0
+                        },
+                    );
+                }
+            }
+        });
+        pair.upcast()
     }
 
     /// IconTile: one tab as a tile of the column of icons. Its site's mark
@@ -1013,9 +1106,13 @@ impl Side {
     /// Ctrl is held, a cross on the tab you're on under the pointer, the
     /// speaker in its corner, and the title as a tooltip: nothing grows or
     /// slides out under the pointer.
-    fn icon_tile(&self, tab: &TabRef, live: bool) -> gtk::Widget {
+    fn icon_tile(&self, tab: &TabRef, live: bool, half: bool) -> gtk::Widget {
         let tile = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         tile.add_css_class("icon-tile");
+        // A half of a pair wears no ground of its own: the pair draws it.
+        if half {
+            tile.add_css_class("half");
+        }
         if live {
             tile.add_css_class("live");
         }
@@ -1193,9 +1290,17 @@ impl Side {
 
     /// The tab's menu, on a right click.
     fn menu(&self, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
+        tab_menu(&self.browser, w, tab)
+    }
+}
+
+/// TabMenu.swift's menu, on a row, a tile or a split's half (SplitTabHalf
+/// opens the same one).
+pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
+    {
         let click = gtk::GestureClick::new();
         click.set_button(3);
-        let browser = self.browser.clone();
+        let browser = browser.clone();
         let id = tab.id.clone();
         let pinned = tab.pin.borrow().is_some();
         let muted = tab.muted.get();
@@ -1300,6 +1405,17 @@ impl Side {
                 Some("Duplicate Tab"),
                 Some(&format!("win.tab-duplicate::{id}")),
             );
+            // Only with small windows turned on in Settings › General:
+            // someone who never asked for them never sees them (TabBar's
+            // Open in Small Window).
+            if crate::prefs::with(|p| p.little_links())
+                && browser.tab(&id).is_some_and(|t| browser.liftable(&t))
+            {
+                menu.append(
+                    Some("Open in Small Window"),
+                    Some(&format!("win.tab-little::{id}")),
+                );
+            }
             // A web page, not a private tab's (SidePanel.openInSidePanel).
             if to_panel {
                 menu.append(
@@ -1350,7 +1466,9 @@ impl Side {
         });
         w.as_ref().add_controller(click);
     }
+}
 
+impl Side {
     /// A row dragged up or down the list moves its tab there.
     fn drag(&self, w: &gtk::Box, tab: &TabRef) {
         let source = gtk::DragSource::new();
