@@ -79,32 +79,62 @@ above/below by room, scrolls to the lit row; Browser.hang/chooseLogin/moveChoice
     `step_from_moon`, `Action::Keep`, the moons panel beside the grid, `moon_overlay`); browser.rs
     gained `switcher_planet`/`switcher_partners` and ⌃Tab now carries the moons.
 
-## Start here (next run)
-1. **`src/spaces_export.rs` is uncommitted and unwired.** 702 lines, 6 tests, written against
-   SpacesExport.swift but `mod spaces_export;` is missing from `main.rs` and it has never been
-   compiled. Add the mod line (keep main.rs's order), make it build, run its tests, wire
-   File › Export Spaces… and Settings › Bring Things Over, then commit it on its own.
-2. Then the rest of Part 1 in this order, with `SpaceSwipe` moved to last.
-   **Done: `SpaceGradient`, `PopoverSide`, `SplitTabItem`, `PaneStage`, `Little`.** Next up:
-   `StoreRelay` (193), `OneWindow` (320), `Swipe` (211), `SpaceSwipe` (1,060).
-   `PopupGesture` is **not** ours any more: Part 3 ported it (popup_gesture.rs) because PointerLock
-   needed it. Leave it out and keep Part 3's copy at the merge.
-3. Owed from PLAN.md once Profiles is in: wire `archive.rs`'s `Archive.of(profile)` (it runs one
-   archive, Personal, today) and Move Group to Space.
-4. Other parts are waiting on this one: Part 2's find bar wants PaneStage's focused pane, Part 4's
-   History Clear… wants Spaces.history for its scopes. Note in here when each lands.
+## 2026-11-28 (5) — Part 1 is DONE
 
-## How to spend the run
-- **Commit `spaces_export.rs` first.** Those 702 lines are already written; wiring and committing
-  them is minutes of work and recovers the whole file if the run stops again. Nothing new starts
-  before it is in.
-- **Protect `PaneStage`.** It's the biggest file left (1,348) and the one the rest of the port and
-  the other parts want most. If the budget looks thin, PaneStage finished with `Swipe`/`SpaceSwipe`
-  untouched beats everything half-wired — that's why SpaceSwipe sits last.
-- **`CARGO_BUILD_JOBS=2` is for five parallel builds on a 7 GiB box.** Part 1 running alone can use
-  4 and build about twice as fast for the same tokens. Raise it while this is the only part running;
-  put it back to 2 if the other four are restarted.
+Every file in Part 1's list is ported and ticked in `upstream-map/FILES.md`
+(`PopupGesture` is Part 3's). `SEARCH_PROBE=part1 cargo test`: **303 pass**.
 
-Rules: `SEARCH_PROBE=part1` on every `cargo test` / `tools/headless.sh`,
-add to shared files (main.rs, windows.rs, browser.rs, tab.rs, prefs.rs, shortcuts.rs, settings.rs)
-without rewriting them, a headless screenshot check per UI piece, small commits, no push.
+- `spaces_export.rs` was already in (906dac0, an earlier run).
+- **OneWindow** (36cec30): siblings/head/tidy/untuck/closing, Browsers.join(space:)/
+  join(profile:)/sibling/bring/unmerge, Browser.merges/everySpace/profileBeyond/spaceBeyond/
+  drawsPage; the column lists every profile's spaces profile by profile and ⌃1–⌃9 count through
+  them; the switch off brings the tucked windows out. Not ported, with the reason at the top of
+  the module: `swap`/`onActiveSpace`/`joiningActiveSpace` and OneWindowFullScreenTests (GTK4 can
+  neither read nor set a window's place, and there is no macOS Space to keep), `isPopup` (no popup
+  window in the port yet), and handing the fold over (one Fold for the app, not one per window).
+- **Profiles finished** (same commit): the per-profile store (`web::session` keys a shared store
+  by profile now, so each profile keeps its own sign-ins), `history::of`/`bookmarks::of` in files
+  of their own with `flush_all`/`retire`, `delete`, `spaces_of`, `go`/`step` — so Next/Previous
+  Profile and Profile 1–9 run instead of `NotYet` — and `open`'s merged-window branch.
+  **Browser.spaces is its profile's spaces now**, as upstream's is; it was every space.
+- **ProfileBadge/ProfileMenu** (e074bcd): the letter in a circle at the foot of the column, its
+  list, and New Profile…. ProfileList (Settings › Spaces & Pins) waits on Part 4's native
+  Settings, as space_routes' list does; everything it calls is ported.
+- **StoreRelay** (9225dc4, earlier run), **Swipe** (8170a3d): the page asked whether a sideways
+  swipe is the page's, upstream's script verbatim, answered under officeScroll and kept beside the
+  tab's id. `followsTheMac` follows Settings (no such system switch on Linux) and `calm`/`bounces`
+  are dropped (WebKitGTK does not rubber-band). The disc a `Pull` draws is PageView's: tab.rs's rework.
+- **SpaceSwipe** (f74c125): the gesture, number for number, on a capture-phase GtkEventControllerScroll;
+  wheel notches and the mouse's back/forward buttons; SwipeGlide's spring on the window's frame clock;
+  the card for a new space. The map draws the space on screen and the one coming in, not every
+  space's rows — the rest is side.rs's own rework.
+- **Move Group to Space** (42e6dd5), PLAN.md's owed item: move(group:toSpace:)/finishMove/Tab.rehome
+  and the heading's menu. Upstream's "unsaved form entries" question is owed with Ask.sure.
+
+### Shared files touched — merge notes
+- `browser.rs`: new fields (`space_swipe`, `swipe_side`, `space_coming`, `coming_slot`,
+  `space_step`, `making_space`, `space_heading`, `merge_id`, `tucked`), `set_space_swipe`,
+  `Event::Swipe`, and **Browser::new now reads its profile first and takes that profile's spaces**.
+- `tab.rs`: `space` is a RefCell now (Tab.rehome moves a tab between spaces); the swipe script and
+  its `officeScroll` handler (`hear_scroll`).
+- `windows.rs`: `space_swipe::watch`, `one_window::closing`/`tidy`, the profile actions
+  (`profile-open`, `profile-new`, `next-profile`, `previous-profile`, `profile-1…9`) and
+  `group-to-space`.
+- `side.rs`: the column's scroller rides in `space_swipe::Map`; the space row lists every
+  profile's spaces and carries the badge.
+- `history.rs` / `bookmarks.rs`: one store per profile behind the same `with`.
+- `shortcuts.rs`: the Profiles commands have actions now.
+- `app.rs`: new headless steps `profile:NAME`, `swipe:WHAT N`.
+- `tab_groups.rs`: `group_menu` is its own function (as side::space_menu), plus its new section.
+
+### Still owed by Part 1 (small, written in the code where they belong)
+- `makingSpace`'s inline card in the strip across the top (`NewSpaceCard(inline:)`): the port
+  draws the column's card only.
+- Ask.sure before a group moves to a space with other sign-ins and a page has unsaved entries.
+- ProfileList's Settings rows (Part 4 owns Settings).
+- Upstream's SettingsIndex.find half of OneWindowTests.testOffByDefaultAndFindable (Part 4).
+
+Rules: `SEARCH_PROBE=part1` on every `cargo test` / `tools/headless.sh`
+(screenshot runs use their own world, `part1-shotN`, or they trample the tests' settings),
+add to shared files without rewriting them, a headless screenshot check per UI piece,
+small commits, no push.
