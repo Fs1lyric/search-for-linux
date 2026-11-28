@@ -81,6 +81,11 @@ pub struct Browser {
     pub editing_group: RefCell<Option<String>>,
     /// The profile this window belongs to for its whole life (Profiles.swift).
     pub profile: String,
+    /// Which merged window it is part of, with profiles in one window
+    /// (OneWindow.swift); none for a window of its own.
+    pub merge_id: RefCell<Option<String>>,
+    /// Tucked behind the one of its merged window that is on screen.
+    pub tucked: Cell<bool>,
     /// Tabs picked with Ctrl or Shift. The page in front stays where it is.
     pub selected: RefCell<std::collections::HashSet<String>>,
     pub selection_anchor: RefCell<Option<String>>,
@@ -96,6 +101,14 @@ pub struct Browser {
 
 impl Browser {
     pub fn new(space: &str) -> BrowserRef {
+        // A window belongs to one profile for its whole life: the one whose
+        // space it opens at (Profiles.swift), and it shows that profile's
+        // spaces, and all it shows (Spaces.read(profile:)).
+        let profile = crate::spaces::read()
+            .into_iter()
+            .find(|s| s.id == space)
+            .map(|s| s.profile_id())
+            .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string());
         let b = Rc::new(Browser {
             space: RefCell::new(space.to_string()),
             tabs: RefCell::new(Vec::new()),
@@ -111,7 +124,7 @@ impl Browser {
             watchers: RefCell::new(Vec::new()),
             me: RefCell::new(Weak::new()),
             saving: Cell::new(false),
-            space_list: RefCell::new(crate::spaces::read()),
+            space_list: RefCell::new(crate::spaces::read_profile(&profile)),
             page_hook: RefCell::new(None),
             splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
@@ -119,11 +132,9 @@ impl Browser {
             side_panel: RefCell::new(None),
             side_panel_shown: Cell::new(false),
             editing_group: RefCell::new(None),
-            profile: crate::spaces::read()
-                .into_iter()
-                .find(|s| s.id == space)
-                .map(|s| s.profile_id())
-                .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string()),
+            merge_id: RefCell::new(None),
+            tucked: Cell::new(false),
+            profile,
             selected: RefCell::new(Default::default()),
             selection_anchor: RefCell::new(None),
             tab_edit: RefCell::new(Default::default()),

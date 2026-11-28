@@ -253,6 +253,24 @@ pub fn write(spaces: &[Space]) {
     crate::store::Disk::write(file(), false, move || serde_json::to_vec(&s).ok());
 }
 
+/// Written where the call is made, for a space another step reads back at
+/// once — a profile's first space, with its window opening next.
+pub fn write_now(spaces: &[Space]) {
+    let s = spaces.to_vec();
+    crate::store::Disk::write(file(), true, move || serde_json::to_vec(&s).ok());
+}
+
+/// Spaces.eraseStore: a space's (or a profile's) own store taken off
+/// disk — its cookies, sign-ins and caches, under its own folder.
+pub fn erase_store(id: &str) {
+    for folder in [
+        crate::store::websites_folder().join(id),
+        crate::store::cache_folder().join("WebKit").join(id),
+    ] {
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
+
 /// One profile's spaces as a window now has them, in their order: the other
 /// profiles' are kept as the file has them.
 pub fn write_profile(spaces: &[Space], profile: &str) {
@@ -326,6 +344,17 @@ impl Browser {
 
     /// ⌃1…⌃9 (Settings › Spaces › Spaces on number keys) or a step along.
     pub fn switch_space_index(&self, index: usize) {
+        // With profiles in one window, ⌃1–⌃9 count through every
+        // profile's spaces, profile by profile (OneWindow.everySpace).
+        if self.merges() {
+            if let Some(s) = self.every_space().get(index) {
+                let id = s.id.clone();
+                if let Some(me) = self.me.borrow().upgrade() {
+                    crate::one_window::join_space(&id, &me);
+                }
+            }
+            return;
+        }
         if let Some(s) = self.spaces().get(index) {
             self.switch_space(&s.id.clone());
         }

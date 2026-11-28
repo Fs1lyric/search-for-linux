@@ -251,6 +251,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let b = browser.clone();
     window.connect_close_request(move |_| {
         crate::links::window_closed(&b);
+        // The one on screen of a merged window takes its tucked ones with
+        // it (OneWindow.swift).
+        crate::one_window::closing(&b);
         ALL.with(|a| a.borrow_mut().retain(|w| !Rc::ptr_eq(&w.browser, &b)));
         // Its tabs in small windows stay open: another window of this
         // profile keeps them, so a quit still writes them down
@@ -258,6 +261,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         if let Some(heir) = all().first().map(|w| w.browser.clone()) {
             crate::little::rehome(&b, &heir);
         }
+        crate::one_window::tidy();
         b.save_now();
         crate::store::settings().flush();
         crate::store::Disk::drain();
@@ -998,6 +1002,21 @@ fn actions(w: &Rc<Window>) {
         let b1 = b.clone();
         add(win, &format!("space-{n}"), move || {
             b1.switch_space_index(n - 1)
+        });
+    }
+    // Next Profile, Previous Profile and Profile 1–9 (Profiles.go/step).
+    let b1 = b.clone();
+    add(win, "next-profile", move || {
+        crate::profiles::step(1, &b1)
+    });
+    let b1 = b.clone();
+    add(win, "previous-profile", move || {
+        crate::profiles::step(-1, &b1)
+    });
+    for n in 1..=9 {
+        let b1 = b.clone();
+        add(win, &format!("profile-{n}"), move || {
+            crate::profiles::go(n - 1, &b1)
         });
     }
 

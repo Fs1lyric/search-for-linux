@@ -20,28 +20,34 @@ thread_local! {
 /// folder (a test world has its own folder, so its own store).
 pub fn session(space: &str) -> webkit6::NetworkSession {
     // Only a space signed out of the others has a store of its own; every
-    // other space shares the first's.
-    let own = crate::spaces::read()
-        .iter()
-        .any(|s| s.id == space && s.owns_store());
+    // other space shares its profile's (Profiles.store). Personal's is the
+    // store there always was; another profile's is a folder of its own, so
+    // its spaces are signed in as themselves.
+    let here = crate::spaces::read().into_iter().find(|s| s.id == space);
+    let own = here.as_ref().is_some_and(|s| s.owns_store());
+    let profile = here
+        .map(|s| s.profile_id())
+        .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string());
     let key = if own {
         space.to_string()
-    } else {
+    } else if profile == crate::profiles::PERSONAL_ID {
         "shared".to_string()
+    } else {
+        profile.clone()
     };
     SESSIONS.with(|s| {
         s.borrow_mut()
-            .entry(key)
+            .entry(key.clone())
             .or_insert_with(|| {
-                let (data, cache) = if !own {
+                let (data, cache) = if key == "shared" {
                     (
                         store::websites_folder(),
                         store::cache_folder().join("WebKit"),
                     )
                 } else {
                     (
-                        store::websites_folder().join(space),
-                        store::cache_folder().join("WebKit").join(space),
+                        store::websites_folder().join(&key),
+                        store::cache_folder().join("WebKit").join(&key),
                     )
                 };
                 let session = webkit6::NetworkSession::new(

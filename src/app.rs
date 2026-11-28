@@ -72,6 +72,7 @@ pub fn run() {
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
+        crate::one_window::watch();
         crate::shield::compile();
     });
     app.connect_activate(move |app| {
@@ -303,6 +304,11 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 let v = serde_json::from_str(v).unwrap_or_else(|_| v.into());
                 crate::prefs::with(|p| p.set_raw(k, v));
             }
+        }
+        // `profile:NAME`: a profile made, as Settings › New Profile… would
+        // (for checking profiles in one window, which needs two).
+        "profile" => {
+            crate::profiles::add(&arg, None);
         }
         _ => {}
     }
