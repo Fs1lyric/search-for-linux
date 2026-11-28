@@ -562,6 +562,51 @@ pub fn line(rest: &AtRest, compact: bool) -> gtk::Box {
 /// setting on, where its page is, in the title's place. The title comes back
 /// under the pointer: the two swap in the same place, so the row doesn't move
 /// and nothing beside it does.
+/// AtRestLine.besideName: what the line takes beside the name across the top
+/// — the open lock and its space, the port. Measured once a port.
+///
+/// GTK can only measure text through a widget's Pango context, so a run with
+/// no display (a plain `cargo test`) falls back to half the size a letter,
+/// which is what the check it feeds needs: whether the name still has room.
+pub fn beside_name(rest: &AtRest, size: f64) -> f64 {
+    use gtk::prelude::*;
+    let mut beside = if rest.kind == Kind::NotSecure {
+        size + 2.0
+    } else {
+        0.0
+    };
+    if rest.tail.is_empty() {
+        return beside;
+    }
+    let key = format!("{size} {}", rest.tail);
+    if let Some(known) = MEASURED.with(|m| m.borrow().get(&key).copied()) {
+        return beside + known;
+    }
+    let width = if gtk::is_initialized() {
+        let label = gtk::Label::new(Some(&rest.tail));
+        let layout = label.create_pango_layout(Some(&rest.tail));
+        let mut font = layout.context().font_description().unwrap_or_default();
+        font.set_size((size * gtk::pango::SCALE as f64) as i32);
+        layout.set_font_description(Some(&font));
+        (layout.pixel_size().0 as f64).ceil()
+    } else {
+        (rest.tail.chars().count() as f64 * size / 2.0).ceil()
+    };
+    MEASURED.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 200 {
+            m.clear();
+        }
+        m.insert(key, width);
+    });
+    beside += width;
+    beside
+}
+
+thread_local! {
+    static MEASURED: RefCell<HashMap<String, f64>> = RefCell::new(HashMap::new());
+}
+
 pub fn title_at_rest(
     title: &gtk::Label,
     rest: Option<AtRest>,

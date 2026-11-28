@@ -55,7 +55,12 @@ pub struct Rect {
 
 impl Rect {
     pub fn new(x: f64, y: f64, width: f64, height: f64) -> Rect {
-        Rect { x, y, width, height }
+        Rect {
+            x,
+            y,
+            width,
+            height,
+        }
     }
     pub fn mid_x(&self) -> f64 {
         self.x + self.width / 2.0
@@ -170,7 +175,9 @@ impl Browser {
             .borrow()
             .iter()
             .filter(|t| {
-                t.pin.borrow().is_some() && (t.listed.get() == Some(true)) == listed && t.id != tab.id
+                t.pin.borrow().is_some()
+                    && (t.listed.get() == Some(true)) == listed
+                    && t.id != tab.id
             })
             .cloned()
             .collect();
@@ -180,7 +187,11 @@ impl Browser {
             0
         };
         let low = if tab.everywhere.get() { 0 } else { shared };
-        let high = if tab.everywhere.get() { shared } else { tier.len() };
+        let high = if tab.everywhere.get() {
+            shared
+        } else {
+            tier.len()
+        };
         proposed.max(low).min(high)
     }
 
@@ -214,7 +225,11 @@ impl Browser {
             .unwrap_or_else(|| vec![tab.clone()]);
         let carried: Vec<&str> = moving.iter().map(|t| t.id.as_str()).collect();
         let all = self.tabs.borrow().clone();
-        let pins: Vec<TabRef> = all.iter().filter(|t| t.pin.borrow().is_some()).cloned().collect();
+        let pins: Vec<TabRef> = all
+            .iter()
+            .filter(|t| t.pin.borrow().is_some())
+            .cloned()
+            .collect();
         let is_listed = |t: &TabRef| t.listed.get() == Some(true);
         let mut tier: Vec<TabRef> = pins
             .iter()
@@ -277,8 +292,11 @@ impl Browser {
         {
             self.move_to_group(&lead, Some(group));
         } else if groups {
-            let peers: Vec<TabRef> =
-                self.tabs_in(None).into_iter().filter(|t| self.stands_in_row(t)).collect();
+            let peers: Vec<TabRef> = self
+                .tabs_in(None)
+                .into_iter()
+                .filter(|t| self.stands_in_row(t))
+                .collect();
             if !peers.is_empty() {
                 self.move_within(&lead, None, slot.min(peers.len() - 1));
             }
@@ -295,13 +313,20 @@ impl Browser {
     /// Browser.move(_:within:to:): among the tabs of `group` that stand in
     /// the row, to the place of the one at `index`.
     pub fn move_within(&self, tab: &TabRef, group: Option<&str>, index: usize) {
-        let peers: Vec<TabRef> =
-            self.tabs_in(group).into_iter().filter(|t| self.stands_in_row(t)).collect();
-        let Some(from) = peers.iter().position(|t| t.id == tab.id) else { return };
+        let peers: Vec<TabRef> = self
+            .tabs_in(group)
+            .into_iter()
+            .filter(|t| self.stands_in_row(t))
+            .collect();
+        let Some(from) = peers.iter().position(|t| t.id == tab.id) else {
+            return;
+        };
         if index >= peers.len() || from == index {
             return;
         }
-        let Some(destination) = self.index(&peers[index].id) else { return };
+        let Some(destination) = self.index(&peers[index].id) else {
+            return;
+        };
         self.move_tab(&tab.id, destination);
     }
 
@@ -317,8 +342,12 @@ impl Browser {
             Some(pair) => pair.tabs.first().cloned(),
             None => self.tab(&tab.id).map(|t| t.id.clone()),
         };
-        let Some(representative) = representative else { return };
-        let Some(from) = shown.iter().position(|t| t.id == representative) else { return };
+        let Some(representative) = representative else {
+            return;
+        };
+        let Some(from) = shown.iter().position(|t| t.id == representative) else {
+            return;
+        };
         if from == index {
             return;
         }
@@ -335,7 +364,9 @@ impl Browser {
             return;
         };
         let anchor_pinned = anchor.pin.borrow().is_some();
-        if !moving.iter().all(|t| t.pin.borrow().is_some() == anchor_pinned)
+        if !moving
+            .iter()
+            .all(|t| t.pin.borrow().is_some() == anchor_pinned)
             || !self.joins(tab, &anchor)
         {
             return;
@@ -347,9 +378,18 @@ impl Browser {
             .filter(|t| !ids.contains(&t.id.as_str()))
             .cloned()
             .collect();
-        let Some(target) = row.iter().position(|t| t.id == anchor.id) else { return };
-        let target_size = self.split_for(&anchor.id).map(|p| p.tabs.len()).unwrap_or(1);
-        let at = if from < index { target + target_size } else { target };
+        let Some(target) = row.iter().position(|t| t.id == anchor.id) else {
+            return;
+        };
+        let target_size = self
+            .split_for(&anchor.id)
+            .map(|p| p.tabs.len())
+            .unwrap_or(1);
+        let at = if from < index {
+            target + target_size
+        } else {
+            target
+        };
         row.splice(at..at, moving.iter().cloned());
         // Picked tabs from other groups join the carried tab's, or setting
         // the row would put each back in its own.
@@ -439,7 +479,8 @@ pub fn land(browser: &Browser, tab: &str) -> bool {
             browser.pin_dropped(&t, false, at);
         }
         Target::Listed(at) => {
-            if browser.pin_dropped(&t, true, at) && crate::browser_pin_folders::shows_pin_folders() {
+            if browser.pin_dropped(&t, true, at) && crate::browser_pin_folders::shows_pin_folders()
+            {
                 browser.arrange_pin_folders();
             }
         }
@@ -508,7 +549,12 @@ mod tests {
         );
         assert_eq!(zone((50.0, 5.0), 212.0, None, None), Zone::Loose);
         assert_eq!(
-            zone((50.0, 60.0), 212.0, Some(34.0), Some(Rect::new(0.0, 44.0, 212.0, 58.0))),
+            zone(
+                (50.0, 60.0),
+                212.0,
+                Some(34.0),
+                Some(Rect::new(0.0, 44.0, 212.0, 58.0))
+            ),
             Zone::Listed
         );
         assert_eq!(
@@ -538,7 +584,9 @@ mod tests {
 
     #[test]
     fn grid_slots() {
-        let cells: Vec<Rect> = (0..3).map(|i| Rect::new(i as f64 * 70.0, 0.0, 66.0, 34.0)).collect();
+        let cells: Vec<Rect> = (0..3)
+            .map(|i| Rect::new(i as f64 * 70.0, 0.0, 66.0, 34.0))
+            .collect();
         assert_eq!(grid_slot((10.0, 17.0), &cells), 0);
         assert_eq!(grid_slot((100.0, 17.0), &cells), 1);
         assert_eq!(grid_slot((300.0, 60.0), &cells), 2);
@@ -548,7 +596,11 @@ mod tests {
         let b = Browser::new("test-pin-drag");
         for i in 0..count {
             let t = crate::tab::Tab::new(false, "test-pin-drag");
-            t.restore(&format!("https://site{i}.example/"), &format!("Site {i}"), None);
+            t.restore(
+                &format!("https://site{i}.example/"),
+                &format!("Site {i}"),
+                None,
+            );
             b.tabs.borrow_mut().push(t);
         }
         let t = b.tabs.borrow().clone();
@@ -569,7 +621,11 @@ mod tests {
             // Upstream's sharesPins is always on here (Browser.shows_shared_pins).
             let had = crate::prefs::with(|p| p.uses_spaces());
             crate::prefs::with(|p| p.set_uses_spaces(true));
-            assert_eq!(b.pin_slot(&t[2], false, 0), 1, "after the one every space shows");
+            assert_eq!(
+                b.pin_slot(&t[2], false, 0),
+                1,
+                "after the one every space shows"
+            );
             assert_eq!(b.pin_slot(&t[2], false, 9), 2);
             crate::prefs::with(|p| p.set_uses_spaces(false));
             let off = b.pin_slot(&t[2], false, 0);

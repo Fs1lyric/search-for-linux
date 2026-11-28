@@ -3,7 +3,9 @@
 //! latest first. One gesture's order stays fixed until ⌃ is let go of, so
 //! walking it does not rearrange what is being walked.
 //!
-//! The small windows beside it (its moons) come with Little.swift.
+//! The small windows sit beside it as its moons (Little.swift): from one
+//! of them the gesture starts on a moon, and the ring is the moons then
+//! the grid.
 
 use std::collections::HashMap;
 
@@ -19,9 +21,14 @@ pub enum Direction {
 /// › Keys in the tab switcher).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    /// ⌃W: closed as ⌘W closes it (a pin is put down); a small window closed.
     Close,
+    /// ⌃R: its page loaded again.
     Reload,
+    /// ⌃M: its sound off, or on again.
     Mute,
+    /// ⌃O: a small window into the row, as its Open in Search.
+    Keep,
 }
 
 impl Action {
@@ -30,6 +37,7 @@ impl Action {
             "w" => Some(Action::Close),
             "r" => Some(Action::Reload),
             "m" => Some(Action::Mute),
+            "o" => Some(Action::Keep),
             _ => None,
         }
     }
@@ -45,8 +53,15 @@ pub struct TabSwitcher {
     pub candidates: Vec<String>,
     pub selected: Option<String>,
     pub visible: bool,
-    /// The card the gesture started on: the tab on screen.
+    /// The card the gesture started on: the tab on screen, or the small
+    /// window it was pressed in.
     pub home: Option<String>,
+    /// The small windows beside the grid (Little.swift), at most four.
+    pub moons: Vec<String>,
+    /// Walked from a small window: its moons come first, then the planet.
+    moons_lead: bool,
+    /// A moon's page and the tab it was lifted from, for the card to say so.
+    pub partners: HashMap<String, String>,
     /// Pictures of the tabs, as they were when left: (address, picture).
     previews: HashMap<String, (String, gtk::gdk::Texture)>,
 }
@@ -56,8 +71,32 @@ impl TabSwitcher {
         self.home.is_some()
     }
 
-    fn ring(&self) -> &[String] {
-        &self.candidates
+    /// At most this many small windows have a card.
+    pub const MOST_MOONS: usize = 4;
+
+    /// Every card in the order ⌃Tab walks them: the grid, then its moons,
+    /// or the moons first when the gesture started on one.
+    fn ring(&self) -> Vec<String> {
+        if self.moons_lead {
+            self.moons.iter().chain(&self.candidates).cloned().collect()
+        } else {
+            self.candidates.iter().chain(&self.moons).cloned().collect()
+        }
+    }
+
+    /// Up to three to a column, and the columns even: four moons are two
+    /// and two, not three and one.
+    pub fn moon_columns(&self) -> usize {
+        (self.moons.len() + 2) / 3
+    }
+
+    pub fn moons_per_column(&self) -> usize {
+        let columns = self.moon_columns();
+        if columns == 0 {
+            0
+        } else {
+            (self.moons.len() + columns - 1) / columns
+        }
     }
 
     /// The latest tab left that is still among `row`, other than `id`: where
@@ -120,6 +159,18 @@ impl TabSwitcher {
     /// ⌃Tab pressed: the gesture starts on the tab on screen, the card after
     /// it picked (the last, backwards); pressed again, the next.
     pub fn step(&mut self, row: &[String], current: &str, backwards: bool) -> bool {
+        self.step_with_moons(row, current, backwards, &[])
+    }
+
+    /// The same, with the small windows beside the grid: one tab and a
+    /// small window is still somewhere to go.
+    pub fn step_with_moons(
+        &mut self,
+        row: &[String],
+        current: &str,
+        backwards: bool,
+        moons: &[String],
+    ) -> bool {
         if self.active() {
             self.walk(backwards);
             return true;
@@ -128,26 +179,70 @@ impl TabSwitcher {
             return false;
         }
         let planet = self.ordered(row, Some(current), false);
-        self.begin(current, planet, backwards)
+        let moons: Vec<String> = moons
+            .iter()
+            .filter(|m| !planet.contains(m))
+            .cloned()
+            .collect();
+        self.begin(current, planet, moons, false, backwards)
     }
 
-    fn begin(&mut self, home: &str, planet: Vec<String>, backwards: bool) -> bool {
+    /// ⌃Tab in a small window: the same planet and moons, the moons first,
+    /// walked from this one. The moons are in the order they were last in
+    /// front, this one leading.
+    pub fn step_from_moon(
+        &mut self,
+        moon: &str,
+        moons: &[String],
+        planet: &[String],
+        backwards: bool,
+    ) -> bool {
+        if self.active() {
+            self.walk(backwards);
+            return true;
+        }
+        if !moons.iter().any(|m| m == moon) {
+            return false;
+        }
+        let mut seen = std::collections::HashSet::new();
+        let latest: Vec<String> = std::iter::once(moon.to_string())
+            .chain(self.recent.iter().cloned())
+            .chain(moons.iter().cloned())
+            .filter(|id| moons.contains(id) && seen.insert(id.clone()))
+            .collect();
+        let planet: Vec<String> = planet.iter().take(10).cloned().collect();
+        self.begin(moon, planet, latest, true, backwards)
+    }
+
+    fn begin(
+        &mut self,
+        home: &str,
+        planet: Vec<String>,
+        moons: Vec<String>,
+        moons_lead: bool,
+        backwards: bool,
+    ) -> bool {
         self.candidates = planet;
-        if self.candidates.len() < 2 || self.candidates.first().map(String::as_str) != Some(home) {
+        self.moons = moons.into_iter().take(Self::MOST_MOONS).collect();
+        self.moons_lead = moons_lead;
+        let ring = self.ring();
+        if ring.len() < 2 || ring.first().map(String::as_str) != Some(home) {
             self.candidates.clear();
+            self.moons.clear();
+            self.moons_lead = false;
             return false;
         }
         self.home = Some(home.to_string());
         self.selected = Some(if backwards {
-            self.candidates.last().cloned().unwrap_or_default()
+            ring.last().cloned().unwrap_or_default()
         } else {
-            self.candidates[1].clone()
+            ring[1].clone()
         });
         true
     }
 
     fn walk(&mut self, backwards: bool) {
-        let ring = self.ring().to_vec();
+        let ring = self.ring();
         let Some(i) = self
             .selected
             .as_ref()
@@ -163,7 +258,7 @@ impl TabSwitcher {
 
     /// The arrows: along the row, or up and down its two lines of five.
     pub fn move_by(&mut self, direction: Direction) {
-        let ring = self.ring().to_vec();
+        let ring = self.ring();
         let Some(i) = self
             .selected
             .as_ref()
@@ -176,15 +271,34 @@ impl TabSwitcher {
         match direction {
             Direction::Left => self.selected = Some(ring[(i + n - 1) % n].clone()),
             Direction::Right => self.selected = Some(ring[(i + 1) % n].clone()),
-            Direction::Up => {
-                if i >= 5 {
-                    self.selected = Some(ring[i - 5].clone());
+            // Up and down stay in the grid's columns, or the moons' own.
+            Direction::Up | Direction::Down => {
+                let up = direction == Direction::Up;
+                let here = self.selected.clone().unwrap_or_default();
+                if let Some(moon) = self.moons.iter().position(|m| *m == here) {
+                    let per = self.moons_per_column().max(1);
+                    let next = if up {
+                        moon.checked_sub(1)
+                    } else {
+                        Some(moon + 1)
+                    };
+                    let Some(next) =
+                        next.filter(|n| *n < self.moons.len() && n / per == moon / per)
+                    else {
+                        return;
+                    };
+                    self.selected = Some(self.moons[next].clone());
+                } else if let Some(card) = self.candidates.iter().position(|c| *c == here) {
+                    let m = self.candidates.len();
+                    if up {
+                        if card >= 5 {
+                            self.selected = Some(self.candidates[card - 5].clone());
+                        }
+                    } else if card < 5 && m > 5 {
+                        self.selected = Some(self.candidates[(card + 5).min(m - 1)].clone());
+                    }
                 }
-            }
-            Direction::Down => {
-                if i < 5 && n > 5 {
-                    self.selected = Some(ring[(i + 5).min(n - 1)].clone());
-                }
+                let _ = n;
             }
         }
     }
@@ -197,11 +311,12 @@ impl TabSwitcher {
         if self.home.as_deref() == Some(id) {
             return self.cancel();
         }
-        let before = self.ring().to_vec();
+        let before = self.ring();
         let Some(i) = before.iter().position(|r| r == id) else {
             return;
         };
         self.candidates.retain(|c| c != id);
+        self.moons.retain(|m| m != id);
         if self.ring().len() <= 1 {
             return self.cancel();
         }
@@ -220,6 +335,9 @@ impl TabSwitcher {
 
     pub fn cancel(&mut self) {
         self.candidates.clear();
+        self.moons.clear();
+        self.moons_lead = false;
+        self.partners.clear();
         self.home = None;
         self.selected = None;
         self.visible = false;
@@ -290,6 +408,63 @@ mod tests {
         assert_eq!(s.selected.as_deref(), Some("c"));
     }
 
+    /// TabSwitcherTests: one tab and a small window is still somewhere to
+    /// go, and the moons come after the grid.
+    #[test]
+    fn the_small_windows_are_the_grids_moons() {
+        let mut s = TabSwitcher::default();
+        let row = ids(&["a"]);
+        let moons = ids(&["m1", "m2"]);
+        assert!(
+            s.step_with_moons(&row, "a", false, &moons),
+            "one tab and a small window is somewhere to go"
+        );
+        assert_eq!(s.selected.as_deref(), Some("m1"));
+        s.step_with_moons(&row, "a", false, &moons);
+        assert_eq!(s.selected.as_deref(), Some("m2"));
+        s.step_with_moons(&row, "a", false, &moons);
+        assert_eq!(s.selected.as_deref(), Some("a"), "round the ring");
+        s.cancel();
+        assert!(s.moons.is_empty(), "the moons go with the gesture");
+    }
+
+    /// Walked from a small window: its moons come first, this one leading,
+    /// then the planet.
+    #[test]
+    fn from_a_moon_the_moons_lead() {
+        let mut s = TabSwitcher::default();
+        let moons = ids(&["m1", "m2"]);
+        let planet = ids(&["a", "b"]);
+        assert!(s.step_from_moon("m2", &moons, &planet, false));
+        assert_eq!(s.moons, ids(&["m2", "m1"]), "the one it started in first");
+        assert_eq!(s.selected.as_deref(), Some("m1"));
+        s.step_from_moon("m2", &moons, &planet, false);
+        assert_eq!(s.selected.as_deref(), Some("a"), "then the planet");
+        // Backwards from a moon starts at the end of the ring.
+        let mut s = TabSwitcher::default();
+        assert!(s.step_from_moon("m1", &moons, &planet, true));
+        assert_eq!(s.selected.as_deref(), Some("b"));
+        // A moon that isn't one of them is no gesture.
+        let mut s = TabSwitcher::default();
+        assert!(!s.step_from_moon("gone", &moons, &planet, false));
+    }
+
+    /// Four moons are two columns of two, not three and one.
+    #[test]
+    fn the_moons_columns_are_even() {
+        let mut s = TabSwitcher::default();
+        let planet = ids(&["a", "b"]);
+        s.step_from_moon("m1", &ids(&["m1"]), &planet, false);
+        assert_eq!((s.moon_columns(), s.moons_per_column()), (1, 1));
+        s.cancel();
+        s.step_from_moon("m1", &ids(&["m1", "m2", "m3", "m4"]), &planet, false);
+        assert_eq!((s.moon_columns(), s.moons_per_column()), (2, 2));
+        s.cancel();
+        // Never more than four, however many are open.
+        s.step_from_moon("m1", &ids(&["m1", "m2", "m3", "m4", "m5"]), &planet, false);
+        assert_eq!(s.moons.len(), TabSwitcher::MOST_MOONS);
+    }
+
     #[test]
     fn one_tab_is_no_gesture() {
         let mut s = TabSwitcher::default();
@@ -329,21 +504,8 @@ use gtk::prelude::*;
 /// The grid over the page: up to five cards to a line, each its page's
 /// picture with its mark and title under it, the picked one ringed.
 pub fn overlay(browser: &BrowserRef) -> gtk::Widget {
-    let shade = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    shade.add_css_class("tab-switcher-shade");
-    shade.set_visible(false);
-    let grid = gtk::Grid::new();
-    grid.add_css_class("tab-switcher");
-    grid.set_column_spacing(8);
-    grid.set_row_spacing(8);
-    grid.set_halign(gtk::Align::Center);
-    grid.set_valign(gtk::Align::Center);
-    grid.set_vexpand(true);
-    shade.set_hexpand(true);
-    shade.set_vexpand(true);
-    shade.set_halign(gtk::Align::Fill);
-    shade.set_valign(gtk::Align::Fill);
-    shade.append(&grid);
+    let (shade, grid, moons) = parts();
+    MOONS.with(|m| m.borrow_mut().push((browser.clone(), moons)));
     // A click outside the cards: the switcher goes.
     let click = gtk::GestureClick::new();
     let b = std::rc::Rc::downgrade(browser);
@@ -366,24 +528,188 @@ pub fn overlay(browser: &BrowserRef) -> gtk::Widget {
     shade.upcast()
 }
 
+thread_local! {
+    /// Each window's moons panel, beside its grid.
+    static MOONS: std::cell::RefCell<Vec<(BrowserRef, gtk::Box)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The shade, the grid of cards, and the panel of moons beside it.
+fn parts() -> (gtk::Box, gtk::Grid, gtk::Box) {
+    let shade = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    shade.add_css_class("tab-switcher-shade");
+    shade.set_visible(false);
+    let beside = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    beside.set_halign(gtk::Align::Center);
+    beside.set_valign(gtk::Align::Center);
+    beside.set_vexpand(true);
+    let grid = gtk::Grid::new();
+    grid.add_css_class("tab-switcher");
+    grid.set_column_spacing(8);
+    grid.set_row_spacing(8);
+    grid.set_halign(gtk::Align::Center);
+    grid.set_valign(gtk::Align::Center);
+    // The moons: the small windows, in a panel of their own beside the
+    // grid, in even columns, their cards smaller than a tab's.
+    let moons = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    moons.add_css_class("tab-switcher-moons");
+    moons.set_valign(gtk::Align::Center);
+    moons.set_visible(false);
+    beside.append(&grid);
+    beside.append(&moons);
+    shade.set_hexpand(true);
+    shade.set_vexpand(true);
+    shade.set_halign(gtk::Align::Fill);
+    shade.set_valign(gtk::Align::Fill);
+    shade.append(&beside);
+    (shade, grid, moons)
+}
+
+/// The switcher over a small window (Little.swift's TabSwitcherOverlay):
+/// the same shade, grid and moons, drawn from the one switcher the small
+/// windows share. `read` gives what it holds now, `planet` the browser
+/// whose tabs the grid shows. Gives back the shade and the call that
+/// draws it again.
+pub fn moon_overlay(
+    read: impl Fn() -> (bool, Vec<String>, Vec<String>, Option<String>, usize) + 'static,
+    planet: impl Fn() -> Option<BrowserRef> + 'static,
+) -> (gtk::Widget, std::rc::Rc<dyn Fn()>) {
+    let (shade, grid, moons) = parts();
+    let s = shade.clone();
+    let again = move || {
+        let (visible, cards, moon_ids, selected, per) = read();
+        s.set_visible(visible);
+        while let Some(c) = grid.first_child() {
+            grid.remove(&c);
+        }
+        draw_moons(
+            &moons,
+            if visible { &moon_ids } else { &[] },
+            per,
+            selected.as_deref(),
+        );
+        if !visible {
+            return;
+        }
+        let Some(browser) = planet() else { return };
+        for (n, id) in cards.into_iter().enumerate() {
+            if let Some(card) = tab_card(&browser, &id, selected.as_deref() == Some(id.as_str())) {
+                grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
+            }
+        }
+    };
+    (shade.upcast(), std::rc::Rc::new(again))
+}
+
+/// A moon's card: its page, smaller than a tab's, named for its site.
+fn moon_card(id: &str, picked: bool) -> Option<gtk::Box> {
+    let little = crate::little::holding(id)?;
+    let tab = little.tab.clone();
+    let width = 132;
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    card.add_css_class("tab-card");
+    card.add_css_class("moon-card");
+    if picked {
+        card.add_css_class("picked");
+    }
+    card.set_size_request(width, -1);
+    let frame = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    frame.add_css_class("tab-card-picture");
+    frame.set_size_request(width - 12, ((width - 12) as f64 * 0.62) as i32);
+    frame.set_overflow(gtk::Overflow::Hidden);
+    let m = crate::side::mark(&tab, 24);
+    m.set_vexpand(true);
+    m.set_valign(gtk::Align::Center);
+    m.set_halign(gtk::Align::Center);
+    frame.append(&m);
+    card.append(&frame);
+    let title = gtk::Label::new(Some(&tab.label()));
+    title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    title.set_xalign(0.0);
+    title.set_max_width_chars(1);
+    title.add_css_class("tab-card-title");
+    card.append(&title);
+    let pick = gtk::GestureClick::new();
+    let chosen = id.to_string();
+    pick.connect_released(move |g, _, _, _| {
+        g.set_state(gtk::EventSequenceState::Claimed);
+        if let Some(l) = crate::little::holding(&chosen) {
+            l.front();
+        }
+    });
+    card.add_controller(pick);
+    Some(card)
+}
+
+/// The moons beside a grid: in even columns, up to three to a column.
+fn draw_moons(panel: &gtk::Box, moons: &[String], per: usize, selected: Option<&str>) {
+    while let Some(c) = panel.first_child() {
+        panel.remove(&c);
+    }
+    panel.set_visible(!moons.is_empty());
+    if moons.is_empty() {
+        return;
+    }
+    for column in moons.chunks(per.max(1)) {
+        let down = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        for id in column {
+            if let Some(card) = moon_card(id, selected == Some(id.as_str())) {
+                down.append(&card);
+            }
+        }
+        panel.append(&down);
+    }
+}
+
 fn draw(browser: &BrowserRef, shade: &gtk::Box, grid: &gtk::Grid) {
-    let (visible, cards, selected) = {
+    let (visible, cards, selected, moons, per) = {
         let s = browser.switcher.borrow();
-        (s.visible, s.candidates.clone(), s.selected.clone())
+        (
+            s.visible,
+            s.candidates.clone(),
+            s.selected.clone(),
+            s.moons.clone(),
+            s.moons_per_column(),
+        )
     };
     shade.set_visible(visible);
+    if let Some(panel) = MOONS.with(|m| {
+        m.borrow()
+            .iter()
+            .find(|(b, _)| std::rc::Rc::ptr_eq(b, browser))
+            .map(|(_, p)| p.clone())
+    }) {
+        draw_moons(
+            &panel,
+            if visible { &moons } else { &[] },
+            per,
+            selected.as_deref(),
+        );
+    }
     while let Some(c) = grid.first_child() {
         grid.remove(&c);
     }
     if !visible {
         return;
     }
-    let width = 176;
-    let picture = ((width - 16) as f64 * 0.62) as i32;
     for (n, id) in cards.into_iter().enumerate() {
-        let Some(tab) = browser.tab(&id) else {
+        let Some(card) = tab_card(browser, &id, selected.as_deref() == Some(id.as_str())) else {
             continue;
         };
+        // Five to a line.
+        grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
+    }
+}
+
+/// One tab's card: its page's picture with its mark and title under it,
+/// the picked one ringed.
+fn tab_card(browser: &BrowserRef, id: &str, picked: bool) -> Option<gtk::Box> {
+    let width = 176;
+    let picture = ((width - 16) as f64 * 0.62) as i32;
+    {
+        let id = id.to_string();
+        let selected: Option<String> = picked.then(|| id.clone());
+        let tab = browser.tab(&id)?;
         let card = gtk::Box::new(gtk::Orientation::Vertical, 6);
         card.add_css_class("tab-card");
         if selected.as_deref() == Some(id.as_str()) {
@@ -440,8 +766,7 @@ fn draw(browser: &BrowserRef, shade: &gtk::Box, grid: &gtk::Grid) {
             }
         });
         card.add_controller(pick);
-        // Five to a line.
-        grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
+        Some(card)
     }
 }
 

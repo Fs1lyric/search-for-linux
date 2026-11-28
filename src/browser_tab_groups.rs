@@ -773,3 +773,307 @@ impl Browser {
         self.arrange_grouped_tabs();
     }
 }
+
+// MARK: - Move Group to Space (Browser.swift's move(group:toSpace:))
+
+impl Browser {
+    /// Group menu › Move Group to Space: every tab of a group, in its
+    /// order, into another space, where it is the same group — its name,
+    /// folded or not — after that space's own groups.
+    ///
+    /// Port difference: upstream asks first when a page in the group has
+    /// unsaved form entries and the space it goes to has other sign-ins
+    /// (Tab.unsaved, through a WKWebView's own form state). The port has
+    /// no such question yet — forms.rs knows what a page holds, but
+    /// nothing asks it — so the move is made and the tab reopens with
+    /// that space's sign-ins, which is what upstream does once the
+    /// question is answered. Owed with Ask.sure.
+    pub fn move_group_to_space(&self, group_id: &str, target: &str) {
+        if !crate::prefs::with(|p| p.uses_spaces()) || target == *self.space.borrow() {
+            return;
+        }
+        let Some(destination) = self.spaces().into_iter().find(|s| s.id == target) else {
+            return;
+        };
+        let Some(group) = self
+            .tab_groups
+            .borrow()
+            .iter()
+            .find(|g| g.id == group_id)
+            .cloned()
+        else {
+            return;
+        };
+        let members: Vec<TabRef> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| {
+                t.group_id.borrow().as_deref() == Some(group_id) && t.pin.borrow().is_none()
+            })
+            .cloned()
+            .collect();
+        if members.is_empty() {
+            return;
+        }
+        // The tab on screen goes with the group: the one after the group
+        // comes to the front instead, or the one before it, not each of
+        // the group's tabs in turn on the way out.
+        let going: HashSet<String> = members.iter().map(|t| t.id.clone()).collect();
+        let active = self.active_id.borrow().clone();
+        if let Some(active) = active.filter(|a| going.contains(a)) {
+            let tabs = self.tabs.borrow().clone();
+            let at = tabs.iter().position(|t| t.id == active).unwrap_or(0);
+            let after = tabs[at..].iter().find(|t| !going.contains(&t.id));
+            let before = tabs[..at].iter().rev().find(|t| !going.contains(&t.id));
+            if let Some(next) = after.or(before).map(|t| t.id.clone()) {
+                self.select(&next);
+            }
+        }
+        for tab in &members {
+            self.finish_move(tab, &destination.id, Some(&group));
+        }
+        self.save_now();
+        // The space it went to is written down too, parked here or not
+        // (upstream writes its row after the move).
+        self.write_parked_row(&destination.id, Some(&group));
+        self.tell(crate::browser::Event::Tabs);
+        self.groups_changed();
+        if let Some(me) = self.me.borrow().upgrade() {
+            me.announce(&format!("Moved {} to {}", group.name, destination.name));
+        }
+    }
+
+    /// A space parked in this window written down as it now stands, with
+    /// `group` among its groups: the row a moved tab landed in.
+    fn write_parked_row(&self, space: &str, group: Option<&crate::tab_group::TabGroup>) {
+        let parked = self.parked.borrow();
+        let Some((tabs, active)) = parked.get(space) else {
+            return;
+        };
+        let entries: Vec<crate::session::Entry> = tabs.iter().map(|t| t.entry()).collect();
+        let at = active
+            .as_ref()
+            .and_then(|a| tabs.iter().position(|t| &t.id == a))
+            .map(|i| i as i64)
+            .unwrap_or(-1);
+        let mut groups: Vec<crate::session::TabGroupRecord> = vec![];
+        if let Some(group) = group
+            && let Ok(record) = serde_json::from_value(
+                serde_json::to_value(group).unwrap_or(serde_json::Value::Null),
+            )
+        {
+            groups.push(record);
+        }
+        let shape = crate::session::Shape {
+            tabs: entries,
+            active: at,
+            groups: (!groups.is_empty()).then_some(groups),
+            splits: vec![],
+        };
+        drop(parked);
+        crate::session::write(true, space, &shape);
+    }
+
+    /// One tab into another space, as part of a move: it leaves this row
+    /// and lands in that space's, its page made again with that space's
+    /// sign-ins (Tab.rehome). `group`: the group it keeps, because the
+    /// whole group is going; without one its group stays behind, as the
+    /// space it goes to has groups of its own.
+    fn finish_move(&self, tab: &TabRef, space: &str, group: Option<&crate::tab_group::TabGroup>) {
+        let Some(index) = self.tabs.borrow().iter().position(|t| t.id == tab.id) else {
+            return;
+        };
+        self.leave_split(&tab.id);
+        let in_front = self.active_id.borrow().as_deref() == Some(tab.id.as_str());
+        if in_front {
+            let tabs = self.tabs.borrow().clone();
+            let next = if tabs.len() > 1 {
+                Some(
+                    tabs[if index == tabs.len() - 1 {
+                        index - 1
+                    } else {
+                        index + 1
+                    }]
+                    .id
+                    .clone(),
+                )
+            } else {
+                None
+            };
+            match next {
+                Some(id) => self.select(&id),
+                None => self.clear_active(),
+            }
+        }
+        self.tabs.borrow_mut().remove(index);
+        // Its group here is empty now, if it was the last of it.
+        let had = tab.group_id.borrow().clone();
+        self.remove_empty_group(had.as_deref());
+        tab.rehome(space);
+        *tab.group_id.borrow_mut() = group.map(|g| g.id.clone());
+        // Into the space's row: the one parked in this window, or the one
+        // written down, which is written again with it.
+        let mut parked = self.parked.borrow_mut();
+        if let Some((tabs, active)) = parked.get_mut(space) {
+            tabs.push(tab.clone());
+            if active.is_none() {
+                *active = Some(tab.id.clone());
+            }
+            return;
+        }
+        drop(parked);
+        let mut shape = crate::session::read(space);
+        let mut entry = tab.entry();
+        entry.group_id = group.map(|g| g.id.clone());
+        shape.tabs.push(entry);
+        if shape.active < 0 {
+            shape.active = shape.tabs.len() as i64 - 1;
+        }
+        if let Some(group) = group {
+            let mut groups = shape.groups.unwrap_or_default();
+            if !groups.iter().any(|g| g.id == group.id)
+                && let Ok(record) = serde_json::from_value(
+                    serde_json::to_value(group).unwrap_or(serde_json::Value::Null),
+                )
+            {
+                groups.push(record);
+            }
+            shape.groups = Some(groups);
+        }
+        crate::session::write(true, space, &shape);
+    }
+}
+
+#[cfg(test)]
+mod move_tests {
+    use crate::browser::Browser;
+
+    /// The group's menu holds Move Group to Space, with every space but
+    /// the one it is in, and nothing while there is only one space.
+    #[test]
+    fn the_menu_offers_the_other_spaces() {
+        crate::move_picked::tests::on_webkit(|| {
+            use gtk::prelude::*;
+            let was = crate::prefs::with(|p| p.uses_spaces());
+            crate::prefs::with(|p| p.set_uses_spaces(true));
+            let home = crate::spaces::read()[0].id.clone();
+            let b = Browser::new(&home);
+            let menu = crate::tab_groups::group_menu(&b, "a-group", false);
+            let names: Vec<String> = (0..menu.n_items())
+                .filter_map(|i| {
+                    menu.item_attribute_value(i, "label", None)
+                        .map(|v| v.str().unwrap_or_default().to_string())
+                })
+                .collect();
+            let sections: Vec<gtk::gio::MenuModel> = (0..menu.n_items())
+                .filter_map(|i| menu.item_link(i, gtk::gio::MENU_LINK_SECTION))
+                .collect();
+            let holds = |m: &gtk::gio::MenuModel, what: &str| {
+                (0..m.n_items()).any(|i| {
+                    m.item_attribute_value(i, "label", None)
+                        .map(|v| v.str().unwrap_or_default() == what)
+                        .unwrap_or(false)
+                })
+            };
+            let offered = sections.iter().any(|m| holds(m, "Move Group to Space"));
+            if b.spaces().len() > 1 {
+                assert!(offered, "with other spaces, it is offered");
+                let spaces = sections
+                    .iter()
+                    .find_map(|m| {
+                        (0..m.n_items()).find_map(|i| {
+                            (m.item_attribute_value(i, "label", None)
+                                .map(|v| v.str().unwrap_or_default() == "Move Group to Space")
+                                .unwrap_or(false))
+                            .then(|| m.item_link(i, gtk::gio::MENU_LINK_SUBMENU))
+                            .flatten()
+                        })
+                    })
+                    .expect("its spaces");
+                assert_eq!(
+                    spaces.n_items() as usize,
+                    b.spaces().len() - 1,
+                    "every space but the one it is in"
+                );
+            } else {
+                assert!(!offered, "one space, nothing to move it to");
+            }
+            assert!(names.iter().any(|n| n == "New Tab in Group"));
+            crate::prefs::with(|p| p.set_uses_spaces(was));
+        });
+    }
+
+    /// Move Group to Space: every tab of the group leaves this row and
+    /// lands in that space's, still one group there, and the tab on
+    /// screen is one that stayed.
+    #[test]
+    fn a_group_moved_to_another_space_goes_whole() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = crate::prefs::with(|p| p.uses_spaces());
+            crate::prefs::with(|p| p.set_uses_spaces(true));
+            // A real space of the test world: a move needs two of them.
+            let home = crate::spaces::read()[0].id.clone();
+            let b = Browser::new(&home);
+            let there = b.add_space("Group move", true);
+            // Making a space goes to it: back to the one the group is in.
+            b.switch_space(&home);
+            // Whatever the checks say, the space goes again: the test
+            // world is shared.
+            struct Tidy(crate::browser::BrowserRef, String, bool);
+            impl Drop for Tidy {
+                fn drop(&mut self) {
+                    self.0.delete_space(&self.1);
+                    crate::prefs::with(|p| p.set_uses_spaces(self.2));
+                }
+            }
+            let _tidy = Tidy(b.clone(), there.id.clone(), was);
+            for word in ["one", "two", "three"] {
+                let t = crate::tab::Tab::new(false, &home);
+                t.restore(&format!("about:blank#{word}"), word, None);
+                b.tabs.borrow_mut().push(t);
+            }
+            let tabs: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            let first = b.tabs.borrow()[0].clone();
+            let group = b.add_tab_group(&first);
+            let second = b.tabs.borrow()[1].clone();
+            *second.group_id.borrow_mut() = Some(group.clone());
+            b.select(&tabs[0]);
+
+            b.move_group_to_space(&group, &there.id);
+
+            let left: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            assert!(
+                !left.contains(&tabs[0]) && !left.contains(&tabs[1]),
+                "both gone"
+            );
+            assert!(left.contains(&tabs[2]), "the one outside the group stays");
+            assert_eq!(
+                b.active_id.borrow().as_deref(),
+                Some(tabs[2].as_str()),
+                "the tab on screen is one that stayed"
+            );
+            assert!(
+                !b.tab_groups.borrow().iter().any(|g| g.id == group),
+                "the group is not this space's any more"
+            );
+            let shape = crate::session::read(&there.id);
+            assert_eq!(shape.tabs.len(), 2, "both in the space it went to");
+            assert!(
+                shape
+                    .tabs
+                    .iter()
+                    .all(|t| t.group_id.as_deref() == Some(group.as_str())),
+                "still the same group there"
+            );
+            assert!(
+                shape
+                    .groups
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|g| g.id == group),
+                "its group written down with it"
+            );
+        });
+    }
+}
