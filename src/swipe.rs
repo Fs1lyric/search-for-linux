@@ -41,7 +41,8 @@ pub const WATCH: &str = include_str!("../assets/js/Swipe.watch.js");
 /// Asked as the fingers lift (PageView.heard): settled once every wheel
 /// event before it has been answered, which the 50 ms in `WATCH` allows
 /// for.
-pub const HEARD: &str = "await new Promise(function (done) { setTimeout(done, 80); }); return true;";
+pub const HEARD: &str =
+    "await new Promise(function (done) { setTimeout(done, 80); }); return true;";
 
 thread_local! {
     /// Set only by a test run (see Bench), never by the browser people use.

@@ -323,51 +323,76 @@ pub fn heading(browser: &BrowserRef, group: &TabGroup) -> gtk::Widget {
 }
 
 /// The heading's menu, as upstream's GroupHeadingShared has it.
+/// A group heading's menu (TabGroups.swift's context menu). Its own
+/// function so a test can ask what it holds, as side::space_menu is.
+pub(crate) fn group_menu(browser: &BrowserRef, id: &str, collapsed: bool) -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+
+    // First, as Chrome has it: a tab at the group's end, in front.
+    menu.append(
+        Some("New Tab in Group"),
+        Some(&format!("win.group-new-tab::{id}")),
+    );
+    let naming = gtk::gio::Menu::new();
+    naming.append(
+        Some("Rename Group"),
+        Some(&format!("win.group-rename::{id}")),
+    );
+    naming.append(
+        Some(if collapsed {
+            "Expand Group"
+        } else {
+            "Collapse Group"
+        }),
+        Some(&format!("win.group-toggle::{id}")),
+    );
+    let colours = gtk::gio::Menu::new();
+    for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
+        let item = gtk::gio::MenuItem::new(Some(name), None);
+        item.set_action_and_target_value(
+            Some("win.group-colour"),
+            Some(&format!("{id}|{i}").to_variant()),
+        );
+        colours.append_item(&item);
+    }
+    naming.append_submenu(Some("Colour"), &colours);
+    menu.append_section(None, &naming);
+    // The whole group into another space, still a group there: Arc's
+    // folders came in wherever Arc had them.
+    if crate::prefs::with(|p| p.uses_spaces()) && browser.spaces().len() > 1 {
+        let spaces = gtk::gio::Menu::new();
+        let here = browser.space.borrow().clone();
+        for space in browser.spaces().into_iter().filter(|s| s.id != here) {
+            let item = gtk::gio::MenuItem::new(Some(&space.name), None);
+            item.set_action_and_target_value(
+                Some("win.group-to-space"),
+                Some(&format!("{id}|{}", space.id).to_variant()),
+            );
+            spaces.append_item(&item);
+        }
+        let holder = gtk::gio::Menu::new();
+        holder.append_submenu(Some("Move Group to Space"), &spaces);
+        menu.append_section(None, &holder);
+    }
+    let ending = gtk::gio::Menu::new();
+    ending.append(
+        Some("Ungroup Tabs"),
+        Some(&format!("win.group-ungroup::{id}")),
+    );
+    ending.append(Some("Close Group"), Some(&format!("win.group-close::{id}")));
+    menu.append_section(None, &ending);
+    menu
+}
+
 fn menu(browser: &BrowserRef, w: &gtk::Box, group: &TabGroup) {
     let click = gtk::GestureClick::new();
     click.set_button(3);
     let id = group.id.clone();
     let collapsed = group.collapsed;
     let w2 = w.clone();
-    let _ = browser;
+    let browser = browser.clone();
     click.connect_pressed(move |_, _, x, y| {
-        let menu = gtk::gio::Menu::new();
-        // First, as Chrome has it: a tab at the group's end, in front.
-        menu.append(
-            Some("New Tab in Group"),
-            Some(&format!("win.group-new-tab::{id}")),
-        );
-        let naming = gtk::gio::Menu::new();
-        naming.append(
-            Some("Rename Group"),
-            Some(&format!("win.group-rename::{id}")),
-        );
-        naming.append(
-            Some(if collapsed {
-                "Expand Group"
-            } else {
-                "Collapse Group"
-            }),
-            Some(&format!("win.group-toggle::{id}")),
-        );
-        let colours = gtk::gio::Menu::new();
-        for (i, name) in crate::spaces::COLOUR_NAMES.iter().enumerate() {
-            let item = gtk::gio::MenuItem::new(Some(name), None);
-            item.set_action_and_target_value(
-                Some("win.group-colour"),
-                Some(&format!("{id}|{i}").to_variant()),
-            );
-            colours.append_item(&item);
-        }
-        naming.append_submenu(Some("Colour"), &colours);
-        menu.append_section(None, &naming);
-        let ending = gtk::gio::Menu::new();
-        ending.append(
-            Some("Ungroup Tabs"),
-            Some(&format!("win.group-ungroup::{id}")),
-        );
-        ending.append(Some("Close Group"), Some(&format!("win.group-close::{id}")));
-        menu.append_section(None, &ending);
+        let menu = group_menu(&browser, &id, collapsed);
         let pop = gtk::PopoverMenu::from_model(Some(&menu));
         pop.set_parent(&w2);
         pop.set_has_arrow(false);

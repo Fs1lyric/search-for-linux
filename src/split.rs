@@ -207,7 +207,9 @@ impl Browser {
 
     /// The divider's menu › Swap Pages.
     pub fn swap_split(&self) {
-        let Some(pair) = self.active_split() else { return };
+        let Some(pair) = self.active_split() else {
+            return;
+        };
         let members: Vec<crate::tab::TabRef> =
             pair.tabs.iter().filter_map(|id| self.tab(id)).collect();
         if members.len() != pair.tabs.len() {
@@ -238,14 +240,18 @@ impl Browser {
 
     /// The divider's menu › Even Out, or a double-click on it.
     pub fn even_split(&self) {
-        let Some(pair) = self.active_split() else { return };
+        let Some(pair) = self.active_split() else {
+            return;
+        };
         self.set_split_sizes(&pair.id, &session::even(pair.tabs.len()));
         self.tell(Event::Active);
     }
 
     /// The divider's menu › Close Both (Close All, of more than two).
     pub fn close_split(&self) {
-        let Some(pair) = self.active_split() else { return };
+        let Some(pair) = self.active_split() else {
+            return;
+        };
         for id in pair.tabs.clone() {
             self.close(&id);
         }
