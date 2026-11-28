@@ -201,7 +201,12 @@ impl Side {
         scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         scroller.set_vexpand(true);
         scroller.set_child(Some(&list));
-        root.append(&scroller);
+        // The rows ride in the swipe's map: the space on screen and, as
+        // the fingers bring it, the one beside it (SpaceSwipe's
+        // SwipeShift).
+        let map = crate::space_swipe::Map::new(browser, &scroller);
+        map.root.set_vexpand(true);
+        root.append(&map.root);
         // A right-click where nothing else answers it (ColumnMenu.swift).
         crate::column_menu::attach(&scroller);
         crate::column_menu::attach(&handle);

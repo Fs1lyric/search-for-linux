@@ -165,6 +165,18 @@ popover.tab-offers > contents { background: none; border: none; box-shadow: none
 .question-quiet:hover { color: @search_ink; }
 .door.live { background: @greys_frame_wash; color: @search_ink; }
 .space-buttons .door { -gtk-icon-size: 13px; }
+/* NewSpaceCard: the card for a new space, beside the last (SpaceSwipe). */
+.new-space-card { padding: 16px; }
+.new-space-icon { min-width: 44px; min-height: 40px; border-radius: 10px; background: none; border: none; box-shadow: none; color: @search_ink; -gtk-icon-size: 20px; }
+.new-space-icon:hover { background: @search_hover; }
+.new-space-head { font-size: 13px; font-weight: 600; color: @search_ink; }
+.new-space-line { font-size: 11px; color: @search_muted; }
+.new-space-field { min-height: 30px; border-radius: 8px; background: @search_wash; border: none; box-shadow: none; font-size: 13px; padding: 0 10px; }
+.new-space-card toggletext, .new-space-card togglebutton { font-size: 11.5px; min-height: 0; padding: 4px 10px; border-radius: 8px; background: @search_wash; color: @search_muted; border: none; box-shadow: none; }
+.new-space-card togglebutton:checked { background: @search_ground; color: @search_ink; box-shadow: inset 0 0 0 1px @search_hairline; }
+/* The space coming in, while its rows are still the column's (the map). */
+.swipe-coming { font-size: 12.5px; color: @search_muted; padding: 10px; }
+
 /* ProfileBadge: the window's profile as a letter in a circle. */
 .profile-badge { min-width: 26px; min-height: 26px; padding: 0; background: none; border: none; box-shadow: none; border-radius: 8px; }
 .profile-badge:hover { background: @greys_frame_hover; }

@@ -69,6 +69,7 @@ mod site_search;
 mod sleep;
 mod space_gradient;
 mod space_routes;
+mod space_swipe;
 mod spaces;
 mod spaces_export;
 mod split;

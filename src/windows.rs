@@ -248,6 +248,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
 
     browser.restore_session();
     browser.watch_for_sleep();
+    // Two fingers sideways over the tabs, a wheel's notch, the mouse's
+    // back and forward buttons: the spaces, paged through (SpaceSwipe).
+    crate::space_swipe::watch(&window, &browser);
     let b = browser.clone();
     window.connect_close_request(move |_| {
         crate::links::window_closed(&b);

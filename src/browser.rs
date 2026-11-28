@@ -24,6 +24,9 @@ pub enum Event {
     Field,
     /// The space in front, or the list of spaces.
     Space,
+    /// A swipe between spaces carried the rows (SpaceSwipe.swift): the
+    /// column and the strip follow it, frame by frame.
+    Swipe,
     /// ⌃Tab's switcher came up, walked or went (TabSwitcher.swift).
     Switcher,
     /// A tab's address or name began or stopped being edited in the tab.
@@ -81,6 +84,18 @@ pub struct Browser {
     pub editing_group: RefCell<Option<String>>,
     /// The profile this window belongs to for its whole life (Profiles.swift).
     pub profile: String,
+    /// How far a swipe between spaces has carried the rows
+    /// (SpaceSwipe.swift's SwipeOffset), which way (-1, 0, 1; SwipeSide),
+    /// the space on its way in and the slot it is drawn in, the way the
+    /// last one came, the card for a new space being filled in, and the
+    /// space whose colour the column wears while one comes.
+    pub space_swipe: Cell<f64>,
+    pub swipe_side: Cell<i32>,
+    pub space_coming: RefCell<Option<String>>,
+    pub coming_slot: Cell<i32>,
+    pub space_step: Cell<i32>,
+    pub making_space: Cell<bool>,
+    pub space_heading: RefCell<Option<String>>,
     /// Which merged window it is part of, with profiles in one window
     /// (OneWindow.swift); none for a window of its own.
     pub merge_id: RefCell<Option<String>>,
@@ -132,6 +147,13 @@ impl Browser {
             side_panel: RefCell::new(None),
             side_panel_shown: Cell::new(false),
             editing_group: RefCell::new(None),
+            space_swipe: Cell::new(0.0),
+            swipe_side: Cell::new(0),
+            space_coming: RefCell::new(None),
+            coming_slot: Cell::new(0),
+            space_step: Cell::new(0),
+            making_space: Cell::new(false),
+            space_heading: RefCell::new(None),
             merge_id: RefCell::new(None),
             tucked: Cell::new(false),
             profile,
@@ -148,6 +170,25 @@ impl Browser {
 
     pub fn watch(&self, f: impl Fn(&Browser, &Event) + 'static) {
         self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    /// How far the swipe has carried the rows, told to the column and the
+    /// strip (SwipeOffset). The side is -1, 0 or 1, and only its changes
+    /// are worth a redraw of the neighbour's rows (SwipeSide).
+    pub fn set_space_swipe(&self, at: f64) {
+        if self.space_swipe.get() == at {
+            return;
+        }
+        self.space_swipe.set(at);
+        let side = if at > 0.0 {
+            1
+        } else if at < 0.0 {
+            -1
+        } else {
+            0
+        };
+        self.swipe_side.set(side);
+        self.tell(Event::Swipe);
     }
 
     pub fn tell(&self, e: Event) {
