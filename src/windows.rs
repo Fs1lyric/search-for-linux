@@ -1007,6 +1007,13 @@ fn actions(w: &Rc<Window>) {
             b1.switch_space_index(n - 1)
         });
     }
+    // The group menu's Move Group to Space (TabGroups.swift).
+    let b1 = b.clone();
+    add_id(win, "group-to-space", move |arg| {
+        if let Some((group, space)) = arg.split_once('|') {
+            b1.move_group_to_space(group, space);
+        }
+    });
     // The badge's menu: a profile chosen, and New Profile… (ProfileMenu).
     add_id(win, "profile-open", move |id| {
         crate::profiles::open(id);
@@ -1017,9 +1024,7 @@ fn actions(w: &Rc<Window>) {
     });
     // Next Profile, Previous Profile and Profile 1–9 (Profiles.go/step).
     let b1 = b.clone();
-    add(win, "next-profile", move || {
-        crate::profiles::step(1, &b1)
-    });
+    add(win, "next-profile", move || crate::profiles::step(1, &b1));
     let b1 = b.clone();
     add(win, "previous-profile", move || {
         crate::profiles::step(-1, &b1)

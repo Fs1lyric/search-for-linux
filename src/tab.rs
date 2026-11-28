@@ -28,7 +28,7 @@ pub enum Change {
 pub struct Tab {
     pub id: String,
     pub shy: bool,
-    pub space: String,
+    pub space: std::cell::RefCell<String>,
     built: RefCell<Option<webkit6::WebView>>,
     content: webkit6::UserContentManager,
     title: RefCell<String>,
@@ -89,7 +89,7 @@ impl Tab {
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
-            space: space.to_string(),
+            space: std::cell::RefCell::new(space.to_string()),
             built: RefCell::new(None),
             content,
             title: RefCell::new(String::new()),
@@ -164,7 +164,7 @@ impl Tab {
         if let Some(v) = self.built() {
             return v;
         }
-        let view = web::view(self.shy, &self.space, &self.content);
+        let view = web::view(self.shy, &self.space.borrow(), &self.content);
         self.hook(&view);
         *self.built.borrow_mut() = Some(view.clone());
         if let Some(f) = self.on_build.borrow().as_ref() {
@@ -440,6 +440,27 @@ impl Tab {
         self.discard();
     }
 
+    /// Moved to another space (Browser's Move to Space, Move Group to
+    /// Space): its page is made again with that space's sign-ins, where
+    /// it had some of its own. Its address is kept, and the page is built
+    /// again when the tab is next shown (Tab.rehome).
+    pub fn rehome(&self, space: &str) {
+        if self.shy || *self.space.borrow() == space {
+            return;
+        }
+        let same = crate::web::session(&self.space.borrow()) == crate::web::session(space);
+        *self.space.borrow_mut() = space.to_string();
+        if same {
+            return;
+        }
+        if self.built.borrow().is_some() {
+            // Upstream keeps the page's interactionState; WebKitGTK has
+            // no such thing, so the address is what comes back.
+            *self.pending.borrow_mut() = self.address();
+            self.discard();
+        }
+    }
+
     fn discard(&self) {
         let built = self.built.borrow_mut().take();
         if let Some(v) = built {
@@ -579,8 +600,9 @@ impl Tab {
     /// put in place (StoreRelay.userContentController).
     fn hear_store(&self) {
         let me = self.me.borrow().clone();
-        self.content
-            .connect_script_message_received(Some(crate::store_relay::NAME), move |_, value| {
+        self.content.connect_script_message_received(
+            Some(crate::store_relay::NAME),
+            move |_, value| {
                 let Some(t) = me.upgrade() else { return };
                 let Ok(body) = serde_json::from_str::<serde_json::Value>(
                     &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
@@ -609,7 +631,8 @@ impl Tab {
                     }
                     None => {}
                 }
-            });
+            },
+        );
     }
 
     /// ⇧⌘D: this site darkened or not, from now on.

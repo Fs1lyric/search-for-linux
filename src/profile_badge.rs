@@ -58,10 +58,7 @@ pub fn items(browser: &crate::browser::BrowserRef) -> gtk::gio::Menu {
             profile.name.clone()
         };
         let item = gtk::gio::MenuItem::new(Some(&title), None);
-        item.set_action_and_target_value(
-            Some("win.profile-open"),
-            Some(&profile.id.to_variant()),
-        );
+        item.set_action_and_target_value(Some("win.profile-open"), Some(&profile.id.to_variant()));
         list.append_item(&item);
     }
     menu.append_section(None, &list);

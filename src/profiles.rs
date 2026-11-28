@@ -257,7 +257,11 @@ impl Profiles {
         }
         crate::one_window::tidy();
         let all = crate::spaces::read();
-        let gone: Vec<Space> = all.iter().filter(|s| s.profile_id() == id).cloned().collect();
+        let gone: Vec<Space> = all
+            .iter()
+            .filter(|s| s.profile_id() == id)
+            .cloned()
+            .collect();
         crate::spaces::write(
             &all.iter()
                 .filter(|s| s.profile_id() != id)

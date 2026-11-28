@@ -255,8 +255,7 @@ impl SpaceSwipe {
         self.trail.borrow_mut().clear();
         // Just after a space came, the hand's next stroke is let go by if
         // it goes back the way it came: that is the hand coming back.
-        self.early
-            .set(now() <= self.resting.get() + BACK - REST);
+        self.early.set(now() <= self.resting.get() + BACK - REST);
         self.ignoring.set(false);
         self.tracking.set(true);
     }
@@ -321,8 +320,7 @@ impl SpaceSwipe {
                 at - self.resisted(w, &browser)
             });
         }
-        browser
-            .set_space_swipe(self.base.get() + self.resisted(w, &browser));
+        browser.set_space_swipe(self.base.get() + self.resisted(w, &browser));
         let at = now();
         let mut trail = self.trail.borrow_mut();
         trail.push((at, browser.space_swipe.get()));
@@ -355,7 +353,9 @@ impl SpaceSwipe {
         let held = self.holding.get();
         self.tracking.set(false);
         self.holding.set(false);
-        let Some(browser) = self.browser() else { return };
+        let Some(browser) = self.browser() else {
+            return;
+        };
         if self.axis.get() != Axis::Across || !held {
             return;
         }
@@ -572,17 +572,15 @@ impl SpaceSwipe {
             return;
         }
         let b = browser.clone();
-        let id = gtk::glib::timeout_add_local_once(
-            std::time::Duration::from_millis(800),
-            move || {
+        let id =
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
                 let me = shared();
                 *me.landing.borrow_mut() = None;
                 if me.fingers_down.get() || (me.tracking.get() && me.holding.get()) {
                     return;
                 }
                 me.land(&b);
-            },
-        );
+            });
         *self.landing.borrow_mut() = Some(id);
     }
 
@@ -595,7 +593,9 @@ impl SpaceSwipe {
     /// The pointer moved: the space on its way in taken, once its rows
     /// stand still and no fingers are on them.
     pub fn reached(&self) {
-        let Some(browser) = self.browser() else { return };
+        let Some(browser) = self.browser() else {
+            return;
+        };
         if browser.space_coming.borrow().is_none()
             || !glide_idle()
             || self.fingers_down.get()
@@ -996,7 +996,11 @@ impl Map {
         // On the screen's own pixels: moved by fractions of one, the
         // titles were drawn afresh at each frame and flickered.
         let shift = shift.round() as i32;
-        let step = if self.browser.space_step.get() >= 0 { 1 } else { -1 };
+        let step = if self.browser.space_step.get() >= 0 {
+            1
+        } else {
+            -1
+        };
         let page = if across { width } else { height };
         let mut out = vec![];
         // With the card up, the card is what the column shows and the
@@ -1152,8 +1156,12 @@ pub fn new_space_card(browser: &BrowserRef) -> gtk::Widget {
             if *symbol == chosen.borrow().as_str() {
                 b.add_css_class("live");
             }
-            let (chosen, pop2, button, symbol) =
-                (chosen.clone(), pop.clone(), on_pick.clone(), symbol.to_string());
+            let (chosen, pop2, button, symbol) = (
+                chosen.clone(),
+                pop.clone(),
+                on_pick.clone(),
+                symbol.to_string(),
+            );
             b.connect_clicked(move |_| {
                 *chosen.borrow_mut() = symbol.clone();
                 button.set_child(Some(&gtk::Image::from_icon_name(crate::spaces::gtk_icon(
@@ -1212,7 +1220,8 @@ fn over_tabs(browser: &BrowserRef, x: f64, y: f64) -> bool {
     };
     if crate::prefs::with(|p| p.sidebar()) {
         let width = crate::prefs::with(|p| p.column_width());
-        return if crate::prefs::with(|p| p.side_position()) == crate::prefs::SidebarPosition::Right {
+        return if crate::prefs::with(|p| p.side_position()) == crate::prefs::SidebarPosition::Right
+        {
             x >= window.width() as f64 - width
         } else {
             x < width
