@@ -165,6 +165,11 @@ popover.tab-offers > contents { background: none; border: none; box-shadow: none
 .question-quiet:hover { color: @search_ink; }
 .door.live { background: @greys_frame_wash; color: @search_ink; }
 .space-buttons .door { -gtk-icon-size: 13px; }
+/* ProfileBadge: the window's profile as a letter in a circle. */
+.profile-badge { min-width: 26px; min-height: 26px; padding: 0; background: none; border: none; box-shadow: none; border-radius: 8px; }
+.profile-badge:hover { background: @greys_frame_hover; }
+.profile-badge .profile-letter { font-size: 10.5px; font-weight: 600; min-width: 17px; min-height: 17px; color: @greys_frame_muted; border: 1.2px solid alpha(@greys_frame_muted, 0.6); border-radius: 999px; }
+.profile-badge:hover .profile-letter { color: @search_ink; border-color: alpha(@search_ink, 0.5); }
 window.float { background: black; }
 .float-bar { padding: 4px; border-radius: 12px; background: alpha(black, 0.55); }
 .float-bar .door { color: white; }
