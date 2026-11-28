@@ -263,7 +263,9 @@ pub fn archive(profile: &str, tab: &crate::tab::Tab) {
 /// Reopened from the list: a tab of its own in the space on screen, in
 /// front, and out of the archive.
 pub fn reopen(browser: &crate::browser::BrowserRef, archived: &Archived) {
-    Archive::of(PERSONAL).borrow_mut().remove(&archived.id);
+    Archive::of(&browser.profile)
+        .borrow_mut()
+        .remove(&archived.id);
     browser.open(Some(&archived.url), false);
 }
 
@@ -305,8 +307,9 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     spacer.set_hexpand(true);
     plate.foot.append(&spacer);
-    let clear = plate::pill("Clear", false, || {
-        Archive::of(PERSONAL).borrow_mut().clear()
+    let profile = browser.profile.clone();
+    let clear = plate::pill("Clear", false, move || {
+        Archive::of(&profile).borrow_mut().clear()
     });
     plate.foot.append(&clear);
     plate.show_foot();
@@ -319,11 +322,12 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
             clear.clone(),
             browser.clone(),
         );
+        let profile_drawn = browser.profile.clone();
         Rc::new(move || {
             while let Some(c) = list.first_child() {
                 list.remove(&c);
             }
-            let archive = Archive::of(PERSONAL);
+            let archive = Archive::of(&profile_drawn);
             let (listed, any) = {
                 let a = archive.borrow();
                 (a.listed(&hunt.text(), None), !a.tabs().is_empty())
@@ -382,7 +386,7 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
         move |_| draw()
     });
     let weak = Rc::downgrade(&draw);
-    Archive::of(PERSONAL).borrow_mut().watch(move || {
+    Archive::of(&browser.profile).borrow_mut().watch(move || {
         if let Some(d) = weak.upgrade() {
             gtk::glib::idle_add_local_once(move || d());
         }
@@ -430,8 +434,9 @@ fn row(browser: &crate::browser::BrowserRef, tab: &Archived) -> gtk::Widget {
     clock.add_css_class("plate-detail");
     clock.add_css_class("numeric");
     let id = tab.id.clone();
+    let profile = browser.profile.clone();
     let remove = crate::plate::quick("Remove", move || {
-        Archive::of(PERSONAL).borrow_mut().remove(&id)
+        Archive::of(&profile).borrow_mut().remove(&id)
     });
     remove.set_visible(false);
     row.append(&clock);

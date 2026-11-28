@@ -148,7 +148,7 @@ impl Browser {
             .collect();
         for t in due {
             // Into the archive first (Archive.swift's Browser.archive).
-            crate::archive::archive(crate::archive::PERSONAL, &t);
+            crate::archive::archive(&self.profile, &t);
             self.close(&t.id);
         }
     }
