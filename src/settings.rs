@@ -48,6 +48,7 @@ pub fn on_action(f: impl Fn(&str) + 'static) {
 fn button(id: &str) -> Option<(&'static str, &'static str)> {
     Some(match id {
         "general.import" => ("Bring Over…", "import"),
+        "general.exportSpaces" => ("Export Spaces…", "export-spaces"),
         "clear.history" | "privacy.clearHistory" => ("Clear History", "clear-history"),
         _ => return None,
     })

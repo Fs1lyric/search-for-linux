@@ -434,7 +434,13 @@ pub fn all() -> &'static [Command] {
                 None,
                 Action("import"),
             ),
-            c("file.exportSpaces", "Export Spaces…", S::File, None, NotYet),
+            c(
+                "file.exportSpaces",
+                "Export Spaces…",
+                S::File,
+                None,
+                Action("export-spaces"),
+            ),
             c("file.share", "Share…", S::File, None, NotYet),
             c("file.savePage", "Save Page As…", S::File, None, NotYet),
             c("file.exportPDF", "Export as PDF…", S::File, None, NotYet),
@@ -838,29 +844,39 @@ pub fn all() -> &'static [Command] {
             None,
             Action("previous-space"),
         ));
-        // Listed only once there are two profiles (#1437); Profiles (B04)
-        // isn't ported yet.
+        // Listed only once there are two profiles (#1437).
         all.push(c(
             "profiles.next",
             "Next Profile",
             S::Profiles,
             None,
-            NotYet,
+            Action("next-profile"),
         ));
         all.push(c(
             "profiles.previous",
             "Previous Profile",
             S::Profiles,
             None,
-            NotYet,
+            Action("previous-profile"),
         ));
+        const PROFILE_ACTIONS: [&str; 9] = [
+            "profile-1",
+            "profile-2",
+            "profile-3",
+            "profile-4",
+            "profile-5",
+            "profile-6",
+            "profile-7",
+            "profile-8",
+            "profile-9",
+        ];
         for n in 1..=9 {
             all.push(c(
                 &format!("profiles.{n}"),
                 &format!("Profile {n}"),
                 S::Profiles,
                 None,
-                NotYet,
+                Action(PROFILE_ACTIONS[n - 1]),
             ));
         }
         all

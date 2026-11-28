@@ -110,6 +110,42 @@ popover.menu contents { border-radius: 10px; }
 .icon-tile { border-radius: 9px; }
 .icon-tile:hover { background: @search_hover; }
 .icon-tile.live { background: @greys_frame_pin_live; }
+.icon-tile.half { background: none; }
+.icon-pair { border-radius: 10px; background: @greys_frame_tile; box-shadow: inset 0 0 0 1px @search_hairline; }
+.icon-pair.live { background: @greys_frame_wash; }
+/* SplitTabItem: the pair's own faint ground and the outline round it, the
+   fine line between the halves, and each half's grey — square where it
+   meets a lit neighbour, so the greys join with no notch. */
+.split-item { border-radius: 9px; background: @greys_frame_tile; box-shadow: inset 0 0 0 1px @search_hairline; }
+.split-line { background: @search_hairline; min-width: 1px; min-height: 1px; }
+.split-half { border-radius: 9px; padding: 0 0 0 0; }
+.split-half.hovered { background: @greys_frame_hover; }
+.split-half.live { background: @greys_frame_wash; }
+.split-half.picked { background: @greys_frame_wash; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
+.split-half.dim { opacity: 0.45; }
+.split-half.live.joins-above, .split-half.hovered.joins-above { border-top-left-radius: 0; border-top-right-radius: 0; }
+.split-half.live.joins-below, .split-half.hovered.joins-below { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.split-half.live.joins-left, .split-half.hovered.joins-left { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.split-half.live.joins-right, .split-half.hovered.joins-right { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split-half .tab-title { color: @search_muted; }
+.split-half.live .tab-title { color: @search_ink; }
+.split-half .shy-sign { -gtk-icon-size: 9px; color: @search_muted; }
+/* PaneStage: the pages' stage. Each page is a card with the window's ground
+   in the gutter between two; the one the keys go to wears no line (see
+   PaneStage.layout), the outline is the slot's own hairline. */
+.pane-stage { background: @search_ground; }
+.pane-stage > .pane { background: @search_ground; }
+.pane-divider { background: none; }
+/* SplitView's `whose`: whose page the other one is, on the page itself. */
+.pane-whose {
+  font-size: 11.5px;
+  color: @search_muted;
+  padding: 0 10px;
+  min-height: 22px;
+  border-radius: 11px;
+  background: @search_ground;
+  box-shadow: inset 0 0 0 1px @search_hairline;
+}
 .icon-tile.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
 .icon-tile.in-group { box-shadow: inset 2px 0 0 alpha(@search_ink, 0.18); }
 .icon-tile .plus { color: @search_muted; font-size: 15px; }
@@ -148,11 +184,23 @@ popover.tab-offers > contents { background: none; border: none; box-shadow: none
 .question-quiet:hover { color: @search_ink; }
 .door.live { background: @greys_frame_wash; color: @search_ink; }
 .space-buttons .door { -gtk-icon-size: 13px; }
-.side.wash-1 { background: alpha(rgb(66,132,244), 0.07); border-radius: 0; }
-.side.wash-2 { background: alpha(rgb(51,168,114), 0.07); border-radius: 0; }
-.side.wash-3 { background: alpha(rgb(244,158,51), 0.07); border-radius: 0; }
-.side.wash-4 { background: alpha(rgb(229,84,102), 0.07); border-radius: 0; }
-.side.wash-5 { background: alpha(rgb(158,102,229), 0.07); border-radius: 0; }
+/* NewSpaceCard: the card for a new space, beside the last (SpaceSwipe). */
+.new-space-card { padding: 16px; }
+.new-space-icon { min-width: 44px; min-height: 40px; border-radius: 10px; background: none; border: none; box-shadow: none; color: @search_ink; -gtk-icon-size: 20px; }
+.new-space-icon:hover { background: @search_hover; }
+.new-space-head { font-size: 13px; font-weight: 600; color: @search_ink; }
+.new-space-line { font-size: 11px; color: @search_muted; }
+.new-space-field { min-height: 30px; border-radius: 8px; background: @search_wash; border: none; box-shadow: none; font-size: 13px; padding: 0 10px; }
+.new-space-card toggletext, .new-space-card togglebutton { font-size: 11.5px; min-height: 0; padding: 4px 10px; border-radius: 8px; background: @search_wash; color: @search_muted; border: none; box-shadow: none; }
+.new-space-card togglebutton:checked { background: @search_ground; color: @search_ink; box-shadow: inset 0 0 0 1px @search_hairline; }
+/* The space coming in, while its rows are still the column's (the map). */
+.swipe-coming { font-size: 12.5px; color: @search_muted; padding: 10px; }
+
+/* ProfileBadge: the window's profile as a letter in a circle. */
+.profile-badge { min-width: 26px; min-height: 26px; padding: 0; background: none; border: none; box-shadow: none; border-radius: 8px; }
+.profile-badge:hover { background: @greys_frame_hover; }
+.profile-badge .profile-letter { font-size: 10.5px; font-weight: 600; min-width: 17px; min-height: 17px; color: @greys_frame_muted; border: 1.2px solid alpha(@greys_frame_muted, 0.6); border-radius: 999px; }
+.profile-badge:hover .profile-letter { color: @search_ink; border-color: alpha(@search_ink, 0.5); }
 window.float { background: black; }
 .float-bar { padding: 4px; border-radius: 12px; background: alpha(black, 0.55); }
 .float-bar .door { color: white; }
@@ -237,7 +285,15 @@ pub fn apply() {
         return;
     };
     let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
-    let css = format!("{}{}{}", design::css(dark()), SHEET, glass);
+    let css = format!(
+        "{}{}{}{}{}{}",
+        design::css(dark()),
+        SHEET,
+        glass,
+        crate::accounts::CSS,
+        crate::little::CSS,
+        crate::space_gradient::CSS
+    );
     PROVIDER.with(|p| {
         let mut p = p.borrow_mut();
         let provider = p.get_or_insert_with(|| {

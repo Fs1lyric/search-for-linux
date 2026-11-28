@@ -28,7 +28,7 @@ pub enum Change {
 pub struct Tab {
     pub id: String,
     pub shy: bool,
-    pub space: String,
+    pub space: std::cell::RefCell<String>,
     built: RefCell<Option<webkit6::WebView>>,
     pub(crate) content: webkit6::UserContentManager,
     title: RefCell<String>,
@@ -69,6 +69,8 @@ pub struct Tab {
     pub credentials: RefCell<Option<crate::forms::Offer>>,
     /// The sign-in box with the caret, on the page.
     pub field: RefCell<Option<(f64, f64, f64, f64)>>,
+    /// What that box said of itself: (passwords, name, wide) (accounts.rs).
+    pub field_says: Cell<(bool, bool, bool)>,
     pub reader: Cell<bool>,
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
@@ -82,10 +84,12 @@ impl Tab {
         content.register_script_message_handler("officeVeil", Some(crate::web::WORLD));
         content.register_script_message_handler(crate::forms::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::dusk::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::store_relay::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::swipe::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
-            space: space.to_string(),
+            space: std::cell::RefCell::new(space.to_string()),
             built: RefCell::new(None),
             content,
             title: RefCell::new(String::new()),
@@ -116,6 +120,7 @@ impl Tab {
             sent: RefCell::new(None),
             credentials: RefCell::new(None),
             field: RefCell::new(None),
+            field_says: Cell::new((true, false, true)),
             reader: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
@@ -126,6 +131,8 @@ impl Tab {
         tab.hear_forms();
         tab.hear_dusk();
         crate::page_drafts::hear(&tab);
+        tab.hear_scroll();
+        tab.hear_store();
         tab
     }
 
@@ -158,7 +165,7 @@ impl Tab {
         if let Some(v) = self.built() {
             return v;
         }
-        let view = web::view(self.shy, &self.space, &self.content);
+        let view = web::view(self.shy, &self.space.borrow(), &self.content);
         self.hook(&view);
         *self.built.borrow_mut() = Some(view.clone());
         if let Some(f) = self.on_build.borrow().as_ref() {
@@ -435,6 +442,27 @@ impl Tab {
         self.discard();
     }
 
+    /// Moved to another space (Browser's Move to Space, Move Group to
+    /// Space): its page is made again with that space's sign-ins, where
+    /// it had some of its own. Its address is kept, and the page is built
+    /// again when the tab is next shown (Tab.rehome).
+    pub fn rehome(&self, space: &str) {
+        if self.shy || *self.space.borrow() == space {
+            return;
+        }
+        let same = crate::web::session(&self.space.borrow()) == crate::web::session(space);
+        *self.space.borrow_mut() = space.to_string();
+        if same {
+            return;
+        }
+        if self.built.borrow().is_some() {
+            // Upstream keeps the page's interactionState; WebKitGTK has
+            // no such thing, so the address is what comes back.
+            *self.pending.borrow_mut() = self.address();
+            self.discard();
+        }
+    }
+
     fn discard(&self) {
         let built = self.built.borrow_mut().take();
         if let Some(v) = built {
@@ -486,6 +514,9 @@ impl Tab {
         c.add_script(&search(&crate::curtain::picker(), true));
         c.add_script(&search(crate::page_drafts::SCRIPT, false));
         c.add_script(&search(crate::float::WATCH, false));
+        // Whether a sideways swipe here would scroll something, asked of
+        // every frame (Swipe.watch).
+        c.add_script(&search(crate::swipe::WATCH, false));
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
@@ -504,6 +535,9 @@ impl Tab {
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
             c.add_script(&s);
         }
+        // The store's own pages, mended (StoreRelay.script): every page,
+        // the main frame, and it returns at once anywhere but the store.
+        c.add_script(&search(crate::store_relay::SCRIPT, true));
         if let Some(d) = crate::dusk::script(host.as_deref()) {
             c.add_script(&search(&d, false));
         }
@@ -552,6 +586,24 @@ impl Tab {
             });
     }
 
+    /// What the page said of a sideways swipe: free, or taken by the page
+    /// (Swipe.watch, through ScrollRelay's `side`).
+    fn hear_scroll(&self) {
+        let me = self.me.borrow().clone();
+        self.content
+            .connect_script_message_received(Some(crate::swipe::NAME), move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                if let Some(side) = body.get("side").and_then(|s| s.as_str()) {
+                    crate::swipe::answered(&t.id, side == "free");
+                }
+            });
+    }
+
     fn hear_dusk(&self) {
         let me = self.me.borrow().clone();
         self.content
@@ -569,6 +621,45 @@ impl Tab {
                     crate::dusk::saw(&host, dark);
                 }
             });
+    }
+
+    /// What a store page says: its "Add to Search" pressed, or its button
+    /// put in place (StoreRelay.userContentController).
+    fn hear_store(&self) {
+        let me = self.me.borrow().clone();
+        self.content.connect_script_message_received(
+            Some(crate::store_relay::NAME),
+            move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                let Ok(body) = serde_json::from_str::<serde_json::Value>(
+                    &value.to_json(0).map(|s| s.to_string()).unwrap_or_default(),
+                ) else {
+                    return;
+                };
+                match crate::store_relay::read_message(&body) {
+                    Some(crate::store_relay::Said::Add) => {
+                        if let Some(b) = crate::windows::all()
+                            .into_iter()
+                            .find(|w| w.browser.tab(&t.id).is_some())
+                            .map(|w| w.browser.clone())
+                        {
+                            b.add_from_store(&t);
+                        }
+                    }
+                    // The button is in place: this page is ours to tell.
+                    Some(crate::store_relay::Said::Placed(_)) => {
+                        if let Some(b) = crate::windows::all()
+                            .into_iter()
+                            .find(|w| w.browser.tab(&t.id).is_some())
+                            .map(|w| w.browser.clone())
+                        {
+                            b.tell_store(&t);
+                        }
+                    }
+                    None => {}
+                }
+            },
+        );
     }
 
     /// ⇧⌘D: this site darkened or not, from now on.
@@ -609,9 +700,14 @@ impl Tab {
                     Some(crate::forms::Said::Name(user)) => t.gave_name(&user),
                     Some(crate::forms::Said::Settled) => t.settle_sign_in(false),
                     Some(crate::forms::Said::Focus {
-                        rect, passwords, ..
+                        rect,
+                        passwords,
+                        name,
+                        wide,
+                        ..
                     }) => {
                         *t.field.borrow_mut() = rect.filter(|_| passwords);
+                        t.field_says.set((passwords, name, wide));
                         t.tell(Change::Field);
                     }
                     _ => {}
@@ -631,7 +727,7 @@ impl Tab {
         ));
     }
 
-    fn given_name(&self) -> Option<String> {
+    pub(crate) fn given_name(&self) -> Option<String> {
         let (site, user, at) = self.named.borrow().clone()?;
         let host = self.page_host()?;
         (crate::session::now() - at < 300.0 && crate::vault::registrable(&host) == site)
@@ -705,6 +801,21 @@ impl Tab {
                     crate::forms::offer_for(&host, &user, &password, clear);
                 t.tell(Change::Offer);
             },
+        );
+    }
+
+    /// A first step's name box: the name alone (Tab.fillName).
+    pub fn fill_name(&self, user: &str) {
+        let Some(view) = self.built() else { return };
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("user", user);
+        view.call_async_javascript_function(
+            "return window.__officeForms ? window.__officeForms.name(user) : false",
+            Some(&args.end()),
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            |_| {},
         );
     }
 
