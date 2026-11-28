@@ -39,6 +39,7 @@ mod links;
 mod local_text;
 mod move_picked;
 mod omnibox;
+mod one_window;
 mod page_find;
 mod page_questions;
 mod pane_stage;

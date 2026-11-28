@@ -641,16 +641,48 @@ impl History {
 }
 
 thread_local! {
-    static SHARED: RefCell<Option<History>> = const { RefCell::new(None) };
+    /// One history per profile, read on first use (Profiles.histories).
+    static SHARED: RefCell<HashMap<String, History>> = RefCell::new(HashMap::new());
 }
 
-/// The history of the first space, read on first use.
-pub fn with<R>(f: impl FnOnce(&mut History) -> R) -> R {
+/// Profiles.history(_:): a profile's history. Personal's is history.json,
+/// as it always was; another's is a file of its own.
+pub fn of<R>(profile: &str, f: impl FnOnce(&mut History) -> R) -> R {
+    let name = if profile == crate::profiles::PERSONAL_ID {
+        "history.json".to_string()
+    } else {
+        format!("history-{profile}.json")
+    };
     SHARED.with(|h| {
         let mut h = h.borrow_mut();
-        let h = h.get_or_insert_with(|| History::at(store::file("history.json")));
+        let h = h
+            .entry(profile.to_string())
+            .or_insert_with(|| History::at(store::file(&name)));
         f(h)
     })
+}
+
+/// The history of the window in front's profile, read on first use.
+pub fn with<R>(f: impl FnOnce(&mut History) -> R) -> R {
+    of(&crate::profiles::here(), f)
+}
+
+/// Quitting: every history made so far, written now
+/// (Profiles.flushHistories).
+pub fn flush_all() {
+    SHARED.with(|h| {
+        for history in h.borrow_mut().values_mut() {
+            history.settle();
+        }
+    });
+}
+
+/// Its profile deleted: the history goes with it (History.retire).
+pub fn retire(profile: &str) {
+    let gone = SHARED.with(|h| h.borrow_mut().remove(profile));
+    if let Some(mut gone) = gone {
+        gone.forget_all();
+    }
 }
 
 pub fn visit(url: &str, title: Option<&str>) {

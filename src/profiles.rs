@@ -203,7 +203,9 @@ impl Profiles {
         self.write();
         let mut all = crate::spaces::read();
         all.push(space);
-        crate::spaces::write(&all);
+        // Written now: a window of the profile may open on its first space
+        // in the same turn (Profiles.go, the Profile menu).
+        crate::spaces::write_now(&all);
         made
     }
 
@@ -230,6 +232,57 @@ impl Profiles {
             return;
         }
         self.list.swap(at, to as usize);
+        self.write();
+    }
+
+    /// A profile deleted: its windows go, then its spaces, their sessions,
+    /// pins and stores, its history, bookmarks and archive, and its files.
+    /// Personal can't go.
+    pub fn delete(&mut self, id: &str) {
+        if id == PERSONAL_ID || !self.list.iter().any(|p| p.id == id) {
+            return;
+        }
+        // Never left without a window: one of Personal's first, if no other
+        // profile has one open.
+        let windows = crate::windows::all();
+        if windows.iter().any(|w| w.browser.profile == id)
+            && !windows.iter().any(|w| w.browser.profile != id)
+        {
+            open(PERSONAL_ID);
+        }
+        for w in crate::windows::all() {
+            if w.browser.profile == id {
+                gtk::prelude::GtkWindowExt::close(&w.window);
+            }
+        }
+        crate::one_window::tidy();
+        let all = crate::spaces::read();
+        let gone: Vec<Space> = all.iter().filter(|s| s.profile_id() == id).cloned().collect();
+        crate::spaces::write(
+            &all.iter()
+                .filter(|s| s.profile_id() != id)
+                .cloned()
+                .collect::<Vec<_>>(),
+        );
+        for space in &gone {
+            crate::session::erase(&space.id);
+            crate::pins::forget(&space.id);
+            // A space with sign-ins of its own has a store of its own.
+            if space.shares_sign_ins != Some(true) {
+                crate::spaces::erase_store(&space.id);
+            }
+        }
+        crate::pins::forget_shared(id);
+        crate::spaces::erase_store(id);
+        crate::history::retire(id);
+        crate::bookmarks::retire(id);
+        crate::archive::Archive::forget(id);
+        // Never opened this run: their files go all the same.
+        for name in [format!("history-{id}.json"), format!("bookmarks-{id}.json")] {
+            crate::store::Disk::remove(crate::store::file(&name));
+        }
+        crate::store::settings().remove(&format!("space.current.{id}"));
+        self.list.retain(|p| p.id != id);
         self.write();
     }
 
@@ -263,6 +316,12 @@ pub fn move_by(id: &str, step: isize) {
     changed();
 }
 
+/// Profiles.shared.delete, telling the watchers.
+pub fn delete(id: &str) {
+    with(|p| p.delete(id));
+    changed();
+}
+
 pub fn rehome(id: &str, space: &str) {
     with(|p| p.rehome(id, space));
     changed();
@@ -273,7 +332,15 @@ pub fn rehome(id: &str, space: &str) {
 /// A window of this profile: the one already open in front, or a new one at
 /// the space it was last in, its tabs read back from the profile's own files
 /// when no window of it is open.
+/// With profiles in one window, the profile's window takes the place of the
+/// one in front instead (see one_window.rs).
 pub fn open(id: &str) -> Option<BrowserRef> {
+    if crate::one_window::on()
+        && let Some(here) = crate::windows::front().map(|w| w.browser.clone())
+        && here.profile != id
+    {
+        return Some(crate::one_window::join_profile(id, &here));
+    }
     if let Some(open) = crate::windows::all()
         .iter()
         .rev()
@@ -288,6 +355,46 @@ pub fn open(id: &str) -> Option<BrowserRef> {
     let w = crate::windows::open_in(&app, &last_space(id));
     gtk::prelude::GtkWindowExt::present(&w.window);
     Some(w.browser.clone())
+}
+
+/// The profile whose window is in front, for the histories, bookmarks and
+/// stores that go by profile. Personal's with no window (a test, a script).
+pub fn here() -> String {
+    crate::windows::front()
+        .map(|w| w.browser.profile.clone())
+        .unwrap_or_else(|| PERSONAL_ID.to_string())
+}
+
+/// The spaces a profile holds, for Settings (Profiles.spaces(of:)).
+pub fn spaces_of(id: &str) -> Vec<Space> {
+    crate::spaces::read_profile(id)
+}
+
+/// Profile 1–9 (Settings › Shortcuts): the Nth in the profiles' order, as
+/// File › Profile would bring it. Nothing past the last (#1437).
+pub fn go(index: usize, from: &BrowserRef) {
+    let Some(profile) = with(|p| p.list()).get(index).map(|p| p.id.clone()) else {
+        return;
+    };
+    if profile == from.profile || !with(|p| p.several()) {
+        return;
+    }
+    open(&profile);
+}
+
+/// Next Profile and Previous Profile: the one after or before this
+/// window's, round from the last to the first (#1437).
+pub fn step(step: isize, from: &BrowserRef) {
+    let list = with(|p| p.list());
+    if !with(|p| p.several()) {
+        return;
+    }
+    let Some(at) = list.iter().position(|p| p.id == from.profile) else {
+        return;
+    };
+    let count = list.len() as isize;
+    let to = ((at as isize + step) % count + count) % count;
+    go(to as usize, from);
 }
 
 /// The space a profile's window was last in, or its home.

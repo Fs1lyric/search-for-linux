@@ -307,7 +307,9 @@ impl Side {
         while let Some(c) = self.space_row.first_child() {
             self.space_row.remove(&c);
         }
-        let spaces = self.browser.spaces();
+        // With profiles in one window, every profile's spaces are listed,
+        // profile by profile (OneWindow.everySpace).
+        let spaces = self.browser.every_space();
         self.space_row.set_visible(spaces.len() > 1);
         let here = self.browser.space.borrow().clone();
         let root = self.root.clone();
@@ -318,7 +320,15 @@ impl Side {
             }
             let browser = self.browser.clone();
             let id = s.id.clone();
-            b.connect_clicked(move |_| browser.switch_space(&id));
+            b.connect_clicked(move |_| {
+                // A space of another profile: that profile's window takes
+                // this one's place (Browsers.join(space:from:)).
+                if browser.merges() {
+                    crate::one_window::join_space(&id, &browser);
+                } else {
+                    browser.switch_space(&id);
+                }
+            });
             let click = gtk::GestureClick::new();
             click.set_button(3);
             let id = s.id.clone();
