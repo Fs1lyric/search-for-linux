@@ -310,7 +310,14 @@ impl Side {
         // With profiles in one window, every profile's spaces are listed,
         // profile by profile (OneWindow.everySpace).
         let spaces = self.browser.every_space();
-        self.space_row.set_visible(spaces.len() > 1);
+        // The profile this window is in, beside the space's icons, only
+        // once there is more than one profile (ProfileBadge).
+        let badge = crate::profile_badge::badge(&self.browser);
+        self.space_row
+            .set_visible(spaces.len() > 1 || badge.is_some());
+        if let Some(badge) = badge {
+            self.space_row.append(&badge);
+        }
         let here = self.browser.space.borrow().clone();
         let root = self.root.clone();
         for s in spaces {

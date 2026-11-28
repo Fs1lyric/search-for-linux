@@ -1004,6 +1004,14 @@ fn actions(w: &Rc<Window>) {
             b1.switch_space_index(n - 1)
         });
     }
+    // The badge's menu: a profile chosen, and New Profile… (ProfileMenu).
+    add_id(win, "profile-open", move |id| {
+        crate::profiles::open(id);
+    });
+    let wref = win.clone();
+    add(win, "profile-new", move || {
+        crate::profile_badge::ask_new(&wref);
+    });
     // Next Profile, Previous Profile and Profile 1–9 (Profiles.go/step).
     let b1 = b.clone();
     add(win, "next-profile", move || {

@@ -55,6 +55,7 @@ mod platform;
 mod popover_side;
 mod prefs;
 mod privacy;
+mod profile_badge;
 mod profiles;
 mod reader;
 mod registrable;
