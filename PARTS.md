@@ -24,7 +24,10 @@ Each agent works only in its own `../sfl-partN` folder, on branch `partN`.
    existing code where it is, and don't reformat or reorder it. Run `cargo fmt` only on files you created.
 5. **Write status in `parts/PART-N.md`, not PLAN.md**, using PLAN.md's dated-entry style. FILES.md ticks
    itself from each module's "Port of" line, so don't edit it by hand. Part 5's last step folds these into PLAN.md.
-6. Small commits as you go, authored by the repo's configured user, with no AI co-author lines. Don't push.
+6. Small commits as you go, authored by the repo's configured user, with no AI co-author lines.
+   The repo is on GitHub now (`origin`, github.com/Fs1lyric/search-for-linux). Push your own branch
+   (`git push -u origin partN`) when the part is done, never master and never another part's branch —
+   master is the merge's, and only what lands there counts as a contribution.
 7. **Done means:** every file in your list is ported or added to `upstream-map/DROPPED.md` with the reason,
    `SEARCH_PROBE=partN cargo test` is green, and each UI piece has a headless screenshot check.
 8. "Just finish": do every file in your part in order. Don't stop early or ask questions. If a file really
