@@ -115,7 +115,11 @@ impl Browser {
             let mut e = self.tab_edit.borrow_mut();
             e.tab_picked = None;
             e.tab_draft = text.to_string();
-            (e.editing_tab.is_some(), e.renaming_tab, e.tab_original.clone())
+            (
+                e.editing_tab.is_some(),
+                e.renaming_tab,
+                e.tab_original.clone(),
+            )
         };
         let words = text.trim_matches(' ');
         if !editing || renaming || words.is_empty() || text == original {
@@ -241,7 +245,10 @@ impl Browser {
             }
             let (typed, original) = {
                 let e = self.tab_edit.borrow();
-                (e.tab_draft.trim().to_string(), e.tab_original.trim().to_string())
+                (
+                    e.tab_draft.trim().to_string(),
+                    e.tab_original.trim().to_string(),
+                )
             };
             // A tab with no name of its own, its page's title left as it
             // was: still no name, so it goes on following its page (#1354 —
@@ -319,7 +326,9 @@ impl Browser {
         }
         let draft = self.tab_draft().trim().to_string();
         if draft.is_empty()
-            || tab.address().is_some_and(|a| address::editable(&a) == draft)
+            || tab
+                .address()
+                .is_some_and(|a| address::editable(&a) == draft)
             || self.destination(&draft).is_none()
         {
             self.cancel_tab_edit();
@@ -358,8 +367,14 @@ impl Browser {
             b.1.cmp(&a.1)
                 .then(b.0.touched.get().total_cmp(&a.0.touched.get()))
         });
-        let open = ranked.iter().filter(|(t, _)| t.pin.borrow().is_none()).take(3);
-        let pins = ranked.iter().filter(|(t, _)| t.pin.borrow().is_some()).take(2);
+        let open = ranked
+            .iter()
+            .filter(|(t, _)| t.pin.borrow().is_none())
+            .take(3);
+        let pins = ranked
+            .iter()
+            .filter(|(t, _)| t.pin.borrow().is_some())
+            .take(2);
         open.chain(pins)
             .filter_map(|(t, _)| {
                 let url = t.address()?;
@@ -446,7 +461,11 @@ mod tests {
             let (b, t) = browser();
             b.begin_tab_edit(&t[0], None);
             b.tab_edit.borrow_mut().tab_offers = b.tab_offers_for("t");
-            assert_eq!(b.tab_offers().len(), 2, "two and three, not the tab in front");
+            assert_eq!(
+                b.tab_offers().len(),
+                2,
+                "two and three, not the tab in front"
+            );
             b.walk_tab(1);
             assert_eq!(b.tab_picked(), Some(0));
             b.walk_tab(1);

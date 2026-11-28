@@ -11,8 +11,8 @@
 //! hides itself or takes focus (autohide off, can't be focused).
 
 use crate::browser::{BrowserRef, Event};
-use gtk::prelude::*;
 use gtk::glib;
+use gtk::prelude::*;
 use std::cell::RefCell;
 
 thread_local! {
@@ -45,7 +45,9 @@ pub fn follow(browser: &BrowserRef, field: &gtk::Entry) {
     let fresh = WATCHING.with(|w| {
         let mut w = w.borrow_mut();
         w.retain(|b| b.strong_count() > 0);
-        if w.iter().any(|b| std::ptr::eq(b.as_ptr(), std::rc::Rc::as_ptr(browser))) {
+        if w.iter()
+            .any(|b| std::ptr::eq(b.as_ptr(), std::rc::Rc::as_ptr(browser)))
+        {
             false
         } else {
             w.push(std::rc::Rc::downgrade(browser));
@@ -106,7 +108,9 @@ fn show(browser: &BrowserRef) {
         return;
     }
     let list = list(browser, &field);
-    let panel = PANEL.with(|p| p.borrow().clone()).filter(|p| p.parent().as_ref() == Some(field.upcast_ref()));
+    let panel = PANEL
+        .with(|p| p.borrow().clone())
+        .filter(|p| p.parent().as_ref() == Some(field.upcast_ref()));
     let panel = match panel {
         Some(p) => p,
         None => {
@@ -154,7 +158,9 @@ fn list(browser: &BrowserRef, field: &gtk::Entry) -> gtk::ListBox {
     }
     let (b, f) = (browser.clone(), field.downgrade());
     rows.connect_row_activated(move |_, r| {
-        let Some(offer) = offers.get(r.index() as usize) else { return };
+        let Some(offer) = offers.get(r.index() as usize) else {
+            return;
+        };
         let win = f.upgrade().and_then(|f| f.root());
         if let Some(command) = b.take_tab_offer(offer)
             && let Some(win) = win

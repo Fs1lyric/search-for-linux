@@ -55,7 +55,11 @@ pub fn stacked() -> gtk::Widget {
     for (icon, action, tip) in [
         ("window-close-symbolic", "window.close", "Close"),
         ("window-minimize-symbolic", "window.minimize", "Minimize"),
-        ("window-maximize-symbolic", "window.toggle-maximized", "Zoom"),
+        (
+            "window-maximize-symbolic",
+            "window.toggle-maximized",
+            "Zoom",
+        ),
     ] {
         let d = gtk::Button::from_icon_name(icon);
         d.add_css_class("light");

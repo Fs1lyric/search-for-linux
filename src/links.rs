@@ -112,13 +112,21 @@ pub fn hand(browser: &BrowserRef) {
     };
     let b = browser.clone();
     once_shown(move || {
-        arrive_in(&b, &first);
+        arrive_in(&b.routed(&first).unwrap_or_else(|| b.clone()), &first);
         for (n, url) in early.into_iter().skip(1).enumerate() {
             let b = b.clone();
             gtk::glib::timeout_add_local_once(
                 std::time::Duration::from_millis(150 * (n as u64 + 1)),
                 move || {
-                    b.open(Some(&url), true);
+                    // One a rule sends to a space opens there, in front.
+                    match b.routed(&url) {
+                        Some(routed) => {
+                            routed.open(Some(&url), false);
+                        }
+                        None => {
+                            b.open(Some(&url), true);
+                        }
+                    }
                 },
             );
         }
@@ -154,12 +162,25 @@ pub fn once_shown(then: impl FnOnce() + 'static) {
 /// In a tab of `browser`: the blank tab you're on takes it, otherwise a new
 /// tab in front.
 fn arrive_in(browser: &BrowserRef, url: &str) {
+    // On in Settings › General, a link from another app opens in a small
+    // window of its own, in front of the app it came from; the browser's
+    // window stays where it was (Little.swift).
+    if crate::prefs::with(|p| p.little_links()) {
+        return open_little(url, browser);
+    }
     match browser.active() {
         Some(tab) if tab.is_blank() => tab.go(url),
         _ => {
             browser.open(Some(url), false);
         }
     }
+}
+
+/// Links.openLittle: the address in a small window, for the space a rule
+/// chose for it (space_routes.rs) or the window's own.
+pub fn open_little(url: &str, browser: &BrowserRef) {
+    let space = browser.space.borrow().clone();
+    crate::little::show_url(url, browser, true, Some(&space));
 }
 
 /// What another app may hand over: a web address, an email link, or a page
@@ -179,8 +200,14 @@ pub fn take(url: &str) {
         return;
     }
     let delivered = DELIVER.with(|d| {
-        d.borrow().as_ref().map(|b| {
-            arrive_in(b, url);
+        d.borrow().as_ref().map(|front| {
+            // Or the window, in its space, a rule of Settings › Spaces & Pins
+            // › Send links to a space sends it to (see space_routes.rs).
+            let browser = front.routed(url).unwrap_or_else(|| front.clone());
+            arrive_in(&browser, url);
+            if !std::rc::Rc::ptr_eq(&browser, front) {
+                crate::windows::show(&browser);
+            }
             true
         })
     });
