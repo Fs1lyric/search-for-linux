@@ -115,6 +115,9 @@ pub struct Browser {
     pub announced_file: RefCell<Option<std::path::PathBuf>>,
     /// The timer that takes the line away again.
     hush: RefCell<Option<gtk::glib::SourceId>>,
+    /// The tabs that have made a sound, the newest last: the player's row
+    /// is the newest of them that is out of sight (Player.swift).
+    pub sounding: RefCell<Vec<String>>,
 }
 
 impl Browser {
@@ -168,6 +171,7 @@ impl Browser {
             announcement: RefCell::new(None),
             announced_file: RefCell::new(None),
             hush: RefCell::new(None),
+            sounding: RefCell::new(Vec::new()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -260,6 +264,11 @@ impl Browser {
         let me = self.me.borrow().clone();
         tab.watch(move |t, c| {
             if let Some(b) = me.upgrade() {
+                // Its sound started or stopped, or the player paused it:
+                // the row at the foot of the column follows (Player.swift).
+                if c == Change::Playing {
+                    b.heard(t, t.noisy.get(), t.stilled.get());
+                }
                 b.tell(Event::Tab(t.id.clone(), c));
             }
         });

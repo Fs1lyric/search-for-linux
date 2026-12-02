@@ -57,6 +57,7 @@ mod pin_preview;
 mod pins;
 mod plate;
 mod platform;
+mod player;
 mod popover_side;
 mod prefs;
 mod privacy;

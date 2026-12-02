@@ -266,6 +266,51 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   view and fullscreens the browser's own window rather than lending the page a window as a Mac does.
   HAND-OFF for B08: FullScreenEscape, MediaKeys (MPRIS), Player — in that order of worth.
 
+- 2026-12-02 (3): **B08 is done.** full_screen_escape ← FullScreenEscape, media_keys ← MediaKeys,
+  player ← Player. B08 is now 4 ported and 6 dropped: nothing of it is left.
+  - **full_screen_escape**: Settings › Videos › Press Esc twice to leave full screen. The watcher is a
+    Capture-phase EventControllerLegacy on the page's own view, which is where upstream's order falls out
+    of GTK by itself: the capture walk runs the window's and every panel's controllers first (a find bar,
+    the address field, a peek: those still go at one press), then ours, then WebKitGTK's own at the
+    target phase. A held key is known by its missing key-up — GDK asks X for detectable auto-repeat, so a
+    held Escape sends presses with no release between them, which stands in for NSEvent.isARepeat. The
+    kept press keeps its key-up from the page too. The reminder is a layer of the stage, not a child
+    window, so it rides the page's full screen without one; it fades on a CSS transition and the clock,
+    as upstream's does. Upstream's second case is here too, and goes further: Escape in a window the
+    desktop holds in full screen with no page in it counts the same way, and the second press calls
+    `unfullscreen()`, since nothing else on Linux leaves it on a key. Not ported: `handOver`/`cameBack`
+    (AppKit's second pass at a key WebKit didn't use) and the `exitingFullscreen` branch — WebKitGTK has
+    no fullscreen-state property, so `full_screen::when_it_changes` ends the wait instead.
+    Headless-checked with real XTEST keys over a page in full screen: one press keeps the full screen and
+    puts the pill up, the second leaves, the pill fades after the two seconds, and with the switch off one
+    press leaves as before.
+  - **media_keys**: upstream's script verbatim (assets/js/MediaKeys.watch.js), the ten seconds of quiet
+    counted off WebKitGTK's `is-playing-audio`, and `hush` run in the page. WebKitGTK puts an MPRIS player
+    on the session bus per web process (`org.mpris.MediaPlayer2.webkit.instance…`), which is Linux's Now
+    Playing, so the file is about the same thing here. Two limits, both written in the module: script
+    messages carry no frame and only the main frame can be run in, so, as in page_drafts, a frame below
+    the page that played is a count and keeps its own keys; and whether muting the last playing element
+    really takes that MPRIS name off the bus is **unmeasured**. The other half of the file came with it:
+    the page's own document says whether a video of its own plays, which is `tab.playing_video`.
+  - **player**: the row above the doors at the foot of the column — the tab's mark, its title, its pause,
+    the cross under the pointer, a click to go there — with `Browser::sounding`/`heard`/`player` and
+    Tab's `still`/`play_again`/`hand_pause`. Upstream's pause has two halves and only one is portable:
+    WebKitGTK has neither `setAllMediaPlaybackSuspended` nor `pauseAllMediaPlayback`, so the script pauses
+    what it can reach and a player in a shadow root or never put in the page keeps playing. The row then
+    says nothing it can't do: `still` only takes the pause when the script actually paused something.
+  - **Sound can't be played in the headless box.** A real clip (ffmpeg, vp8+vorbis, the codecs are
+    installed) stays `paused` in the page under Xvfb with no audio sink, controls and all, so
+    `is-playing-audio` never fires there. The player's row was checked by screenshot through a new
+    headless step, `media:noisy|quiet|still|play|away ID` (upstream's Bench has the same hooks), and the
+    rest of both modules is covered by unit tests. A machine with sound should check: the keys handed
+    back after ten seconds quiet, and the pause and play of the row on a real video. 434/434 pass.
+  HAND-OFF, next in order: B04 is Part 1's and done; what is left of the rework list and the batches
+  nobody has taken — B07's rest (SiteCard, Notifications, Proxy, ClientCertificates, Webmail,
+  RecordingIndicator, SiteLocation, PointerLock, BlockedPopups are Part 3's branch, unmerged), B09's rest
+  (FetchEntry → the downloads panel's "Current downloads" card and FetchRow, then Recall.swift's
+  HistoryPanel so `search://history` is native too — a memory job as well as a fidelity one, see the
+  "lighter" note), B10 passwords, B11 import, B13 extensions.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
