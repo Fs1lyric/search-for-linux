@@ -210,8 +210,8 @@ fn evaluate(
     web.call_async_javascript_function(
         SCRIPT,
         Some(&args.end()),
-        None,
         Some(crate::web::WORLD),
+        None,
         gtk::gio::Cancellable::NONE,
         move |r| {
             done(r.ok().and_then(|v| {
