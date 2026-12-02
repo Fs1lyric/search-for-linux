@@ -346,6 +346,27 @@ impl Browser {
     }
 
     /// A new tab, blank or at an address, put in front unless `behind`.
+    /// Browser.openBookmark: a bookmark, from the bar, the menu or a grid
+    /// of them, in a tab of its own, never in place of the one you are on —
+    /// an empty new tab is the one exception, since nothing is lost by
+    /// using it. With ⌘ (Ctrl) it opens behind.
+    pub fn open_bookmark(&self, url: &str, behind: bool) {
+        let here = self
+            .active()
+            .filter(|t| t.is_blank() && t.pin.borrow().is_none() && !t.floating.get());
+        match here.filter(|_| !behind) {
+            Some(tab) => {
+                tab.go(url);
+                self.editing.set(false);
+                self.typed.borrow_mut().clear();
+                self.tell(Event::Field);
+            }
+            None => {
+                self.open(Some(url), behind);
+            }
+        }
+    }
+
     pub fn open(&self, url: Option<&str>, behind: bool) -> TabRef {
         let tab = Tab::new(false, &self.space.borrow());
         self.adopt(&tab);

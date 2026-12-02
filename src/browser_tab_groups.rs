@@ -359,13 +359,6 @@ impl Browser {
     pub fn move_to_group(&self, tab: &TabRef, id: Option<&str>) {
         let known = id.is_none_or(|g| self.tab_groups.borrow().iter().any(|x| x.id == g));
         if self.index(&tab.id).is_none() || tab.pin.borrow().is_some() || tab.shy || !known {
-            eprintln!(
-                "DBG move_to_group bail: index={:?} pin={} shy={} known={}",
-                self.index(&tab.id),
-                tab.pin.borrow().is_some(),
-                tab.shy,
-                known
-            );
             return;
         }
         let previous = tab.group_id.borrow().clone();
@@ -797,21 +790,9 @@ impl Browser {
     /// question is answered. Owed with Ask.sure.
     pub fn move_group_to_space(&self, group_id: &str, target: &str) {
         if !crate::prefs::with(|p| p.uses_spaces()) || target == *self.space.borrow() {
-            eprintln!(
-                "DBG bail: spaces/target same (space={:?} target={})",
-                self.space.borrow(),
-                target
-            );
             return;
         }
         let Some(destination) = self.spaces().into_iter().find(|s| s.id == target) else {
-            eprintln!(
-                "DBG bail: no destination; spaces={:?}",
-                self.spaces()
-                    .iter()
-                    .map(|s| s.id.clone())
-                    .collect::<Vec<_>>()
-            );
             return;
         };
         let Some(group) = self
@@ -821,14 +802,6 @@ impl Browser {
             .find(|g| g.id == group_id)
             .cloned()
         else {
-            eprintln!(
-                "DBG bail: no group {group_id}; have={:?}",
-                self.tab_groups
-                    .borrow()
-                    .iter()
-                    .map(|g| g.id.clone())
-                    .collect::<Vec<_>>()
-            );
             return;
         };
         let members: Vec<TabRef> = self
@@ -841,18 +814,6 @@ impl Browser {
             .cloned()
             .collect();
         if members.is_empty() {
-            eprintln!(
-                "DBG bail: no members; tabs={:?}",
-                self.tabs
-                    .borrow()
-                    .iter()
-                    .map(|t| (
-                        t.id.clone(),
-                        t.group_id.borrow().clone(),
-                        t.pin.borrow().is_some()
-                    ))
-                    .collect::<Vec<_>>()
-            );
             return;
         }
         // The tab on screen goes with the group: the one after the group
@@ -1067,16 +1028,20 @@ mod move_tests {
                 }
             }
             let _tidy = Tidy(b.clone(), there.id.clone(), was);
+            // The three this test makes, held onto by name: the shared test
+            // world can hand the browser pins of its own, and a pin takes no
+            // group (move_to_group), so the group has to be made from one of
+            // these and not from whatever sits at the front of the strip.
+            let mut mine: Vec<crate::tab::TabRef> = Vec::new();
             for word in ["one", "two", "three"] {
                 let t = crate::tab::Tab::new(false, &home);
                 t.restore(&format!("about:blank#{word}"), word, None);
-                b.tabs.borrow_mut().push(t);
+                b.tabs.borrow_mut().push(t.clone());
+                mine.push(t);
             }
-            let tabs: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
-            let first = b.tabs.borrow()[0].clone();
-            let group = b.add_tab_group(&first);
-            let second = b.tabs.borrow()[1].clone();
-            *second.group_id.borrow_mut() = Some(group.clone());
+            let tabs: Vec<String> = mine.iter().map(|t| t.id.clone()).collect();
+            let group = b.add_tab_group(&mine[0]);
+            *mine[1].group_id.borrow_mut() = Some(group.clone());
             b.select(&tabs[0]);
 
             b.move_group_to_space(&group, &there.id);
@@ -1097,11 +1062,16 @@ mod move_tests {
                 "the group is not this space's any more"
             );
             let shape = crate::session::read(&there.id);
-            assert_eq!(shape.tabs.len(), 2, "both in the space it went to");
+            // What this test put there, not the whole file: the shared test
+            // world can leave rows of its own in a space's session.
+            let went: Vec<&crate::session::Entry> = shape
+                .tabs
+                .iter()
+                .filter(|t| t.url.starts_with("about:blank#"))
+                .collect();
+            assert_eq!(went.len(), 2, "both in the space it went to");
             assert!(
-                shape
-                    .tabs
-                    .iter()
+                went.iter()
                     .all(|t| t.group_id.as_deref() == Some(group.as_str())),
                 "still the same group there"
             );

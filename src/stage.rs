@@ -77,6 +77,21 @@ impl Stage {
         pages.set_transition_type(gtk::StackTransitionType::None);
         let blank = gtk::Box::new(gtk::Orientation::Vertical, 0);
         blank.add_css_class("blank");
+        // The Home folder's sites, under where the field stands
+        // (HomeGrid.swift).
+        let grid = crate::home_grid::grid(browser);
+        grid.set_valign(gtk::Align::Start);
+        // The page's own height decides where it hangs, so it follows the
+        // window (GTK has no GeometryReader).
+        let g = grid.clone();
+        blank.add_tick_callback(move |b, _| {
+            let want = crate::home_grid::below_the_field(b.height());
+            if g.margin_top() != want {
+                g.set_margin_top(want);
+            }
+            gtk::glib::ControlFlow::Continue
+        });
+        blank.append(&grid);
         pages.add_named(&blank, Some("blank"));
         card.append(&pages);
         root.set_child(Some(&card));

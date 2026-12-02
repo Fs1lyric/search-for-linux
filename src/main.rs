@@ -40,6 +40,7 @@ mod fuzzy;
 mod glass;
 mod hidden;
 mod history;
+mod home_grid;
 mod icons;
 mod ids;
 mod image_menu;
