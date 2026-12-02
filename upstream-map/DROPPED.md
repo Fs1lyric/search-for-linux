@@ -43,3 +43,6 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   tools/xin.py), an off-screen borderless NSWindow to lay a page out in, and a keychain mark in the
   data-protection keychain under the app's access group, which the Secret Service has no equal of.
   Port it with the agent, if the agent is ever wanted (2026-12-02).
+- `PageOutline.swift`: a second PageScripts extension (outline_page, read_section, find_in_page) for
+  bench-mcp, which Bench.swift alone calls; the bench is Mac-only and dropped, so as with
+  `PageHands.swift` nothing here would run it (2026-12-02).
