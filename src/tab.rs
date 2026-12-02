@@ -72,6 +72,8 @@ pub struct Tab {
     /// What that box said of itself: (passwords, name, wide) (accounts.rs).
     pub field_says: Cell<(bool, bool, bool)>,
     pub reader: Cell<bool>,
+    /// A twin asked for and not yet answered (Tab.seekingTwin).
+    seeking_twin: Cell<bool>,
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
     pub floating: Cell<bool>,
@@ -122,6 +124,7 @@ impl Tab {
             field: RefCell::new(None),
             field_says: Cell::new((true, false, true)),
             reader: Cell::new(false),
+            seeking_twin: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
         });
@@ -904,6 +907,95 @@ impl Tab {
             view.reload();
             return done(true);
         }
+        if !crate::prefs::with(|p| p.reads_twins()) {
+            return self.guess_reader(done);
+        }
+        // Asking the site for its markdown, which can take a moment; a
+        // second ⇧⌘R meanwhile is the same request, not another.
+        if self.seeking_twin.get() {
+            return;
+        }
+        self.seeking_twin.set(true);
+        let me = self.me.borrow().clone();
+        let page = view.uri().map(|u| u.to_string());
+        let held = view.clone();
+        view.call_async_javascript_function(
+            crate::reader::TWIN,
+            None,
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| {
+                let Some(t) = me.upgrade() else { return };
+                t.seeking_twin.set(false);
+                if t.built().as_ref() != Some(&held) {
+                    return;
+                }
+                // Gone somewhere else while the twin was on its way: it
+                // belongs to a page that isn't there any more, and so does
+                // the guess.
+                if held.uri().map(|u| u.to_string()) != page {
+                    return;
+                }
+                let found = r
+                    .ok()
+                    .and_then(|v| v.to_json(0))
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(s.as_str()).ok());
+                let said = |key: &str| {
+                    found
+                        .as_ref()
+                        .and_then(|f| f.get(key))
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                };
+                let (Some(text), Some(address)) = (said("text"), said("url")) else {
+                    return t.guess_reader(done);
+                };
+                let twin = crate::markdown::page(&text, url::Url::parse(&address).ok().as_ref());
+                if twin.html.is_empty() {
+                    return t.guess_reader(done);
+                }
+                let from = match said("from") {
+                    Some(f) if f.is_empty() => "markdown".to_string(),
+                    Some(f) => format!("{f} · markdown"),
+                    None => "markdown".to_string(),
+                };
+                let args = gtk::glib::VariantDict::new(None);
+                args.insert("html", twin.html);
+                args.insert(
+                    "title",
+                    twin.title.or_else(|| said("title")).unwrap_or_default(),
+                );
+                args.insert("from", from);
+                args.insert("sheet", crate::reader::SHEET);
+                args.insert("readerLook", crate::reader::look().raw());
+                let me = t.me.borrow().clone();
+                held.call_async_javascript_function(
+                    &crate::reader::show(),
+                    Some(&args.end()),
+                    Some(crate::web::WORLD),
+                    None,
+                    gtk::gio::Cancellable::NONE,
+                    move |r| {
+                        let worked = r
+                            .ok()
+                            .is_some_and(|v| v.is_string() && v.to_str() == "read");
+                        if let (true, Some(t)) = (worked, me.upgrade()) {
+                            t.reader.set(true);
+                        }
+                        done(worked);
+                    },
+                );
+            },
+        );
+    }
+
+    /// Tab.guess: no twin (or none wanted) — the article found in the page
+    /// itself.
+    fn guess_reader(&self, done: impl FnOnce(bool) + 'static) {
+        let Some(view) = self.built() else {
+            return done(false);
+        };
         let args = gtk::glib::VariantDict::new(None);
         args.insert("sheet", crate::reader::SHEET);
         args.insert("readerLook", crate::reader::look().raw());
@@ -911,7 +1003,7 @@ impl Tab {
         view.call_async_javascript_function(
             &crate::reader::script(),
             Some(&args.end()),
-            None,
+            Some(crate::web::WORLD),
             None,
             gtk::gio::Cancellable::NONE,
             move |r| {

@@ -6,10 +6,20 @@
 const PRESENT: &str = include_str!("../assets/js/Reader.present.js");
 const SCRIPT: &str = include_str!("../assets/js/Reader.script.js");
 pub const SHEET: &str = include_str!("../assets/js/Reader.sheet.css");
+/// The site's own markdown copy of the page, asked for before the guess
+/// (Reader.twin).
+pub const TWIN: &str = include_str!("../assets/js/Reader.twin.js");
+const SHOW: &str = include_str!("../assets/js/Reader.show.js");
 
 /// `present` and the article finder, as one function body.
 pub fn script() -> String {
     format!("{PRESENT}{SCRIPT}")
+}
+
+/// The twin, drawn: `html` from markdown::page, set in the same page the
+/// guess makes. Called with `html`, `title`, `from` and `sheet`.
+pub fn show() -> String {
+    format!("{PRESENT}{SHOW}")
 }
 
 /// The article's look: light, dark, or the window's (Settings › Browsing ›
