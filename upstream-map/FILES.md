@@ -146,7 +146,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Shield.swift` (280)
 - [ ] `SiteCard.swift` (987)
 - [x] `SiteLocation.swift` (228)
-- [ ] `Webmail.swift` (260)
+- [x] `Webmail.swift` (260)
 - [x] `YouTubeAds.swift` (368)
 
 ## B08 Media + full screen — 10 files, 1,493 lines
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 134 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 135 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
