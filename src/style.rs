@@ -244,6 +244,9 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .player-title { font-size: 12.5px; color: @search_muted; }
 .player-button { min-width: 15px; min-height: 15px; padding: 0; border-radius: 999px; background: none; box-shadow: none; color: @search_muted; -gtk-icon-size: 9px; }
 .player-button:hover { background: alpha(@search_ink, 0.07); }
+/* A blank tab's grid of Home sites (HomeGrid.swift). */
+.home-tile { border-radius: 14px; background: none; box-shadow: inset 0 0 0 1px @search_hairline; font-size: 12px; color: @search_muted; padding: 0 10px; }
+.home-tile:hover { background: @search_hover; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 .at-rest-dim { font-size: 12.5px; color: @greys_frame_muted; }
 .at-rest-site { font-size: 12.5px; font-weight: 500; color: @search_ink; }

@@ -129,6 +129,24 @@ impl Bookmarks {
         count(&self.roots)
     }
 
+    /// The sites of the top-level folder called Home, for a blank tab's
+    /// grid (HomeGrid.swift): sixteen at most, four to a row.
+    pub fn home_sites(&self) -> Vec<Bookmark> {
+        self.roots
+            .iter()
+            .find(|n| n.is_folder() && n.title.trim().eq_ignore_ascii_case("Home"))
+            .map(|home| {
+                home.children
+                    .clone()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|n| !n.is_folder() && n.url.is_some())
+                    .take(16)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub fn contains(&self, url: &str) -> bool {
         urls(&self.roots).iter().any(|u| u == url)
     }
