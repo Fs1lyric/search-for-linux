@@ -95,6 +95,7 @@ mod tab_switcher;
 mod trim;
 mod unread_badge;
 mod vault;
+mod video_keys;
 mod web;
 mod window_title;
 mod windows;
