@@ -264,3 +264,25 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   DownloadsPanel is native). B03 is DONE (FILES.md: 85 ported). 214/214.
   HAND-OFF, B04 next in this order: SpaceRoutes (277), Accounts (323), SpacesExport (383), Profiles (446),
   SpaceGradient (923), SpaceSwipe (1,060; trackpad swipes → GTK GestureSwipe/scroll), then B05.
+
+- 2026-12-02: **Part 2 merged** (page tools, B06 + B02's Hidden). Scrollbars, KeptScroll, PageDrafts,
+  AutoScroll, WheelGlide, Find (FindState/FindBar/Browser's find, PageFind on upstream's own-world
+  script), Hidden (the native panel over the page), LinkChooser + LinkChooserPanel (which space a link
+  from another app opens in), Screenshots (the desktop's, watched into Downloads), SiteStyles (your own
+  CSS per site), ImageMenu (the picture menu, WebKitGTK's hit test deciding as PictureMenu.replaces),
+  Snap (Capture…: upstream's layer, SnapGeometryTests, a whole page from WebKitGTK's FullDocument
+  snapshot in place of WebKit's PDF), Markdown (the whole renderer, MarkdownTests ported; GLib's Regex
+  stands in for NSRegularExpression) and with it Reader's twin — ⇧⌘R asks the site for its markdown
+  copy first, then falls back to the guess.
+  Fixed on the way: Dusk's white-background bug — pages took prefers-color-scheme from the raw `look`
+  setting, so on System GTK called the desktop light inside a dark window and the script did nothing;
+  style::apply now follows dark(). PageFind (and the reader's guess) ran their scripts in the page's
+  world, not Search's: world and source URI were the wrong way round.
+  Dropped (DROPPED.md): PageHands, PageOutline (Bench and B14's agent are their only callers, both
+  dropped), Sharing (no share picker on Linux), Translate (no on-device translator on Linux, and
+  upstream's path never touches the network; Bergamot is the way in). Recall.swift is Part 4's
+  (recall_panels.rs). Known limits are in that part's notes: PageDrafts asks only the main frame, the
+  find bar sits at the stage's edge rather than the focused pane's, Esc doesn't close Hidden yet.
+  `cargo test`: 396 pass. Run the suite with a probe world (`SEARCH_PROBE=…`): the shared
+  "search (test)" world holds spaces and sessions from real app runs, and
+  browser_tab_groups' Move-Group-to-Space test reads them as its own row.
