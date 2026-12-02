@@ -191,9 +191,13 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let place = {
         let (side, bar_root, window) = (side.root.clone(), bar.root.clone(), window.clone());
         move || {
-            let sidebar = prefs::with(|p| p.sidebar());
+            // A page filling the screen has the window to itself: no column,
+            // no strip (full_screen.rs, the Linux side of App.swift's
+            // immersing — a Mac lends the page to a window of its own).
+            let sidebar = prefs::with(|p| p.sidebar()) && !crate::full_screen::immersed(&window);
+            let strip = !prefs::with(|p| p.sidebar()) && !crate::full_screen::immersed(&window);
             side.set_visible(sidebar);
-            bar_root.set_visible(!sidebar);
+            bar_root.set_visible(strip);
             if sidebar {
                 window.remove_css_class("edge")
             } else {
@@ -203,6 +207,10 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     };
     place();
     let (pd, sd) = (paned.downgrade(), Rc::downgrade(&side));
+    crate::full_screen::when_it_changes({
+        let place = place.clone();
+        move || place()
+    });
     prefs::watch(move |k| {
         if k == "sidebar" {
             place();
