@@ -124,7 +124,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `PageOutline.swift` (657)
 - [x] `PageQuestions.swift` (180)
 - [x] `Reader.swift` (622)
-- [ ] `Recall.swift` (661)
+- [x] `Recall.swift` (661)
 - [x] `Screenshots.swift` (215)
 - [x] `Scrollbars.swift` (47)
 - [-] `Sharing.swift` (23)
@@ -151,16 +151,16 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B08 Media + full screen — 10 files, 1,493 lines
 
-- [ ] `FrameRate.swift` (156)
+- [-] `FrameRate.swift` (156)
 - [ ] `FullScreenEscape.swift` (422)
-- [ ] `FullScreenReturn.swift` (80)
-- [ ] `FullScreenReveal.swift` (148)
-- [ ] `LiveRate.swift` (59)
+- [-] `FullScreenReturn.swift` (80)
+- [-] `FullScreenReveal.swift` (148)
+- [-] `LiveRate.swift` (59)
 - [ ] `MediaKeys.swift` (153)
-- [ ] `NativePiP.swift` (107)
-- [ ] `PaceFrames.swift` (162)
+- [-] `NativePiP.swift` (107)
+- [-] `PaceFrames.swift` (162)
 - [ ] `Player.swift` (164)
-- [ ] `VideoKeys.swift` (42)
+- [x] `VideoKeys.swift` (42)
 
 ## B09 History, bookmarks, downloads — 8 files, 4,977 lines
 
@@ -171,7 +171,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Fetching.swift` (801)
 - [x] `History.swift` (912)
 - [ ] `LiveFolders.swift` (390)
-- [ ] `Loot.swift` (115)
+- [x] `Loot.swift` (115)
 
 ## B10 Passwords + forms — 5 files, 3,496 lines
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 112 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 37.**
+**Ported: 115 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
