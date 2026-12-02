@@ -37,6 +37,7 @@ mod lights;
 mod links;
 mod little;
 mod local_text;
+mod markdown;
 mod move_picked;
 mod omnibox;
 mod one_window;
