@@ -438,6 +438,10 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
+        if let Some(b) = browser.upgrade() {
+            // A right-click on a picture: this app's own items (ImageMenu).
+            crate::image_menu::watch(&b, tab, view);
+        }
         STATUS.with(|x| {
             if let Some(s) = x.borrow().as_ref() {
                 s.watch(view)

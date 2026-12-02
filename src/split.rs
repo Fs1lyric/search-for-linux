@@ -414,6 +414,18 @@ impl Browser {
         self.save_soon();
     }
 
+    /// Browser.openLinkBeside: a link ⌥-clicked (or a picture's Open Image
+    /// in Split View): in a tab of its own beside the page it came from, the
+    /// two as a pair, with the keys. A pair that can't be made leaves it
+    /// behind, as upstream.
+    pub fn open_link_beside(&self, url: &str, opener: &str) {
+        if self.tab(opener).is_none() {
+            return;
+        }
+        let tab = self.open(Some(url), true);
+        self.pair(&tab.id, opener, false);
+    }
+
     /// Browser.pair: `dragged` beside `target`, on its left or right; into
     /// `target`'s split when it has room, else the two make a pair. `dragged`
     /// leaves any split it was in.
