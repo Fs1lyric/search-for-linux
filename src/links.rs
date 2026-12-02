@@ -14,6 +14,8 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 
 thread_local! {
+    /// Set while the panel itself hands over the link it was asked about.
+    static ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Where an address goes once there is somewhere for it to go.
     static DELIVER: RefCell<Option<BrowserRef>> = const { RefCell::new(None) };
     /// Addresses that arrived first.
@@ -199,6 +201,12 @@ pub fn take(url: &str) {
     if !takes(url) {
         return;
     }
+    // For whoever turned on asking which space (link_chooser_panel.rs):
+    // the panel asks first.
+    if !ASKED.with(|a| a.get()) && crate::link_chooser_panel::asks_space(url) {
+        crate::link_chooser_panel::shared().ask(url, None, None);
+        return;
+    }
     let delivered = DELIVER.with(|d| {
         d.borrow().as_ref().map(|front| {
             // Or the window, in its space, a rule of Settings › Spaces & Pins
@@ -305,4 +313,12 @@ mod tests {
         assert!(a.starts_with("mailto:hello@searchbrowser.app?subject="));
         assert!(a.contains(env!("CARGO_PKG_VERSION")));
     }
+}
+
+/// The link the space panel was asked about, in the window now on that
+/// space (Links.open(_:in:little:)).
+pub fn take_asked(url: &str) {
+    ASKED.with(|a| a.set(true));
+    take(url);
+    ASKED.with(|a| a.set(false));
 }

@@ -37,6 +37,7 @@ mod lights;
 mod links;
 mod little;
 mod local_text;
+mod markdown;
 mod move_picked;
 mod omnibox;
 mod one_window;
@@ -100,3 +101,16 @@ mod you_tube_ads;
 fn main() {
     app::run();
 }
+mod auto_scroll;
+mod find;
+mod hidden;
+mod image_menu;
+mod kept_scroll;
+mod link_chooser;
+mod link_chooser_panel;
+mod page_drafts;
+mod screenshots;
+mod scrollbars;
+mod site_styles;
+mod snap;
+mod wheel_glide;

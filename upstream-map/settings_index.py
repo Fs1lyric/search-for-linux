@@ -23,6 +23,21 @@ for m in re.finditer(r'\.init\(id: "([^"]+)", group: "([^"]+)"(.*?)\)(?:,\n|\n\s
         "findOnly": "findOnly: true" in block, "note": "kind: .note" in block,
     })
 switches = dict(re.findall(r'case "([^"]+)": Switch\(on: \$prefs\.(\w+)\)', st))
+# A row drawn by a small view of its own that is still a switch plus a line
+# or a menu beside it (ScreenshotsSwitch, SiteStylesControl): the pref comes
+# from that view's own Switch.
+for row, view in re.findall(r'case "([^"]+)": (\w+)\(prefs: prefs\)', st):
+    # The view may live in its own file (ScreenshotsSwitch in Screenshots.swift).
+    where = st
+    if 'struct ' + view not in where:
+        import glob
+        for f in glob.glob(up + '*.swift'):
+            text = open(f).read()
+            if 'struct ' + view in text: where = text; break
+    body = re.search(r'struct ' + view + r': View \{.*?\n\}', where, re.S)
+    if not body: continue
+    pref = re.search(r'Switch\(on: \$prefs\.(\w+)\)', body.group(0)) if body else None
+    if pref: switches[row] = pref.group(1)
 for it in items:
     if it["id"] in switches: it["switch"] = switches[it["id"]]
 json.dump({"pages": pages, "groups": groups, "items": items}, open("assets/settings.json", "w"), indent=1)

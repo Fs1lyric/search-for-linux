@@ -364,7 +364,8 @@
    "detail": "Screenshots you take with \u21e7\u23183, \u21e7\u23184 or \u21e7\u23185 appear in the list, ready to drag onto a page",
    "keys": [],
    "findOnly": false,
-   "note": false
+   "note": false,
+   "switch": "screenshotsInDownloads"
   },
   {
    "id": "downloads.open",
@@ -1336,7 +1337,8 @@
     "sites.styles"
    ],
    "findOnly": false,
-   "note": false
+   "note": false,
+   "switch": "sitesStyles"
   },
   {
    "id": "pages.120",
