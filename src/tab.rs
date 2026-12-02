@@ -562,6 +562,17 @@ impl Tab {
                 &[],
             ));
         }
+        // Space and the arrows on a video's own controls (VideoKeys).
+        if crate::video_keys::on() {
+            c.add_script(&webkit6::UserScript::for_world(
+                crate::video_keys::SCRIPT,
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::End,
+                crate::web::WORLD,
+                &[],
+                &[],
+            ));
+        }
         crate::shield::tune(c, host.as_deref());
     }
 

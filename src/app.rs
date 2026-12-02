@@ -76,6 +76,7 @@ pub fn run() {
         crate::shield::compile();
         crate::scrollbars::follow();
         crate::auto_scroll::follow();
+        crate::video_keys::follow();
         crate::wheel_glide::follow();
         crate::screenshots::follow();
         crate::site_styles::follow();
