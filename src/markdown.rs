@@ -66,7 +66,8 @@ fn normalized(text: &str) -> Vec<String> {
 /// YAML at the very top, between two lines of dashes: what the site
 /// publishes about the page. Only its title is of any use here.
 fn front_matter(lines: &mut Vec<String>) -> Option<String> {
-    if lines.first().map(|l| l.trim()) != Some("---") || lines.len() < 2 || !lines[1].contains(':') {
+    if lines.first().map(|l| l.trim()) != Some("---") || lines.len() < 2 || !lines[1].contains(':')
+    {
         return None;
     }
     let end = lines
@@ -793,10 +794,7 @@ impl Parser {
                 } else {
                     format!(" id=\"{}\"", escape(&id))
                 };
-                format!(
-                    "<h{level}{attribute}>{}</h{level}>",
-                    self.inline(text)
-                )
+                format!("<h{level}{attribute}>{}</h{level}>", self.inline(text))
             }
             Block::Paragraph(text) => {
                 let html = self.inline(text);
@@ -817,7 +815,10 @@ impl Parser {
                 format!("<pre><code{kind}>{}</code></pre>", escape(text))
             }
             Block::Quote(blocks) => {
-                format!("<blockquote>{}</blockquote>", self.render_all(blocks, false))
+                format!(
+                    "<blockquote>{}</blockquote>",
+                    self.render_all(blocks, false)
+                )
             }
             Block::List {
                 ordered,
@@ -899,11 +900,9 @@ fn finds(pattern: &str, text: &str, dotall: bool) -> Vec<(usize, usize, Vec<Opti
     } else {
         gtk::glib::RegexCompileFlags::empty()
     };
-    let Ok(Some(regex)) = gtk::glib::Regex::new(
-        pattern,
-        flags,
-        gtk::glib::RegexMatchFlags::empty(),
-    ) else {
+    let Ok(Some(regex)) =
+        gtk::glib::Regex::new(pattern, flags, gtk::glib::RegexMatchFlags::empty())
+    else {
         return vec![];
     };
     let held = gtk::glib::GString::from(text);
@@ -1039,9 +1038,8 @@ impl Inline {
                     match self.link(&mut scanner) {
                         Some((label_text, address_text, title)) => {
                             flush!();
-                            let inner =
-                                Inline::new(self.base.clone(), self.references.clone())
-                                    .render(&label_text);
+                            let inner = Inline::new(self.base.clone(), self.references.clone())
+                                .render(&label_text);
                             match address(&address_text, self.base.as_ref()) {
                                 Some(target) => {
                                     let caption = title
@@ -1280,11 +1278,7 @@ impl Inline {
             let inner: String = whole[1..whole.len() - 1].to_string();
             return match address(&inner, self.base.as_ref()) {
                 Some(target) => Some((
-                    format!(
-                        "<a href=\"{}\">{}</a>",
-                        escape(&target),
-                        escape(&inner)
-                    ),
+                    format!("<a href=\"{}\">{}</a>", escape(&target), escape(&inner)),
                     length,
                 )),
                 None => Some((escape(&inner), length)),
@@ -1322,8 +1316,7 @@ impl Inline {
         let (whole, _) = head_match(r"^(https?://|www\.)[^\s<>]+", &text)?;
         let mut found = whole;
         while let Some(last) = found.chars().next_back() {
-            let unbalanced = last == ')'
-                && found.matches('(').count() < found.matches(')').count();
+            let unbalanced = last == ')' && found.matches('(').count() < found.matches(')').count();
             if ".,:;!?\"'*_~".contains(last) || unbalanced {
                 found.pop();
             } else {
@@ -1340,11 +1333,7 @@ impl Inline {
         };
         let target = address(&raw, None)?;
         Some((
-            format!(
-                "<a href=\"{}\">{}</a>",
-                escape(&target),
-                escape(&found)
-            ),
+            format!("<a href=\"{}\">{}</a>", escape(&target), escape(&found)),
             found.chars().count(),
         ))
     }
@@ -1502,8 +1491,7 @@ impl Inline {
     }
 }
 
-pub const TAG_PATTERN: &str =
-    r#"^</?[A-Za-z][A-Za-z0-9-]*(\s+[^\s=>/"']+(\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\}|[^\s"'=<>`]+))?)*\s*/?>"#;
+pub const TAG_PATTERN: &str = r#"^</?[A-Za-z][A-Za-z0-9-]*(\s+[^\s=>/"']+(\s*=\s*("[^"]*"|'[^']*'|\{[^}]*\}|[^\s"'=<>`]+))?)*\s*/?>"#;
 
 fn is_symbol(c: char) -> bool {
     "$+<=>^`|~".contains(c)
@@ -1753,7 +1741,10 @@ mod tests {
 
     #[test]
     fn entities_pass_through() {
-        assert_eq!(html("AT&amp;T &copy; &#8212;"), "<p>AT&amp;T &copy; &#8212;</p>");
+        assert_eq!(
+            html("AT&amp;T &copy; &#8212;"),
+            "<p>AT&amp;T &copy; &#8212;</p>"
+        );
     }
 
     // MARK: - addresses
@@ -1816,7 +1807,10 @@ mod tests {
 
     #[test]
     fn hard_breaks() {
-        assert_eq!(html("one  \ntwo\\\nthree\nfour"), "<p>one<br>two<br>\nthree\nfour</p>");
+        assert_eq!(
+            html("one  \ntwo\\\nthree\nfour"),
+            "<p>one<br>two<br>\nthree\nfour</p>"
+        );
     }
 
     // MARK: - blocks
@@ -1832,13 +1826,19 @@ mod tests {
 
     #[test]
     fn four_spaces_is_not_code() {
-        assert_eq!(html("    Indented, as MDX does."), "<p>Indented, as MDX does.</p>");
+        assert_eq!(
+            html("    Indented, as MDX does."),
+            "<p>Indented, as MDX does.</p>"
+        );
     }
 
     #[test]
     fn tight_and_loose_lists() {
         assert_eq!(html("- a\n- b"), "<ul><li>a</li><li>b</li></ul>");
-        assert_eq!(html("- a\n\n- b"), "<ul><li><p>a</p></li><li><p>b</p></li></ul>");
+        assert_eq!(
+            html("- a\n\n- b"),
+            "<ul><li><p>a</p></li><li><p>b</p></li></ul>"
+        );
     }
 
     #[test]
@@ -1853,7 +1853,9 @@ mod tests {
     #[test]
     fn code_inside_a_list_item() {
         let out = html("1. Run:\n\n   ```bash\n   mint dev \\\n     --port 3000\n   ```\n2. Done");
-        assert!(out.contains("<pre><code class=\"language-bash\">mint dev \\\n  --port 3000</code></pre>"));
+        assert!(out.contains(
+            "<pre><code class=\"language-bash\">mint dev \\\n  --port 3000</code></pre>"
+        ));
         assert!(out.starts_with("<ol><li><p>Run:</p>"));
     }
 
@@ -1900,7 +1902,10 @@ mod tests {
 
     #[test]
     fn comments_are_dropped() {
-        assert_eq!(html("<!-- a\nb -->\nText <!-- c --> end"), "<p>Text  end</p>");
+        assert_eq!(
+            html("<!-- a\nb -->\nText <!-- c --> end"),
+            "<p>Text  end</p>"
+        );
     }
 
     // MARK: - what docs sites write
@@ -1947,7 +1952,10 @@ mod tests {
     #[test]
     fn details_survive() {
         let out = html("<details>\n<summary>More</summary>\n\nHidden text.\n\n</details>");
-        assert_eq!(out, "<details>\n<summary>More</summary>\n<p>Hidden text.</p>\n</details>");
+        assert_eq!(
+            out,
+            "<details>\n<summary>More</summary>\n<p>Hidden text.</p>\n</details>"
+        );
     }
 
     // MARK: - size
