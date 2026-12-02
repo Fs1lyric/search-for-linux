@@ -633,3 +633,13 @@ mod tests {
         assert_eq!(base64("aGk=").unwrap(), b"hi");
     }
 }
+
+/// Chromium.Place (Import.swift): a page from another browser's history.
+/// `last` is seconds since 2001, as Foundation's Date.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub url: String,
+    pub title: String,
+    pub count: i64,
+    pub last: f64,
+}

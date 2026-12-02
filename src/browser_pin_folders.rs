@@ -288,6 +288,7 @@ impl Browser {
         };
         let (kept, _) = pin_folders::removing(id, &folders, &[]);
         pin_folders::set(&self.space.borrow(), &kept);
+        crate::live_folders::forget(id);
         for t in self.tabs.borrow().iter() {
             if t.pin_folder.borrow().as_deref() == Some(id) {
                 *t.pin_folder.borrow_mut() = gone.parent.clone();

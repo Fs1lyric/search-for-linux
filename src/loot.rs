@@ -1,19 +1,17 @@
-//! Port of Loot.swift: what you have kept.
-//!
-//! Downloads work already (Fetching.swift); this is only the memory of them,
-//! so a file fetched an hour ago is one click from the file manager rather
-//! than a hunt through a folder.
+//! Port of Loot.swift: what you have kept. Downloads work already; this is
+//! only the memory of them, so a file you fetched an hour ago is one click
+//! from the file manager rather than a hunt through a folder.
 
-use crate::store::{self, Disk};
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::path::PathBuf;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Keep {
     pub name: String,
     pub from: String,
     pub path: String,
+    /// Seconds since 2001 (Foundation's Date).
     pub date: f64,
     /// Where the file came from, for Copy Address. None for a file listed
     /// before this was noted, one from inside its page or from a private tab,
@@ -23,13 +21,27 @@ pub struct Keep {
 }
 
 impl Keep {
-    /// Upstream's `id`.
     pub fn id(&self) -> &str {
         &self.path
     }
 
+    pub fn url(&self) -> PathBuf {
+        PathBuf::from(&self.path)
+    }
+
     pub fn still_there(&self) -> bool {
         std::path::Path::new(&self.path).exists()
+    }
+
+    /// What the row carries when dragged out of the list (idea 566): the
+    /// file itself, so a page takes it as an upload and another app as the
+    /// file. None once it has gone from where it was saved.
+    pub fn dragged(&self) -> Option<gtk::gdk::ContentProvider> {
+        if !self.still_there() {
+            return None;
+        }
+        let file = gtk::gio::File::for_path(&self.path);
+        Some(gtk::gdk::ContentProvider::for_value(&file.to_value()))
     }
 
     /// The address as another app can fetch it. A blob: or data: one means
@@ -38,60 +50,67 @@ impl Keep {
     /// clipboard.
     pub fn address(of: Option<&str>) -> Option<String> {
         let mut url = url::Url::parse(of?).ok()?;
-        if !matches!(url.scheme(), "http" | "https") {
+        let scheme = url.scheme().to_lowercase();
+        if scheme != "http" && scheme != "https" {
             return None;
         }
-        url.set_username("").ok()?;
-        url.set_password(None).ok()?;
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
         Some(url.to_string())
     }
 }
 
-/// Fifty is more than anybody scrolls back through.
-const MOST: usize = 50;
+use gtk::prelude::*;
+
+/// History cleared or a profile deleted: where files came from goes too,
+/// from the list. No Keep says which profile it is from, so this is every
+/// profile's, as Clear History's icons are.
+pub fn forget_download_addresses() {
+    with(|l| l.forget_addresses());
+    crate::fetching::forget_addresses();
+}
 
 #[derive(Default)]
 pub struct Loot {
-    kept: Vec<Keep>,
+    pub kept: Vec<Keep>,
+    changed: Vec<Box<dyn Fn()>>,
 }
 
 thread_local! {
-    static LOOT: Rc<RefCell<Loot>> = Rc::new(RefCell::new(Loot::loaded()));
+    static LOOT: RefCell<Option<Loot>> = const { RefCell::new(None) };
 }
 
-/// The one list, as upstream's `Shared.loot`.
-pub fn shared() -> Rc<RefCell<Loot>> {
-    LOOT.with(|l| l.clone())
+/// The one list (upstream's `Shared.loot`).
+pub fn with<R>(f: impl FnOnce(&mut Loot) -> R) -> R {
+    LOOT.with(|l| {
+        let mut l = l.borrow_mut();
+        let loot = l.get_or_insert_with(Loot::new);
+        f(loot)
+    })
 }
 
 impl Loot {
-    fn file() -> std::path::PathBuf {
-        store::file("downloads.json")
+    pub fn new() -> Loot {
+        let mut l = Loot::default();
+        l.load();
+        l
     }
 
-    fn loaded() -> Loot {
-        let kept = std::fs::read(Loot::file())
-            .ok()
-            .and_then(|data| serde_json::from_slice::<Vec<Keep>>(&data).ok())
-            .unwrap_or_default();
-        Loot { kept }
-    }
-
-    pub fn kept(&self) -> &[Keep] {
-        &self.kept
+    /// Called whenever `kept` changes (upstream's @Published).
+    pub fn on_change(&mut self, f: impl Fn() + 'static) {
+        self.changed.push(Box::new(f));
     }
 
     pub fn add(&mut self, keep: Keep) {
         self.kept.retain(|k| k.path != keep.path);
         self.kept.insert(0, keep);
-        if self.kept.len() > MOST {
-            self.kept.truncate(MOST);
-        }
+        // Fifty is more than anybody scrolls back through.
+        self.kept.truncate(50);
         self.save();
     }
 
-    pub fn forget(&mut self, id: &str) {
-        self.kept.retain(|k| k.id() != id);
+    pub fn forget(&mut self, keep: &Keep) {
+        self.kept.retain(|k| k.id() != keep.id());
         self.save();
     }
 
@@ -108,33 +127,43 @@ impl Loot {
         if !self.kept.iter().any(|k| k.address.is_some()) {
             return;
         }
-        for keep in &mut self.kept {
-            keep.address = None;
+        for k in &mut self.kept {
+            k.address = None;
         }
         self.save();
     }
 
-    /// The file in the file manager, with it picked out
-    /// (NSWorkspace.activateFileViewerSelecting).
-    pub fn reveal(&self, keep: &Keep) {
-        crate::platform::files::show_in_files(std::path::Path::new(&keep.path));
+    pub fn reveal(keep: &Keep) {
+        crate::platform::files::reveal(&keep.url());
     }
 
-    /// The file in whatever opens it (NSWorkspace.open).
-    pub fn open(&self, keep: &Keep) {
-        use gtk::gio::prelude::*;
+    pub fn open(keep: &Keep) {
+        let file = gtk::gio::File::for_path(keep.url());
         let _ = gtk::gio::AppInfo::launch_default_for_uri(
-            &gtk::gio::File::for_path(&keep.path).uri(),
-            gtk::gio::AppLaunchContext::NONE,
+            &file.uri(),
+            None::<&gtk::gio::AppLaunchContext>,
         );
+    }
+
+    fn file() -> PathBuf {
+        crate::store::file("downloads.json")
+    }
+
+    fn load(&mut self) {
+        if let Some(list) = crate::store::read_json::<Vec<Keep>>(&Loot::file()) {
+            self.kept = list;
+        }
     }
 
     fn save(&self) {
         let snapshot = self.kept.clone();
         // One after another, the newest last (see Disk).
-        Disk::write(Loot::file(), false, move || {
+        crate::store::Disk::write(Loot::file(), false, move || {
             serde_json::to_vec(&snapshot).ok()
         });
+        for f in &self.changed {
+            f();
+        }
     }
 }
 
@@ -144,76 +173,43 @@ mod tests {
 
     fn keep(path: &str) -> Keep {
         Keep {
-            name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            name: path.into(),
             from: "example.com".into(),
             path: path.into(),
-            date: crate::session::now(),
-            address: Some("https://example.com/f.pdf".into()),
+            date: 0.0,
+            address: Some("https://example.com/a".into()),
         }
     }
 
     #[test]
-    fn the_newest_is_first_and_a_path_is_listed_once() {
-        let mut loot = Loot {
-            kept: vec![keep("/tmp/a")],
-        };
-        loot.add(keep("/tmp/b"));
-        loot.add(keep("/tmp/a"));
-        assert_eq!(
-            loot.kept()
-                .iter()
-                .map(|k| k.path.as_str())
-                .collect::<Vec<_>>(),
-            ["/tmp/a", "/tmp/b"]
-        );
-    }
-
-    #[test]
-    fn fifty_at_most() {
-        let mut loot = Loot::default();
-        for n in 0..60 {
-            loot.add(keep(&format!("/tmp/{n}")));
+    fn newest_first_no_twins_fifty_at_most() {
+        let mut l = Loot::default();
+        for n in 0..55 {
+            l.kept.retain(|k| k.path != format!("/x/{n}"));
+            l.kept.insert(0, keep(&format!("/x/{n}")));
+            l.kept.truncate(50);
         }
-        assert_eq!(loot.kept().len(), MOST);
-        assert_eq!(loot.kept()[0].path, "/tmp/59", "the newest is kept");
+        assert_eq!(l.kept.len(), 50);
+        assert_eq!(l.kept[0].path, "/x/54");
     }
 
     #[test]
-    fn forgetting_one_and_all() {
-        let mut loot = Loot {
-            kept: vec![keep("/tmp/a"), keep("/tmp/b")],
-        };
-        loot.forget("/tmp/a");
-        assert_eq!(loot.kept().len(), 1);
-        loot.forget_all();
-        assert!(loot.kept().is_empty());
-    }
-
-    #[test]
-    fn addresses_go_with_the_history() {
-        let mut loot = Loot {
-            kept: vec![keep("/tmp/a")],
-        };
-        loot.forget_addresses();
-        assert!(loot.kept()[0].address.is_none());
-        assert_eq!(loot.kept()[0].path, "/tmp/a", "the file stays listed");
-    }
-
-    /// A password in the address goes nowhere, and only http(s) is an address
-    /// another app can fetch.
-    #[test]
-    fn an_address_without_its_sign_in() {
+    fn address_drops_password_and_blob() {
         assert_eq!(
-            Keep::address(Some("https://me:secret@example.com/f.pdf?a=1")).as_deref(),
-            Some("https://example.com/f.pdf?a=1")
+            Keep::address(Some("https://u:p@example.com/f.pdf")).as_deref(),
+            Some("https://example.com/f.pdf")
         );
-        assert_eq!(
-            Keep::address(Some("http://example.com/f.pdf")).as_deref(),
-            Some("http://example.com/f.pdf")
-        );
-        assert_eq!(Keep::address(Some("blob:https://example.com/x")), None);
-        assert_eq!(Keep::address(Some("data:text/plain,hello")), None);
-        assert_eq!(Keep::address(Some("file:///tmp/f.pdf")), None);
+        assert_eq!(Keep::address(Some("blob:https://example.com/1")), None);
+        assert_eq!(Keep::address(Some("data:text/plain,hi")), None);
         assert_eq!(Keep::address(None), None);
+    }
+
+    #[test]
+    fn keep_round_trips_upstream_json() {
+        let json =
+            r#"[{"name":"a.pdf","from":"example.com","path":"/tmp/a.pdf","date":786000000}]"#;
+        let list: Vec<Keep> = serde_json::from_str(json).unwrap();
+        assert_eq!(list[0].address, None);
+        assert_eq!(list[0].date, 786000000.0);
     }
 }

@@ -35,3 +35,9 @@ fn dbus_show_items(uri: &str) -> Result<(), gtk::glib::Error> {
     )
     .map(|_| ())
 }
+
+/// The same, under the name Loot.swift's Show in Finder calls it
+/// (Fetching's downloads). One way of showing a file, two callers.
+pub fn reveal(path: &std::path::Path) {
+    show_in_files(path);
+}

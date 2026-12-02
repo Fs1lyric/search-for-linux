@@ -124,7 +124,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `PageOutline.swift` (657)
 - [x] `PageQuestions.swift` (180)
 - [x] `Reader.swift` (622)
-- [x] `Recall.swift` (661)
+- [ ] `Recall.swift` (661)
 - [x] `Screenshots.swift` (215)
 - [x] `Scrollbars.swift` (47)
 - [-] `Sharing.swift` (23)
@@ -166,11 +166,11 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 - [x] `Bookmarks.swift` (1,874)
 - [ ] `BookmarksBar.swift` (404)
-- [ ] `BookmarksFile.swift` (164)
+- [x] `BookmarksFile.swift` (164)
 - [ ] `DownloadsFloat.swift` (317)
 - [x] `Fetching.swift` (801)
 - [x] `History.swift` (912)
-- [ ] `LiveFolders.swift` (390)
+- [x] `LiveFolders.swift` (390)
 - [x] `Loot.swift` (115)
 
 ## B10 Passwords + forms — 5 files, 3,496 lines
@@ -185,7 +185,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 - [x] `Import.swift` (1,653)
 - [ ] `ImportArc.swift` (354)
-- [ ] `ImportFile.swift` (398)
+- [x] `ImportFile.swift` (398)
 - [ ] `ImportGeckoTabs.swift` (98)
 - [ ] `ImportPanel.swift` (680)
 - [ ] `ImportRecord.swift` (60)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 122 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 124 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

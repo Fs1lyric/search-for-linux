@@ -89,6 +89,7 @@ pub fn run() {
         let w = crate::windows::open(app);
         crate::links::hand(&w.browser);
         crate::links::set_launched();
+        crate::live_folders::start();
         if launcher {
             app.activate_action("launcher", None);
         }

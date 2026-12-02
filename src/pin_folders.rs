@@ -578,6 +578,15 @@ pub fn folders(space: &str) -> Vec<PinFolder> {
     })
 }
 
+/// PinFolders.bySpace: every space's folders.
+pub fn by_space() -> BTreeMap<String, Vec<PinFolder>> {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        load(&mut s);
+        s.by_space.clone()
+    })
+}
+
 /// A space's folders as they now are. True when they changed.
 pub fn set(space: &str, folders: &[PinFolder]) -> bool {
     STATE.with(|s| {
