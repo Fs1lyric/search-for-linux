@@ -23,6 +23,9 @@ pub enum Change {
     Picking,
     Offer,
     Field,
+    /// Its sound started or stopped, its video began or ended, or the
+    /// player paused it (MediaKeys.swift, Player.swift).
+    Playing,
 }
 
 pub struct Tab {
@@ -77,6 +80,14 @@ pub struct Tab {
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
     pub floating: Cell<bool>,
+    /// A video of the page's own is playing, as its document says
+    /// (MediaKeys.watch).
+    pub playing_video: Cell<bool>,
+    /// The page is making a sound (WebKitGTK's is-playing-audio).
+    pub noisy: Cell<bool>,
+    /// Paused from the player's row, and waiting for its play
+    /// (Player.swift).
+    pub stilled: Cell<bool>,
 }
 
 impl Tab {
@@ -88,6 +99,7 @@ impl Tab {
         content.register_script_message_handler(crate::dusk::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::store_relay::NAME, Some(crate::web::WORLD));
         content.register_script_message_handler(crate::swipe::NAME, Some(crate::web::WORLD));
+        content.register_script_message_handler(crate::media_keys::NAME, Some(crate::web::WORLD));
         let tab = Rc::new(Tab {
             id: crate::ids::uuid(),
             shy,
@@ -127,6 +139,9 @@ impl Tab {
             seeking_twin: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
+            playing_video: Cell::new(false),
+            noisy: Cell::new(false),
+            stilled: Cell::new(false),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
         tab.arm(None);
@@ -136,6 +151,7 @@ impl Tab {
         crate::page_drafts::hear(&tab);
         tab.hear_scroll();
         tab.hear_store();
+        tab.hear_media();
         tab
     }
 
@@ -147,7 +163,7 @@ impl Tab {
         self.watchers.borrow_mut().push(Box::new(f));
     }
 
-    fn tell(&self, c: Change) {
+    pub(crate) fn tell(&self, c: Change) {
         for w in self.watchers.borrow().iter() {
             w(self, c);
         }
@@ -225,6 +241,15 @@ impl Tab {
                 }
             }
         });
+        // The page's sound starting or stopping (Tab.ears / Tab.heard).
+        view.connect_is_playing_audio_notify({
+            let me = me.clone();
+            move |v| {
+                if let Some(t) = me.upgrade() {
+                    t.heard(v.is_playing_audio());
+                }
+            }
+        });
         view.connect_estimated_load_progress_notify({
             let me = me.clone();
             move |v| {
@@ -252,6 +277,9 @@ impl Tab {
                     }
                     if e == webkit6::LoadEvent::Committed {
                         t.reader.set(false);
+                        // The page is going: the frames that played, the
+                        // quiet timer and the player's pause with it.
+                        t.leaving_media();
                         crate::page_drafts::committed(&t.id);
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
@@ -524,6 +552,9 @@ impl Tab {
         // Whether a sideways swipe here would scroll something, asked of
         // every frame (Swipe.watch).
         c.add_script(&search(crate::swipe::WATCH, false));
+        // What plays here, and what is paused and may be muted once the tab
+        // has been quiet (MediaKeys.watch).
+        c.add_script(&search(crate::media_keys::SCRIPT, false));
         c.add_script(&webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
@@ -602,6 +633,19 @@ impl Tab {
                     Some(crate::curtain::Said::Trouble(_)) | None => {}
                 }
             });
+    }
+
+    /// What the page said of its media: whether a video of its own plays,
+    /// and which frames below it have played (MediaKeys.swift).
+    fn hear_media(&self) {
+        let me = self.me.borrow().clone();
+        self.content.connect_script_message_received(
+            Some(crate::media_keys::NAME),
+            move |_, value| {
+                let Some(t) = me.upgrade() else { return };
+                crate::media_keys::said(&t, &value.to_str());
+            },
+        );
     }
 
     /// What the page said of a sideways swipe: free, or taken by the page
