@@ -2,4 +2,6 @@
 
 pub mod files;
 pub mod keys;
+pub mod web_extension;
+
 pub use files::show_in_files;
