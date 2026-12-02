@@ -115,7 +115,7 @@ impl InternalPage {
     /// pages ported as upstream draws them (the rest are still HTML, see
     /// PLAN.md's rework list).
     pub fn native(&self) -> bool {
-        matches!(self.kind, Kind::Archive | Kind::Downloads)
+        matches!(self.kind, Kind::Archive | Kind::History | Kind::Downloads)
     }
 }
 
@@ -124,7 +124,8 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
     use gtk::prelude::*;
     match page.kind {
         Kind::Archive => crate::archive::panel(browser),
-        Kind::Downloads => crate::recall::downloads_panel(browser),
+        Kind::History => crate::recall_panels::history_panel(browser),
+        Kind::Downloads => crate::recall_panels::downloads_panel(false, None),
         _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
     }
 }
