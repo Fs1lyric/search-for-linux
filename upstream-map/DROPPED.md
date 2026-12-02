@@ -36,3 +36,10 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `FoldFrames.swift`: a Bench probe ("foldframes") that times ⌘S frame by frame in a window staged off screen through Core Animation's display link; Bench isn't ported and GTK has no off-screen staging of a mapped window.
 - `LiquidTab.swift`: macOS 26 Liquid Glass panes (SwiftUI glassEffect) under the live tab; GTK has no glass material to bend what's under it.
 - `Sharing.swift`: File › Share… opens NSSharingServicePicker (Mail, Messages, AirDrop, Notes); Linux has no system share picker or portal to hand a URL to.
+- `PageHands.swift`: everything in it (PageScripts, PageHands, PageRoom, SwitchMark) exists for
+  Bench.swift and AgentControl.swift alone — the bench is Mac-only and B14's agent was dropped by
+  the user, so nothing here would call it. Its three halves are Mac-shaped anyway: NSEvent-synthesised
+  clicks and keys handed straight to a WKWebView (headless checks here press real keys through XTEST,
+  tools/xin.py), an off-screen borderless NSWindow to lay a page out in, and a keychain mark in the
+  data-protection keychain under the app's access group, which the Secret Service has no equal of.
+  Port it with the agent, if the agent is ever wanted (2026-12-02).
