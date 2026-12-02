@@ -24,6 +24,7 @@ mod fetching;
 mod float;
 mod fold;
 mod forms;
+mod full_screen;
 mod fuzzy;
 mod glass;
 mod history;
