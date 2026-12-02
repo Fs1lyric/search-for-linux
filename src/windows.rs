@@ -109,6 +109,8 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     PEEK.with(|x| *x.borrow_mut() = Some(peek));
     let status = crate::status_line::StatusLine::new();
     stage.root.add_overlay(&status.root);
+    // Developer Mode's bar, over the page's bottom corner (DevMode.swift).
+    stage.root.add_overlay(&crate::dev_mode::bar(&browser));
     STATUS.with(|x| *x.borrow_mut() = Some(status));
     let float = crate::float::Float::new(&browser);
     FLOAT.with(|f| *f.borrow_mut() = Some(float));
@@ -775,6 +777,11 @@ fn actions(w: &Rc<Window>) {
     });
     // Search › About Search (About.swift).
     add(win, "about", crate::about::show);
+    // ⇧⌥⌘I: Developer Mode for the site in front (DevMode.swift).
+    let b1 = b.clone();
+    add(win, "developer-mode", move || {
+        crate::dev_mode::toggle_front(&b1);
+    });
     let b1 = b.clone();
     add(win, "settings", move || {
         if let Some(t) = b1

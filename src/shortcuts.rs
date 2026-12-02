@@ -629,7 +629,7 @@ pub fn all() -> &'static [Command] {
                 "Developer Mode",
                 S::View,
                 Some(KeyCombo::cmd("i").shift().option()),
-                NotYet,
+                Action("developer-mode"),
             ),
             c("tabs.back", "Back", S::Tabs, k("["), Action("back")),
             c(

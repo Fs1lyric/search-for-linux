@@ -252,6 +252,13 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .about-name { font-size: 15px; font-weight: 600; color: @search_ink; }
 .about-version { font-size: 11px; color: @search_muted; margin-top: 3px; }
 .about-copyright { font-size: 10.5px; color: @search_faint; }
+/* Developer Mode's bar over the page's corner (DevMode.swift). */
+.dev-bar { min-height: 26px; padding: 0 3px 0 9px; border-radius: 999px; background: @search_ground; box-shadow: 0 3px 12px alpha(black, 0.08), inset 0 0 0 1px @search_hairline; }
+.dev-sign { color: @search_muted; -gtk-icon-size: 10px; margin-right: 4px; }
+.dev-address { font-family: monospace; font-size: 11px; color: @search_ink; margin-right: 6px; }
+.dev-tool { min-width: 22px; min-height: 22px; padding: 0; border-radius: 6px; background: none; box-shadow: none; color: @search_muted; -gtk-icon-size: 11px; }
+.dev-tool:hover { background: @search_hover; }
+.dev-tool.on { background: @search_wash; color: @search_ink; }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 .at-rest-dim { font-size: 12.5px; color: @greys_frame_muted; }
 .at-rest-site { font-size: 12.5px; font-weight: 500; color: @search_ink; }

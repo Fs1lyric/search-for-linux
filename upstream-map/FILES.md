@@ -197,7 +197,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B12 Settings + internal pages — 19 files, 10,560 lines
 
 - [x] `About.swift` (92)
-- [ ] `DevMode.swift` (185)
+- [x] `DevMode.swift` (185)
 - [x] `Dusk.swift` (772)
 - [x] `DuskColours.swift` (825)
 - [x] `HomeGrid.swift` (57)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 133 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 134 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
