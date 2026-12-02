@@ -221,6 +221,23 @@ fn choice(id: &str) -> Option<(String, Vec<(String, String)>)> {
     })
 }
 
+/// A row's line where Linux reads differently from upstream's own, or where
+/// upstream draws a note beside the switch (ScreenshotsSwitch).
+fn detail(it: &Item) -> String {
+    if it.id == crate::screenshots::KEY {
+        return crate::screenshots::detail();
+    }
+    if it.id == "sites.styles" {
+        // SiteStylesControl's menu of the sites that have one. Taking a
+        // style off for good is clearing it in the panel until Settings is
+        // drawn as upstream's own widgets.
+        if let Some(sites) = crate::site_styles::sites_line() {
+            return format!("{} — {sites}", it.detail);
+        }
+    }
+    it.detail.clone()
+}
+
 pub fn page() -> String {
     let index: Index = serde_json::from_str(INDEX).expect("settings index");
     let mut nav = String::new();
@@ -275,7 +292,7 @@ pub fn page() -> String {
                 body += &format!(
                     r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>{d}</div></div>{control}</div>"#,
                     t = esc(&title),
-                    d = esc(&it.detail)
+                    d = esc(&detail(it))
                 );
             }
             body += "</div>";

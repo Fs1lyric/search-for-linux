@@ -30,7 +30,7 @@ pub struct Tab {
     pub shy: bool,
     pub space: std::cell::RefCell<String>,
     built: RefCell<Option<webkit6::WebView>>,
-    content: webkit6::UserContentManager,
+    pub(crate) content: webkit6::UserContentManager,
     title: RefCell<String>,
     address: RefCell<Option<String>>,
     committed: RefCell<Option<String>>,
@@ -72,6 +72,8 @@ pub struct Tab {
     /// What that box said of itself: (passwords, name, wide) (accounts.rs).
     pub field_says: Cell<(bool, bool, bool)>,
     pub reader: Cell<bool>,
+    /// A twin asked for and not yet answered (Tab.seekingTwin).
+    seeking_twin: Cell<bool>,
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
     pub floating: Cell<bool>,
@@ -122,6 +124,7 @@ impl Tab {
             field: RefCell::new(None),
             field_says: Cell::new((true, false, true)),
             reader: Cell::new(false),
+            seeking_twin: Cell::new(false),
             picking: Cell::new(false),
             floating: Cell::new(false),
         });
@@ -130,6 +133,7 @@ impl Tab {
         tab.hear_veils();
         tab.hear_forms();
         tab.hear_dusk();
+        crate::page_drafts::hear(&tab);
         tab.hear_scroll();
         tab.hear_store();
         tab
@@ -244,6 +248,7 @@ impl Tab {
                     }
                     if e == webkit6::LoadEvent::Committed {
                         t.reader.set(false);
+                        crate::page_drafts::committed(&t.id);
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
@@ -479,7 +484,13 @@ impl Tab {
     pub fn arm(&self, url: Option<&str>) {
         let host = crate::curtain::host(url.or(self.address().as_deref()));
         let css = crate::curtain::with(|c| c.css(host.as_deref(), None));
-        let key = format!("{}|{}", host.clone().unwrap_or_default(), css.len());
+        let style = crate::site_styles::with(|s| s.css(host.as_deref())).unwrap_or_default();
+        let key = format!(
+            "{}|{}|{}",
+            host.clone().unwrap_or_default(),
+            css.len(),
+            style.len()
+        );
         if self.armed.borrow().as_deref() == Some(key.as_str()) {
             return;
         }
@@ -500,7 +511,11 @@ impl Tab {
                 &[],
             )
         };
+        // At the start, so its pageshow runs ahead of the page's own
+        // (see kept_scroll.rs).
+        c.add_script(&search(crate::kept_scroll::SCRIPT, true));
         c.add_script(&search(&crate::curtain::picker(), true));
+        c.add_script(&search(crate::page_drafts::SCRIPT, false));
         c.add_script(&search(crate::float::WATCH, false));
         // Whether a sideways swipe here would scroll something, asked of
         // every frame (Swipe.watch).
@@ -531,6 +546,21 @@ impl Tab {
         }
         if !css.is_empty() {
             c.add_script(&search(&crate::curtain::style(&css), true));
+        }
+        // Your own style for this site, last in the document once there is
+        // one (see site_styles.rs).
+        if !style.is_empty() {
+            c.add_script(&search(&crate::site_styles::script(&style), true));
+        }
+        if crate::auto_scroll::on() {
+            c.add_script(&webkit6::UserScript::for_world(
+                crate::auto_scroll::SCRIPT,
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::End,
+                crate::web::WORLD,
+                &[],
+                &[],
+            ));
         }
         crate::shield::tune(c, host.as_deref());
     }
@@ -808,6 +838,12 @@ impl Tab {
         );
     }
 
+    /// The next document's scripts made again (a switch they depend on changed).
+    pub fn rearm(&self) {
+        *self.armed.borrow_mut() = None;
+        self.arm(None);
+    }
+
     /// What is hidden on this site, put on the page now.
     pub fn apply_veils(&self) {
         let host = crate::curtain::host(self.address().as_deref());
@@ -824,6 +860,11 @@ impl Tab {
         if let Some(v) = self.built() {
             v.reload();
         }
+    }
+
+    /// Whether the page holds something typed and not sent (see page_drafts.rs).
+    pub fn unsaved(&self, done: impl FnOnce(bool) + 'static) {
+        crate::page_drafts::unsaved(&self.id, self.built().as_ref(), done)
     }
 
     /// Runs a script in Search's own world on the page.
@@ -866,6 +907,95 @@ impl Tab {
             view.reload();
             return done(true);
         }
+        if !crate::prefs::with(|p| p.reads_twins()) {
+            return self.guess_reader(done);
+        }
+        // Asking the site for its markdown, which can take a moment; a
+        // second ⇧⌘R meanwhile is the same request, not another.
+        if self.seeking_twin.get() {
+            return;
+        }
+        self.seeking_twin.set(true);
+        let me = self.me.borrow().clone();
+        let page = view.uri().map(|u| u.to_string());
+        let held = view.clone();
+        view.call_async_javascript_function(
+            crate::reader::TWIN,
+            None,
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| {
+                let Some(t) = me.upgrade() else { return };
+                t.seeking_twin.set(false);
+                if t.built().as_ref() != Some(&held) {
+                    return;
+                }
+                // Gone somewhere else while the twin was on its way: it
+                // belongs to a page that isn't there any more, and so does
+                // the guess.
+                if held.uri().map(|u| u.to_string()) != page {
+                    return;
+                }
+                let found = r
+                    .ok()
+                    .and_then(|v| v.to_json(0))
+                    .and_then(|s| serde_json::from_str::<serde_json::Value>(s.as_str()).ok());
+                let said = |key: &str| {
+                    found
+                        .as_ref()
+                        .and_then(|f| f.get(key))
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.to_string())
+                };
+                let (Some(text), Some(address)) = (said("text"), said("url")) else {
+                    return t.guess_reader(done);
+                };
+                let twin = crate::markdown::page(&text, url::Url::parse(&address).ok().as_ref());
+                if twin.html.is_empty() {
+                    return t.guess_reader(done);
+                }
+                let from = match said("from") {
+                    Some(f) if f.is_empty() => "markdown".to_string(),
+                    Some(f) => format!("{f} · markdown"),
+                    None => "markdown".to_string(),
+                };
+                let args = gtk::glib::VariantDict::new(None);
+                args.insert("html", twin.html);
+                args.insert(
+                    "title",
+                    twin.title.or_else(|| said("title")).unwrap_or_default(),
+                );
+                args.insert("from", from);
+                args.insert("sheet", crate::reader::SHEET);
+                args.insert("readerLook", crate::reader::look().raw());
+                let me = t.me.borrow().clone();
+                held.call_async_javascript_function(
+                    &crate::reader::show(),
+                    Some(&args.end()),
+                    Some(crate::web::WORLD),
+                    None,
+                    gtk::gio::Cancellable::NONE,
+                    move |r| {
+                        let worked = r
+                            .ok()
+                            .is_some_and(|v| v.is_string() && v.to_str() == "read");
+                        if let (true, Some(t)) = (worked, me.upgrade()) {
+                            t.reader.set(true);
+                        }
+                        done(worked);
+                    },
+                );
+            },
+        );
+    }
+
+    /// Tab.guess: no twin (or none wanted) — the article found in the page
+    /// itself.
+    fn guess_reader(&self, done: impl FnOnce(bool) + 'static) {
+        let Some(view) = self.built() else {
+            return done(false);
+        };
         let args = gtk::glib::VariantDict::new(None);
         args.insert("sheet", crate::reader::SHEET);
         args.insert("readerLook", crate::reader::look().raw());
@@ -873,7 +1003,7 @@ impl Tab {
         view.call_async_javascript_function(
             &crate::reader::script(),
             Some(&args.end()),
-            None,
+            Some(crate::web::WORLD),
             None,
             gtk::gio::Cancellable::NONE,
             move |r| {

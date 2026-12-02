@@ -9,6 +9,20 @@ use std::cell::RefCell;
 const SHEET: &str = r#"
 window.search { background: @search_frame; color: @search_ink; }
 window.search.launcher { background: transparent; }
+.link-chooser { padding: 6px; background: @search_ground; border-radius: 14px; box-shadow: 0 8px 24px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
+.link-chooser-heading { padding: 8px 12px 6px 12px; }
+.link-chooser-title { font-size: 13px; font-weight: 600; color: @search_ink; }
+.link-chooser-address, .link-chooser-always { font-size: 12px; color: @search_muted; }
+.link-chooser-always { color: @search_ink; }
+.link-chooser-gone { font-size: 12px; color: alpha(red, 0.8); }
+.link-chooser-row { padding: 4px 12px; border-radius: 9px; }
+.link-chooser-row.hovering { background: @search_hover; }
+.link-chooser-row.marked { background: @search_wash; }
+.link-chooser-dot { min-width: 26px; min-height: 26px; border-radius: 8px; -gtk-icon-size: 12px; color: @search_muted; }
+.link-chooser-name { font-size: 13px; color: @search_ink; }
+.link-chooser-digit { font-size: 12px; color: @search_muted; }
+.link-chooser-foot { padding: 9px 12px 6px 12px; margin-top: 6px; border-top: 1px solid @search_hairline; }
+.link-chooser-keys { font-size: 10.5px; color: @search_muted; }
 window.search.edge { background: @search_ground; }
 .side { background: transparent; padding: 0 10px 0 10px; }
 .side-band { min-height: 52px; }
@@ -155,9 +169,14 @@ popover.pin-preview > contents { background: none; border: none; box-shadow: non
 popover.tab-offers > contents { background: none; border: none; box-shadow: none; padding: 8px; }
 .tab-address-field { background: none; border: none; box-shadow: none; outline: none; padding: 0; min-height: 16px; font-size: 12.5px; color: @search_ink; caret-color: @search_ink; }
 .tab-address-field > text > selection { background: alpha(@search_ink, 0.11); color: @search_ink; }
-.findbar { padding: 6px 10px; border-radius: 10px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.08), inset 0 0 0 1px @search_hairline; margin: 14px; }
-.findbar entry { background: none; border: none; box-shadow: none; min-height: 22px; font-size: 13px; color: @search_ink; }
-.findbar label { font-size: 12px; color: @search_muted; }
+.findbar { padding: 8px 8px 8px 16px; border-radius: 999px; background: @search_ground; box-shadow: 0 5px 18px alpha(black, 0.10), inset 0 0 0 1px @search_hairline; margin: 12px 14px 0 0; }
+.findbar.narrow { padding: 8px 6px 8px 10px; }
+.findbar.missed { box-shadow: 0 5px 18px alpha(black, 0.10), inset 0 0 0 1px alpha(red, 0.35); }
+.findbar entry, .findbar entry:focus-within { outline: none; background: none; border: none; box-shadow: none; min-height: 22px; padding: 0; font-size: 12.5px; color: @search_ink; }
+.findbar .find-status { font-size: 10px; font-weight: 500; font-feature-settings: "tnum"; color: @search_muted; }
+.findbar .find-status.missed { color: alpha(red, 0.8); }
+.findbar .find-step, .findbar .find-step > button { min-width: 24px; min-height: 24px; padding: 0; background: none; border: none; box-shadow: none; color: @search_muted; -gtk-icon-size: 10px; }
+.findbar .find-step.on, .findbar .find-step.on > button { color: @search_ink; }
 .question { padding: 9px 12px 9px 16px; border-radius: 20px; background: @search_ground; box-shadow: 0 6px 20px alpha(black, 0.12), inset 0 0 0 1px @search_hairline; }
 .question-text { font-size: 12.5px; color: @search_ink; }
 .question-keep { padding: 5px 11px; border-radius: 999px; background: @search_ink; color: @search_ground; border: none; box-shadow: none; font-size: 12px; min-height: 0; }
@@ -209,6 +228,14 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .at-rest-name { font-size: 12.5px; color: @search_ink; }
 .plate { background: @search_ground; border-radius: 16px; box-shadow: 0 12px 34px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
 .plate-title { font-size: 17px; font-weight: 600; color: @search_ink; }
+.hidden-row { padding: 9px 14px; }
+.hidden-row.hovering { background: @search_hover; }
+.hidden-label { font-size: 13px; color: @search_ink; }
+.hidden-note { font-size: 11.5px; color: @search_muted; }
+.style-editor-box { background: @search_wash; border-radius: 10px; }
+.style-editor, .style-editor text { background: transparent; font-size: 12px; color: @search_ink; }
+.style-corner { color: @search_faint; }
+.style-corner:hover { color: @search_muted; }
 .plate-page-title { font-size: 22px; font-weight: 600; color: @search_ink; }
 .plate-card { background: @search_ground; border-radius: 11px; box-shadow: inset 0 0 0 1px @search_hairline; }
 separator.plate-rule { min-height: 1px; background: @search_hairline; }
@@ -280,13 +307,16 @@ pub fn apply() {
         });
         provider.load_from_string(&css);
     });
-    // Pages follow the frame: prefers-color-scheme comes from here.
+    // Pages follow the frame: prefers-color-scheme comes from here. What
+    // the frame is drawing, not the raw setting — on System, GTK's own
+    // reading of the desktop can differ from system_dark()'s, and a page
+    // then called itself light inside a dark window, which left Dusk
+    // (whose script asks the page) doing nothing at all.
     if let Some(s) = gtk::Settings::default() {
-        let look = prefs::with(|p| p.look());
-        s.set_gtk_interface_color_scheme(match look {
-            Look::Light => gtk::InterfaceColorScheme::Light,
-            Look::Dark => gtk::InterfaceColorScheme::Dark,
-            Look::System => gtk::InterfaceColorScheme::Default,
+        s.set_gtk_interface_color_scheme(if dark() {
+            gtk::InterfaceColorScheme::Dark
+        } else {
+            gtk::InterfaceColorScheme::Light
         });
     }
 }

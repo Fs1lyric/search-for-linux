@@ -43,6 +43,7 @@ replaces it and shares no code with it.
 - Stuck.swift: WebKitGTK gives no view's web process id, so a stuck process can't be matched to its view.
 - Substitutions.swift: WebKitGTK has no text substitution (smart quotes, text replacement).
 - Twins.swift waits for more than one window (Windows/OneWindow).
+- Translate.swift: no on-device translator on Linux (see DROPPED.md; Bergamot is the way in).
 
 ## Stack
 

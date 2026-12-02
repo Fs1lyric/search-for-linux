@@ -74,6 +74,11 @@ pub fn run() {
         crate::internal_pages::register();
         crate::one_window::watch();
         crate::shield::compile();
+        crate::scrollbars::follow();
+        crate::auto_scroll::follow();
+        crate::wheel_glide::follow();
+        crate::screenshots::follow();
+        crate::site_styles::follow();
     });
     app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {
@@ -218,6 +223,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             });
             return;
         }
+        // `link:URL`: an address handed over as another app would.
+        "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.
         "screen" => {
             let _ = std::process::Command::new("import")

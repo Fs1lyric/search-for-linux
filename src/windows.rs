@@ -29,7 +29,9 @@ pub struct Window {
     pub side: Rc<Side>,
     pub stage: Rc<Stage>,
     pub omnibox: Rc<Omnibox>,
-    find: crate::page_find::PageFind,
+    pub find: crate::find::FindRef,
+    pub hidden: crate::hidden::HiddenRef,
+    pub style: crate::site_styles::StyleRef,
 }
 
 /// The window in front, or the last one opened (Browsers.front).
@@ -92,9 +94,13 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let side = Side::new(&browser);
     let stage = Stage::new(&browser);
     let omnibox = Omnibox::new(&browser);
-    let find = crate::page_find::PageFind::new(&browser);
+    let find = crate::find::Find::new(&browser);
     stage.root.add_overlay(&omnibox.root);
     stage.root.add_overlay(&find.root);
+    let hidden = crate::hidden::Hidden::new(&browser);
+    stage.root.add_overlay(&hidden.root);
+    let style = crate::site_styles::Style::new(&browser);
+    stage.root.add_overlay(&style.root);
     stage
         .root
         .add_overlay(&crate::tab_switcher::overlay(&browser));
@@ -231,6 +237,8 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         stage,
         omnibox,
         find,
+        hidden,
+        style,
     });
     actions(&w);
     hook_pages(&w);
@@ -430,6 +438,10 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
+        if let Some(b) = browser.upgrade() {
+            // A right-click on a picture: this app's own items (ImageMenu).
+            crate::image_menu::watch(&b, tab, view);
+        }
         STATUS.with(|x| {
             if let Some(s) = x.borrow().as_ref() {
                 s.watch(view)
@@ -642,7 +654,11 @@ fn actions(w: &Rc<Window>) {
         add(win, &format!("tab-{n}"), move || b1.select_number(n));
     }
     let f = w.find.clone();
-    add(win, "find", move || f.show());
+    let st = w.stage.clone();
+    add(win, "find", move || {
+        f.fit(Some(st.root.width()).filter(|w| *w > 0));
+        f.open_find();
+    });
     let _b1 = b.clone();
     // A page in a new tab in front (ColumnMenu's Paste and Go).
     let b1 = b.clone();
@@ -744,14 +760,16 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
+    let h1 = w.hidden.clone();
     add(win, "hidden", move || {
-        if let Some(h) = b1
-            .active()
-            .and_then(|t| crate::curtain::host(t.address().as_deref()))
-        {
-            b1.open(Some(&format!("search://hidden/{h}")), false);
-        }
+        let _ = &b1;
+        h1.toggle();
     });
+    let s1 = w.style.clone();
+    add(win, "style", move || s1.toggle());
+    let b1 = b.clone();
+    // Capture… (Snap.swift): the layer over the page, or down again.
+    add(win, "capture", move || crate::snap::toggle(&b1));
     let b1 = b.clone();
     add(win, "unhide-last", move || {
         if let Some(t) = b1.active()
