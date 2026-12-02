@@ -422,7 +422,7 @@ impl Beside {
             Some(SidePanelContent::Downloads) => {
                 // As tall as the panel, as its list is in a tab.
                 let b2 = b.clone();
-                let list = crate::recall_panels::downloads_panel(
+                let list = crate::recall::downloads_panel(
                     true,
                     Some(std::rc::Rc::new(move || b2.close_side_panel())),
                 );

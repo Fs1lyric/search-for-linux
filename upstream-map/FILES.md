@@ -124,7 +124,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `PageOutline.swift` (657)
 - [x] `PageQuestions.swift` (180)
 - [x] `Reader.swift` (622)
-- [ ] `Recall.swift` (661)
+- [x] `Recall.swift` (661)
 - [x] `Screenshots.swift` (215)
 - [x] `Scrollbars.swift` (47)
 - [-] `Sharing.swift` (23)
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 124 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 125 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
