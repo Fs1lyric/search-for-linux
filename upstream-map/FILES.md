@@ -218,24 +218,24 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B13 Extensions — 19 files, 15,792 lines
 
-- [ ] `Crx.swift` (296)
+- [x] `Crx.swift` (296)
 - [ ] `ExtensionCapture.swift` (498)
 - [ ] `ExtensionExternal.swift` (128)
 - [ ] `ExtensionFetch.swift` (953)
-- [ ] `ExtensionFiles.swift` (42)
+- [x] `ExtensionFiles.swift` (42)
 - [ ] `ExtensionNative.swift` (460)
 - [ ] `ExtensionOffscreen.swift` (285)
 - [ ] `ExtensionPageScript.swift` (271)
 - [ ] `ExtensionPopup.swift` (541)
-- [ ] `ExtensionRedirectPolicy.swift` (127)
+- [x] `ExtensionRedirectPolicy.swift` (127)
 - [ ] `ExtensionReturnNavigation.swift` (106)
-- [ ] `ExtensionSandbox.swift` (123)
-- [ ] `ExtensionShims.swift` (7,434)
+- [x] `ExtensionSandbox.swift` (123)
+- [x] `ExtensionShims.swift` (7,434)
 - [ ] `ExtensionSiteAccess.swift` (336)
 - [ ] `ExtensionSocket.swift` (187)
 - [ ] `ExtensionWatch.swift` (313)
 - [ ] `ExtensionWorkerRecovery.swift` (197)
-- [ ] `Extensions.swift` (2,950)
+- [x] `Extensions.swift` (2,950)
 - [ ] `ExtensionsUI.swift` (545)
 
 ## B14 AI + agent — 9 files, 4,544 lines
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 125 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 131 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
