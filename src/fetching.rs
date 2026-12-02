@@ -52,7 +52,21 @@ pub fn attach(session: &webkit6::NetworkSession) {
                     .and_then(|r| r.uri())
                     .map(|u| u.to_string())
                     .unwrap_or_default();
-                RECENT.with(|r| r.borrow_mut().insert(0, (dest.to_string(), url)));
+                RECENT.with(|r| r.borrow_mut().insert(0, (dest.to_string(), url.clone())));
+                // Kept in the list a browser remembers it by (Loot.swift).
+                let path = dest.to_string();
+                let name = path.rsplit('/').next().unwrap_or(&path).to_string();
+                let from = url::Url::parse(&url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(|h| h.to_lowercase()))
+                    .unwrap_or_default();
+                crate::loot::shared().borrow_mut().add(crate::loot::Keep {
+                    name,
+                    from,
+                    path,
+                    date: crate::session::now(),
+                    address: crate::loot::Keep::address(Some(&url)),
+                });
             }
         });
     });
