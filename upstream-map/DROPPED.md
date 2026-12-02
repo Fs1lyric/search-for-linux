@@ -54,3 +54,9 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   script, the slices, the marks, Show Original, the sign and the menu — does nothing without an
   engine, so the whole file waits for one. To pick it up: port the script and PageTranslator as they
   are, and put Bergamot (or another local model runner) where TranslationSession is (2026-12-02).
+- `FullScreenReturn.swift`: macOS lends a full-screen page to WebKit's own window in a Space of its own, and this brings that window back after ⌘Tab. WebKitGTK fills the browser's own window instead, and Wayland has no Spaces and no window to raise, so there is nothing to come back to.
+- `FullScreenReveal.swift`: pushes the tab strip down by however far macOS's menu bar and title bar have slid over the window in full screen. There is no menu bar over a full-screen window on Linux, and GTK slides nothing down.
+- `NativePiP.swift`: hands the playing video to WebKit's own picture-in-picture window, the one Safari uses. WebKitGTK has no such window; Search's own floating window (float ← Float.swift, ported) is the only one on Linux, so the Settings choice between them has one side.
+- `LiveRate.swift`: works around CoreMedia tearing the sound down and building it again whenever a live player's speed crosses exactly 1. That is a macOS media stack bug; GStreamer, which WebKitGTK plays through, changes rate without it.
+- `PaceFrames.swift`: times every display frame of a swipe or scroll in a window drawn but never seen, for the bench. It is test-run-only, driven by Bench.swift (Mac-only, dropped) through FoldFrames.stage (dropped already).
+- `FrameRate.swift`: lets a page animate at 120 Hz on a screen that can, where WebKit holds it to 60. WebKitGTK has no setting for a page's animation rate — it follows the GdkFrameClock of the monitor it is on — so there is nothing to choose between.

@@ -247,6 +247,22 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
     plate.rs panel costs nothing. Settings, History, Downloads, Bookmarks and Passwords are still HTML.
     That is now a memory job as well as a fidelity one.
 
+- 2026-12-02 (2): the first native page, and B08 read through. loot ← Loot.swift + recall ← Recall.swift's
+  When and DownloadsPanel: `search://downloads` is GTK widgets in its tab now, not an HTML page, and three
+  of those tabs are 12 processes where they were 30. downloads.json is upstream's own file. Owed on it:
+  FetchRow and the "Current downloads" card, which wait on FetchEntry (Fetching.swift's second half), and
+  Recall.swift's HistoryPanel, which is the same job for `search://history` — the Row, the day captions
+  and the Clear… foot, all of it in the file already read for this.
+  **B08 is mostly not portable, which the line counts hid.** Read in full: FullScreenReturn (macOS Spaces
+  and ⌘Tab), FullScreenReveal (the menu bar sliding over a full-screen window), NativePiP (WebKit's own
+  PiP window; our float ← Float.swift is the only one on Linux), LiveRate (a CoreMedia bug GStreamer
+  doesn't have), PaceFrames (bench-only, and FoldFrames is dropped) and FrameRate (WebKitGTK has no
+  page animation-rate setting) are all in DROPPED.md now. What is left of the batch and worth porting:
+  **FullScreenEscape** (422, Esc twice to leave a page's full screen, with the reminder over the video),
+  **MediaKeys** (153, a paused tab giving the keys back — MPRIS here, not Now Playing) and **Player**
+  (164, what plays in another tab at the foot of the column, with its pause). video_keys ← VideoKeys is
+  done.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
