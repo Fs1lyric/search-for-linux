@@ -129,9 +129,8 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
 }
 
 pub fn register() {
-    let Some(ctx) = webkit6::WebContext::default() else {
-        return;
-    };
+    // Search's own context, not WebContext::default(): see web::context.
+    let ctx = crate::web::context();
     ctx.register_uri_scheme(SCHEME, |req| {
         let path = req.uri().map(|u| u.to_string()).unwrap_or_default();
         let page = path

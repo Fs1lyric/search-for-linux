@@ -19,6 +19,11 @@ thread_local! {
 /// The store for a space: cookies, sign-ins and caches kept under the data
 /// folder (a test world has its own folder, so its own store).
 pub fn session(space: &str) -> webkit6::NetworkSession {
+    session_of(&key(space))
+}
+
+/// Which store a space draws on: its own, its profile's, or the shared one.
+fn key(space: &str) -> String {
     // Only a space signed out of the others has a store of its own; every
     // other space shares its profile's (Profiles.store). Personal's is the
     // store there always was; another profile's is a folder of its own, so
@@ -28,13 +33,17 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
     let profile = here
         .map(|s| s.profile_id())
         .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string());
-    let key = if own {
+    if own {
         space.to_string()
     } else if profile == crate::profiles::PERSONAL_ID {
         "shared".to_string()
     } else {
         profile.clone()
-    };
+    }
+}
+
+fn session_of(key: &str) -> webkit6::NetworkSession {
+    let key = key.to_string();
     SESSIONS.with(|s| {
         s.borrow_mut()
             .entry(key.clone())
@@ -72,6 +81,56 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
     })
 }
 
+/// How much memory the pages may have before WebKit starts giving it back,
+/// and when it starts: Linux-only.
+///
+/// A Mac tells every app when memory runs short (Sleep.swift listens for it),
+/// and WebKit on a Mac hears it too. Nothing tells a Linux process that, so
+/// WebKitGTK only watches its own use, and only if it's told a limit — left
+/// alone it keeps every cache it has made until the kernel kills something.
+/// The limit is half of what the machine has, so a 4 GiB laptop lets the
+/// pages have 2 GiB: at a third of that WebKit lets go of what it can spare,
+/// at half it clears caches hard. `kill_threshold` stays off — a page dying
+/// to save memory is upstream's `Stuck`, not this.
+fn pressure() -> webkit6::MemoryPressureSettings {
+    let mut settings = webkit6::MemoryPressureSettings::new();
+    settings.set_memory_limit(platform_memory_limit());
+    settings.set_conservative_threshold(0.33);
+    settings.set_strict_threshold(0.5);
+    settings.set_poll_interval(30.0);
+    settings
+}
+
+/// Half of the machine's memory, in MiB, between 512 MiB and 8 GiB.
+fn platform_memory_limit() -> u32 {
+    let total = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|l| l.strip_prefix("MemTotal:"))
+                .and_then(|rest| rest.split_whitespace().next()?.parse::<u64>().ok())
+        })
+        .unwrap_or(4 * 1024 * 1024);
+    ((total / 1024 / 2) as u32).clamp(512, 8 * 1024)
+}
+
+/// The context every page is made on: the default one, but made ourselves so
+/// it can be given the memory limit above (it can only be set as a context is
+/// made). search:// is registered on it (InternalPages).
+pub fn context() -> webkit6::WebContext {
+    thread_local! {
+        static CONTEXT: webkit6::WebContext = {
+            // Said once, before any network process starts, and it holds for
+            // every session made after.
+            webkit6::NetworkSession::set_memory_pressure_settings(&mut pressure());
+            webkit6::WebContext::builder()
+                .memory_pressure_settings(&pressure())
+                .build()
+        };
+    }
+    CONTEXT.with(|c| c.clone())
+}
+
 /// Media that waits for a click: everything, or only sound (upstream's
 /// `playback`).
 pub fn waits_for_play() -> bool {
@@ -98,6 +157,20 @@ pub fn settings(shy: bool) -> webkit6::Settings {
 }
 
 /// A page, made as Search makes them.
+///
+/// Every page of one space is given that space's session, so they share its
+/// cookies, caches and sign-ins; a private tab gets an ephemeral one of its
+/// own (upstream's ephemeral store).
+///
+/// Each page still gets a web process of its own, and that is not something
+/// to fix: pages made beside each other (`related-view`) do start in one
+/// process, but WebKitGTK moves a page to its own process as soon as it
+/// navigates, exactly as WebKit on a Mac does, so tabs anyone has actually
+/// loaded are one process each either way — measured, 2026-12-02, five
+/// loaded tabs are five web processes with or without it. Making every tab
+/// beside the last would also put them all in one browsing context group,
+/// where a page's `window.open(..., "name")` could reach a tab it has
+/// nothing to do with. So: one page, one process, as upstream has it.
 pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> webkit6::WebView {
     let session = if shy {
         webkit6::NetworkSession::new_ephemeral()
@@ -105,6 +178,7 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
         session(space)
     };
     let view: webkit6::WebView = gtk::glib::Object::builder()
+        .property("web-context", context())
         .property("network-session", &session)
         .property("settings", settings(shy))
         .property("user-content-manager", content)
@@ -112,4 +186,58 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
     view.set_vexpand(true);
     view.set_hexpand(true);
     view
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two pages of one space are on one store: the same session object,
+    /// not two folders of cookies.
+    #[test]
+    fn pages_of_one_space_share() {
+        crate::move_picked::tests::on_webkit(|| {
+            let content = webkit6::UserContentManager::new();
+            let first = view(false, "personal", &content);
+            let second = view(false, "personal", &content);
+            assert_eq!(
+                first.network_session().map(|s| s.as_ptr()),
+                second.network_session().map(|s| s.as_ptr()),
+                "both pages are on the space's one store"
+            );
+        });
+    }
+
+    /// Half the machine's memory, inside the bounds, whatever it reads.
+    #[test]
+    fn the_memory_limit_is_a_share_of_the_machine() {
+        let limit = platform_memory_limit();
+        assert!((512..=8 * 1024).contains(&limit), "{limit} MiB");
+        let total = std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|t| {
+                t.lines()
+                    .find_map(|l| l.strip_prefix("MemTotal:"))
+                    .and_then(|r| r.split_whitespace().next()?.parse::<u64>().ok())
+            })
+            .unwrap_or(0);
+        if (1024 * 1024..16 * 1024 * 1024).contains(&total) {
+            assert_eq!(u64::from(limit), total / 1024 / 2);
+        }
+    }
+
+    /// A private tab shares nothing: its own ephemeral store, its own process.
+    #[test]
+    fn a_private_page_is_on_its_own() {
+        crate::move_picked::tests::on_webkit(|| {
+            let content = webkit6::UserContentManager::new();
+            let open = view(false, "personal", &content);
+            let shy = view(true, "personal", &content);
+            assert_ne!(
+                open.network_session().map(|s| s.as_ptr()),
+                shy.network_session().map(|s| s.as_ptr())
+            );
+            assert!(shy.network_session().is_some_and(|s| s.is_ephemeral()));
+        });
+    }
 }
