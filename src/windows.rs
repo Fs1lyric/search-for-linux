@@ -768,6 +768,9 @@ fn actions(w: &Rc<Window>) {
     let s1 = w.style.clone();
     add(win, "style", move || s1.toggle());
     let b1 = b.clone();
+    // Capture… (Snap.swift): the layer over the page, or down again.
+    add(win, "capture", move || crate::snap::toggle(&b1));
+    let b1 = b.clone();
     add(win, "unhide-last", move || {
         if let Some(t) = b1.active()
             && let Some(h) = crate::curtain::host(t.address().as_deref())
