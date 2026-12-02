@@ -45,10 +45,10 @@ pub fn sleep_after() -> f64 {
 /// power-profiles-daemon sets it, says `low-power`; failing that, a laptop
 /// running on its battery.
 pub fn saving_power() -> bool {
-    if let Ok(profile) = std::fs::read_to_string("/sys/firmware/acpi/platform_profile") {
-        if profile.trim() == "low-power" {
-            return true;
-        }
+    if let Ok(profile) = std::fs::read_to_string("/sys/firmware/acpi/platform_profile")
+        && profile.trim() == "low-power"
+    {
+        return true;
     }
     let Ok(supplies) = std::fs::read_dir("/sys/class/power_supply") else {
         return false;
@@ -100,11 +100,11 @@ pub fn squeeze() -> Squeeze {
         .unwrap_or(Squeeze::None)
 }
 
+/// The tabs still to go to sleep, in the order they go.
+type Resting = std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<TabRef>>>;
+
 /// The next tab on the list asleep, then the one after it.
-fn next_to_sleep(
-    rest: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<TabRef>>>,
-    wait: f64,
-) {
+fn next_to_sleep(rest: Resting, wait: f64) {
     let Some(tab) = rest.borrow_mut().pop_front() else {
         return;
     };
@@ -131,7 +131,7 @@ fn next_to_sleep(
         go();
     });
     // A page that never answers doesn't stop the rest.
-    gtk::glib::timeout_add_seconds_local_once(3, move || onward());
+    gtk::glib::timeout_add_seconds_local_once(3, onward);
 }
 
 pub fn keeps_awake(tab: &TabRef) -> bool {
@@ -214,9 +214,7 @@ impl Browser {
         // idle tab pictured together asked for the most memory in the very
         // moment there was the least. A page that never answers holds up the
         // rest for a moment at most.
-        let rest = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::from(
-            idle,
-        )));
+        let rest: Resting = std::rc::Rc::new(std::cell::RefCell::new(idle.into()));
         next_to_sleep(rest, wait);
     }
 
