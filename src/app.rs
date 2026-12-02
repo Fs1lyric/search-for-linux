@@ -224,6 +224,28 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             });
             return;
         }
+        // `media:WHAT ID`: a tab heard playing or quiet, as WebKitGTK's
+        // is-playing-audio would say it (upstream's Bench "sound" step).
+        // Sound itself can't be played in a headless run, so this is how
+        // the player's row is driven there. noisy|quiet|still|play|away.
+        "media" => {
+            let (what, id) = arg.split_once(' ').unwrap_or((&arg, "@active"));
+            let id = if id == "@active" {
+                w.browser.active().map(|t| t.id.clone()).unwrap_or_default()
+            } else {
+                id.to_string()
+            };
+            if let Some(tab) = w.browser.tab(&id) {
+                match what {
+                    "noisy" => tab.heard(true),
+                    "quiet" => tab.heard(false),
+                    "still" => tab.still(),
+                    "play" => tab.play_again(),
+                    "away" => tab.hand_pause(),
+                    _ => {}
+                }
+            }
+        }
         // `link:URL`: an address handed over as another app would.
         "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.

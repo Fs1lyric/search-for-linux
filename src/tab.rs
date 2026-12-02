@@ -280,6 +280,7 @@ impl Tab {
                         // The page is going: the frames that played, the
                         // quiet timer and the player's pause with it.
                         t.leaving_media();
+                        t.hand_pause();
                         crate::page_drafts::committed(&t.id);
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
@@ -499,6 +500,14 @@ impl Tab {
     }
 
     fn discard(&self) {
+        // The page goes: the frames that played, the quiet timer and the
+        // player's pause with it (MediaKeys.leaving, Player.swift).
+        self.leaving_media();
+        self.hand_pause();
+        self.noisy.set(false);
+        self.playing_video.set(false);
+        // Quiet now, so the player's row lets it go (Browser.heard).
+        self.tell(Change::Playing);
         let built = self.built.borrow_mut().take();
         if let Some(v) = built {
             v.terminate_web_process();

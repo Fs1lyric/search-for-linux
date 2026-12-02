@@ -227,6 +227,13 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .esc-reminder { padding: 0 18px; min-height: 36px; border-radius: 999px; background: alpha(black, 0.72); color: white; font-size: 14px; font-weight: 500; opacity: 1; transition: opacity 200ms ease-out; }
 .esc-reminder.fading { opacity: 0; }
 .esc-reminder .esc-key { margin: 0 2px; font-size: 12px; font-weight: 600; padding: 0 6px; min-height: 20px; border-radius: 5px; box-shadow: inset 0 0 0 1px alpha(white, 0.6); }
+/* What plays in another tab, at the foot of the column (Player.swift). */
+.player-holder { padding: 0 8px 4px 8px; }
+.player-row { padding: 0 7px 0 10px; border-radius: 9px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.player-row:hover { background: @search_hover; }
+.player-title { font-size: 12.5px; color: @search_muted; }
+.player-button { min-width: 15px; min-height: 15px; padding: 0; border-radius: 999px; background: none; box-shadow: none; color: @search_muted; -gtk-icon-size: 9px; }
+.player-button:hover { background: alpha(@search_ink, 0.07); }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 .at-rest-dim { font-size: 12.5px; color: @greys_frame_muted; }
 .at-rest-site { font-size: 12.5px; font-weight: 500; color: @search_ink; }

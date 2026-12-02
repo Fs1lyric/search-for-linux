@@ -211,6 +211,8 @@ impl Side {
         crate::column_menu::attach(&scroller);
         crate::column_menu::attach(&handle);
 
+        // What plays in another tab, above the doors (Player.swift).
+        root.append(&crate::player::row(browser));
         // The foot: Settings, and the spaces' buttons with + for a new one.
         let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         foot.add_css_class("side-foot");
