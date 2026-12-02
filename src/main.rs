@@ -103,6 +103,7 @@ fn main() {
 mod auto_scroll;
 mod find;
 mod hidden;
+mod image_menu;
 mod kept_scroll;
 mod link_chooser;
 mod link_chooser_panel;
