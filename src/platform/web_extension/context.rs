@@ -161,7 +161,11 @@ impl Context {
 
     /// chrome-extension://<id>/
     pub fn base_url(&self) -> String {
-        format!("{}://{}/", crate::extensions::SCHEME, self.unique_identifier)
+        format!(
+            "{}://{}/",
+            crate::extensions::SCHEME,
+            self.unique_identifier
+        )
     }
 
     pub fn url_for(&self, path: &str) -> String {
@@ -171,7 +175,8 @@ impl Context {
     /// Whether an address is one of this extension's own pages.
     pub fn owns(&self, url: &str) -> bool {
         url::Url::parse(url).is_ok_and(|u| {
-            (u.scheme() == crate::extensions::SCHEME || u.scheme() == crate::extensions::FORMER_SCHEME)
+            (u.scheme() == crate::extensions::SCHEME
+                || u.scheme() == crate::extensions::FORMER_SCHEME)
                 && u.host_str() == Some(self.unique_identifier.as_str())
         })
     }
@@ -186,8 +191,15 @@ impl Context {
         self.permissions.borrow().status(permission)
     }
 
-    pub fn set_permission_status(&self, permission: &str, status: PermissionStatus, until: Option<f64>) {
-        self.permissions.borrow_mut().set_status(permission, status, until);
+    pub fn set_permission_status(
+        &self,
+        permission: &str,
+        status: PermissionStatus,
+        until: Option<f64>,
+    ) {
+        self.permissions
+            .borrow_mut()
+            .set_status(permission, status, until);
     }
 
     pub fn has_permission(&self, permission: &str) -> bool {
@@ -204,13 +216,26 @@ impl Context {
     }
 
     pub fn denied_permission_match_patterns(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.permissions.borrow().denied_patterns.keys().cloned().collect();
+        let mut out: Vec<String> = self
+            .permissions
+            .borrow()
+            .denied_patterns
+            .keys()
+            .cloned()
+            .collect();
         out.sort();
         out
     }
 
-    pub fn set_permission_match_pattern_status(&self, pattern: &str, status: PermissionStatus, until: Option<f64>) {
-        self.permissions.borrow_mut().set_pattern_status(pattern, status, until);
+    pub fn set_permission_match_pattern_status(
+        &self,
+        pattern: &str,
+        status: PermissionStatus,
+        until: Option<f64>,
+    ) {
+        self.permissions
+            .borrow_mut()
+            .set_pattern_status(pattern, status, until);
     }
 
     /// The patterns in force: what was granted, as patterns.
@@ -265,7 +290,11 @@ impl Context {
     }
 
     pub fn background_page(&self) -> Option<Page> {
-        self.pages.borrow().iter().find(|p| p.kind == "background").cloned()
+        self.pages
+            .borrow()
+            .iter()
+            .find(|p| p.kind == "background")
+            .cloned()
     }
 
     pub fn has_background_content(&self) -> bool {
@@ -317,7 +346,10 @@ impl Context {
     pub fn action_state(&self, tab: Option<&str>) -> ActionState {
         let action = self.action.borrow();
         let all = action.get(&None).cloned().unwrap_or_default();
-        let mine = tab.and_then(|t| action.get(&Some(t.to_string()))).cloned().unwrap_or_default();
+        let mine = tab
+            .and_then(|t| action.get(&Some(t.to_string())))
+            .cloned()
+            .unwrap_or_default();
         ActionState {
             title: mine.title.or(all.title),
             badge_text: mine.badge_text.or(all.badge_text),
@@ -373,7 +405,10 @@ mod tests {
     #[test]
     fn its_own_pages_are_always_its_own() {
         let c = context();
-        assert_eq!(c.base_url(), "chrome-extension://abcdefghijklmnopabcdefghijklmnop/");
+        assert_eq!(
+            c.base_url(),
+            "chrome-extension://abcdefghijklmnopabcdefghijklmnop/"
+        );
         assert!(c.owns(&c.url_for("popup.html")));
         assert!(c.owns("webkit-extension://abcdefghijklmnopabcdefghijklmnop/p.html"));
         assert!(!c.owns("chrome-extension://other/p.html"));
@@ -403,7 +438,10 @@ mod tests {
         assert!(html.contains("<script src=\"/bg.js\"></script>"), "{html}");
         assert!(html.contains(super::super::controller::RUNTIME_FILE));
         assert!(html.contains(crate::extension_shims::FILE));
-        assert_eq!(c.background_path().as_deref(), Some(super::super::controller::BACKGROUND_PAGE));
+        assert_eq!(
+            c.background_path().as_deref(),
+            Some(super::super::controller::BACKGROUND_PAGE)
+        );
         let _ = std::fs::remove_dir_all(&c.web_extension.folder);
     }
 

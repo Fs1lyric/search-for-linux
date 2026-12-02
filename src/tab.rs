@@ -159,7 +159,9 @@ impl Tab {
         crate::page_drafts::hear(&tab);
         crate::popup_gesture::install(&tab.content, &tab.id);
         let me = Rc::downgrade(&tab);
-        crate::pointer_lock::install(&tab.content, move || me.upgrade().and_then(|t| t.built.borrow().clone()));
+        crate::pointer_lock::install(&tab.content, move || {
+            me.upgrade().and_then(|t| t.built.borrow().clone())
+        });
         tab.hear_scroll();
         tab.hear_store();
         tab.hear_media();

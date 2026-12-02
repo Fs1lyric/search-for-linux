@@ -119,7 +119,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     crate::accounts::keys(&window, &browser);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
     stage.root.add_overlay(&announcement());
-    stage.root.add_overlay(&crate::pointer_lock::shared().pill(&stage.root));
+    stage
+        .root
+        .add_overlay(&crate::pointer_lock::shared().pill(&stage.root));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
@@ -417,9 +419,7 @@ fn hook_pages(w: &Rc<Window>) {
                     })
                     .unwrap_or_default();
                 if !b.popups_allowed(&opener, &scheme, &host, top.as_deref()) {
-                    opener.note_blocked(
-                        action.request().and_then(|r| r.uri()).as_deref(),
-                    );
+                    opener.note_blocked(action.request().and_then(|r| r.uri()).as_deref());
                     return None;
                 }
             }
@@ -990,7 +990,9 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add_id(win, "pin-folder-delete", move |id| b1.delete_pin_folder(id));
     let b1 = b.clone();
-    add(win, "live-folder-new-top", move || crate::live_folders::ask(&b1, None));
+    add(win, "live-folder-new-top", move || {
+        crate::live_folders::ask(&b1, None)
+    });
     let b1 = b.clone();
     add_id(win, "live-folder-new-in", move |id| {
         crate::live_folders::ask(&b1, Some(id))

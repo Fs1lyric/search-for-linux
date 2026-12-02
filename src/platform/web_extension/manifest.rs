@@ -45,7 +45,12 @@ impl ContentScript {
         let list = |k: &str| -> Vec<String> {
             v.get(k)
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(String::from)
+                        .collect()
+                })
                 .unwrap_or_default()
         };
         ContentScript {
@@ -90,7 +95,10 @@ pub enum Background {
     /// Manifest V3's service worker: one script, perhaps a module.
     Worker { script: String, module: bool },
     /// Manifest V2's scripts, run in one generated page.
-    Scripts { scripts: Vec<String>, persistent: bool },
+    Scripts {
+        scripts: Vec<String>,
+        persistent: bool,
+    },
     /// Manifest V2's own page.
     Page { page: String, persistent: bool },
 }
@@ -107,10 +115,12 @@ pub struct WebExtension {
 
 impl WebExtension {
     pub fn load(folder: &Path) -> Result<WebExtension, LoadError> {
-        let text = std::fs::read_to_string(folder.join("manifest.json")).map_err(|_| LoadError::NoManifest)?;
+        let text = std::fs::read_to_string(folder.join("manifest.json"))
+            .map_err(|_| LoadError::NoManifest)?;
         // Chrome accepts a byte-order mark and comments in manifest.json.
         let text = strip_comments(text.trim_start_matches('\u{feff}'));
-        let raw: Value = serde_json::from_str(&text).map_err(|e| LoadError::BadManifest(e.to_string()))?;
+        let raw: Value =
+            serde_json::from_str(&text).map_err(|e| LoadError::BadManifest(e.to_string()))?;
         if !raw.is_object() {
             return Err(LoadError::BadManifest("not an object".into()));
         }
@@ -118,10 +128,15 @@ impl WebExtension {
         if !matches!(version, Some(2) | Some(3)) {
             return Err(LoadError::Unsupported(format!(
                 "Manifest version {} isn't one Search runs",
-                version.map(|v| v.to_string()).unwrap_or_else(|| "none".into())
+                version
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "none".into())
             )));
         }
-        let default_locale = raw.get("default_locale").and_then(Value::as_str).map(String::from);
+        let default_locale = raw
+            .get("default_locale")
+            .and_then(Value::as_str)
+            .map(String::from);
         let messages = messages(folder, default_locale.as_deref());
         let manifest = localized(&raw, &messages);
         Ok(WebExtension {
@@ -134,11 +149,17 @@ impl WebExtension {
     }
 
     fn str(&self, key: &str) -> Option<String> {
-        self.manifest.get(key).and_then(Value::as_str).map(String::from)
+        self.manifest
+            .get(key)
+            .and_then(Value::as_str)
+            .map(String::from)
     }
 
     pub fn manifest_version(&self) -> i64 {
-        self.manifest.get("manifest_version").and_then(Value::as_i64).unwrap_or(3)
+        self.manifest
+            .get("manifest_version")
+            .and_then(Value::as_i64)
+            .unwrap_or(3)
     }
 
     pub fn display_name(&self) -> String {
@@ -146,11 +167,14 @@ impl WebExtension {
     }
 
     pub fn display_short_name(&self) -> String {
-        self.str("short_name").unwrap_or_else(|| self.display_name())
+        self.str("short_name")
+            .unwrap_or_else(|| self.display_name())
     }
 
     pub fn display_version(&self) -> String {
-        self.str("version_name").or_else(|| self.str("version")).unwrap_or_default()
+        self.str("version_name")
+            .or_else(|| self.str("version"))
+            .unwrap_or_default()
     }
 
     pub fn version(&self) -> String {
@@ -226,7 +250,12 @@ impl WebExtension {
         self.manifest
             .get(key)
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -249,7 +278,11 @@ impl WebExtension {
     /// and every content script's matches (Chrome grants those too).
     pub fn requested_match_patterns(&self) -> Vec<String> {
         let mut out: Vec<String> = self.strings("host_permissions");
-        out.extend(self.strings("permissions").into_iter().filter(|p| is_pattern(p)));
+        out.extend(
+            self.strings("permissions")
+                .into_iter()
+                .filter(|p| is_pattern(p)),
+        );
         for script in self.content_scripts() {
             out.extend(script.matches);
         }
@@ -260,7 +293,11 @@ impl WebExtension {
 
     pub fn optional_match_patterns(&self) -> Vec<String> {
         let mut out = self.strings("optional_host_permissions");
-        out.extend(self.strings("optional_permissions").into_iter().filter(|p| is_pattern(p)));
+        out.extend(
+            self.strings("optional_permissions")
+                .into_iter()
+                .filter(|p| is_pattern(p)),
+        );
         out
     }
 
@@ -274,7 +311,10 @@ impl WebExtension {
 
     pub fn background(&self) -> Option<Background> {
         let b = self.manifest.get("background")?;
-        let persistent = b.get("persistent").and_then(Value::as_bool).unwrap_or(self.manifest_version() == 2);
+        let persistent = b
+            .get("persistent")
+            .and_then(Value::as_bool)
+            .unwrap_or(self.manifest_version() == 2);
         if let Some(script) = b.get("service_worker").and_then(Value::as_str) {
             return Some(Background::Worker {
                 script: script.to_string(),
@@ -282,17 +322,28 @@ impl WebExtension {
             });
         }
         if let Some(page) = b.get("page").and_then(Value::as_str) {
-            return Some(Background::Page { page: page.to_string(), persistent });
+            return Some(Background::Page {
+                page: page.to_string(),
+                persistent,
+            });
         }
         let scripts: Vec<String> = b
             .get("scripts")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
             .unwrap_or_default();
         if scripts.is_empty() {
             return None;
         }
-        Some(Background::Scripts { scripts, persistent })
+        Some(Background::Scripts {
+            scripts,
+            persistent,
+        })
     }
 
     pub fn has_background_content(&self) -> bool {
@@ -384,7 +435,9 @@ fn strip_comments(text: &str) -> String {
 fn messages(folder: &Path, default_locale: Option<&str>) -> HashMap<String, Value> {
     let mut out = HashMap::new();
     let read = |locale: &str| -> Option<Map<String, Value>> {
-        let text = std::fs::read_to_string(folder.join("_locales").join(locale).join("messages.json")).ok()?;
+        let text =
+            std::fs::read_to_string(folder.join("_locales").join(locale).join("messages.json"))
+                .ok()?;
         serde_json::from_str::<Value>(&strip_comments(text.trim_start_matches('\u{feff}')))
             .ok()?
             .as_object()
@@ -427,7 +480,12 @@ pub fn ui_language() -> String {
 pub fn message(messages: &HashMap<String, Value>, name: &str, substitutions: &[String]) -> String {
     let lower = name.to_lowercase();
     match lower.as_str() {
-        "@@extension_id" | "@@ui_locale" | "@@bidi_dir" | "@@bidi_reversed_dir" | "@@bidi_start_edge" | "@@bidi_end_edge" => {
+        "@@extension_id"
+        | "@@ui_locale"
+        | "@@bidi_dir"
+        | "@@bidi_reversed_dir"
+        | "@@bidi_start_edge"
+        | "@@bidi_end_edge" => {
             return match lower.as_str() {
                 "@@ui_locale" => ui_language().replace('-', "_"),
                 "@@bidi_dir" => "ltr".into(),
@@ -442,7 +500,11 @@ pub fn message(messages: &HashMap<String, Value>, name: &str, substitutions: &[S
     let Some(entry) = messages.get(&lower) else {
         return String::new();
     };
-    let mut text = entry.get("message").and_then(Value::as_str).unwrap_or("").to_string();
+    let mut text = entry
+        .get("message")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     // Named placeholders: $name$ → its content, which may be $1.
     if let Some(placeholders) = entry.get("placeholders").and_then(Value::as_object) {
         for (key, p) in placeholders {
@@ -511,7 +573,11 @@ fn localized(v: &Value, messages: &HashMap<String, Value>) -> Value {
             Value::String(out)
         }
         Value::Array(a) => Value::Array(a.iter().map(|x| localized(x, messages)).collect()),
-        Value::Object(m) => Value::Object(m.iter().map(|(k, x)| (k.clone(), localized(x, messages))).collect()),
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| (k.clone(), localized(x, messages)))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -533,19 +599,34 @@ mod tests {
     #[test]
     fn names_come_from_the_default_locale() {
         let root = package(&[
-            ("manifest.json", r#"{"manifest_version":3,"name":"__MSG_appName__","version":"1.2","default_locale":"en", // a comment
+            (
+                "manifest.json",
+                r#"{"manifest_version":3,"name":"__MSG_appName__","version":"1.2","default_locale":"en", // a comment
               "action":{"default_popup":"popup.html"},"background":{"service_worker":"bg.js","type":"module"},
               "permissions":["storage","tabs"],"host_permissions":["https://*/*"],
-              "content_scripts":[{"matches":["*://*.example.com/*"],"js":["c.js"],"run_at":"document_start"}]}"#),
-            ("_locales/en/messages.json", r#"{"appName":{"message":"Hello $who$","placeholders":{"who":{"content":"$1"}}}}"#),
+              "content_scripts":[{"matches":["*://*.example.com/*"],"js":["c.js"],"run_at":"document_start"}]}"#,
+            ),
+            (
+                "_locales/en/messages.json",
+                r#"{"appName":{"message":"Hello $who$","placeholders":{"who":{"content":"$1"}}}}"#,
+            ),
         ]);
         let e = WebExtension::load(&root).unwrap();
         assert_eq!(e.display_name(), "Hello ");
         assert_eq!(e.message("appName", &["you".into()]), "Hello you");
         assert_eq!(e.default_popup().as_deref(), Some("popup.html"));
-        assert_eq!(e.background(), Some(Background::Worker { script: "bg.js".into(), module: true }));
+        assert_eq!(
+            e.background(),
+            Some(Background::Worker {
+                script: "bg.js".into(),
+                module: true
+            })
+        );
         assert_eq!(e.requested_permissions(), vec!["storage", "tabs"]);
-        assert_eq!(e.requested_match_patterns(), vec!["*://*.example.com/*", "https://*/*"]);
+        assert_eq!(
+            e.requested_match_patterns(),
+            vec!["*://*.example.com/*", "https://*/*"]
+        );
         assert_eq!(e.content_scripts()[0].run_at, "document_start");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -553,7 +634,10 @@ mod tests {
     #[test]
     fn only_manifest_two_and_three_load() {
         let root = package(&[("manifest.json", r#"{"manifest_version":1,"name":"x"}"#)]);
-        assert!(matches!(WebExtension::load(&root), Err(LoadError::Unsupported(_))));
+        assert!(matches!(
+            WebExtension::load(&root),
+            Err(LoadError::Unsupported(_))
+        ));
         let _ = std::fs::remove_dir_all(root);
         let root = package(&[]);
         assert_eq!(WebExtension::load(&root).err(), Some(LoadError::NoManifest));
@@ -562,7 +646,13 @@ mod tests {
     #[test]
     fn icons_pick_the_smallest_big_enough() {
         let icons = serde_json::json!({"16": "a.png", "48": "b.png", "128": "c.png"});
-        assert_eq!(WebExtension::icon_path(Some(&icons), 32).as_deref(), Some("b.png"));
-        assert_eq!(WebExtension::icon_path(Some(&icons), 256).as_deref(), Some("c.png"));
+        assert_eq!(
+            WebExtension::icon_path(Some(&icons), 32).as_deref(),
+            Some("b.png")
+        );
+        assert_eq!(
+            WebExtension::icon_path(Some(&icons), 256).as_deref(),
+            Some("c.png")
+        );
     }
 }

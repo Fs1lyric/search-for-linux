@@ -1356,7 +1356,9 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                             );
                             menu.append_item(&i);
                         }
-                        None => menu.append(Some("New Live Folder…"), Some("win.live-folder-new-top")),
+                        None => {
+                            menu.append(Some("New Live Folder…"), Some("win.live-folder-new-top"))
+                        }
                     }
                 }
                 if takes && crate::browser_pin_folders::shows_pin_folders() {

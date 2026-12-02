@@ -18,11 +18,17 @@ pub enum PermissionStatus {
 
 impl PermissionStatus {
     pub fn granted(self) -> bool {
-        matches!(self, PermissionStatus::GrantedImplicitly | PermissionStatus::GrantedExplicitly)
+        matches!(
+            self,
+            PermissionStatus::GrantedImplicitly | PermissionStatus::GrantedExplicitly
+        )
     }
 
     pub fn denied(self) -> bool {
-        matches!(self, PermissionStatus::DeniedExplicitly | PermissionStatus::DeniedImplicitly)
+        matches!(
+            self,
+            PermissionStatus::DeniedExplicitly | PermissionStatus::DeniedImplicitly
+        )
     }
 }
 
@@ -120,7 +126,11 @@ impl Permissions {
     }
 
     pub fn granted_names(&self) -> HashSet<String> {
-        self.granted.iter().filter(|(_, u)| live(u)).map(|(p, _)| p.clone()).collect()
+        self.granted
+            .iter()
+            .filter(|(_, u)| live(u))
+            .map(|(p, _)| p.clone())
+            .collect()
     }
 
     pub fn granted_pattern_list(&self) -> Vec<String> {
@@ -143,7 +153,11 @@ mod tests {
     fn a_grant_that_ran_out_is_gone() {
         let mut p = Permissions::default();
         p.set_status("tabs", PermissionStatus::GrantedExplicitly, None);
-        p.set_status("history", PermissionStatus::GrantedExplicitly, Some(crate::session::now() - 1.0));
+        p.set_status(
+            "history",
+            PermissionStatus::GrantedExplicitly,
+            Some(crate::session::now() - 1.0),
+        );
         assert!(p.has("tabs"));
         assert!(!p.has("history"));
         p.set_status("tabs", PermissionStatus::DeniedExplicitly, None);
@@ -157,7 +171,11 @@ mod tests {
         p.set_pattern_status("https://*/*", PermissionStatus::GrantedExplicitly, None);
         assert!(p.has_access("https://a.com/x"));
         assert!(!p.has_access("http://a.com/x"));
-        p.set_pattern_status("https://bad.com/*", PermissionStatus::DeniedExplicitly, None);
+        p.set_pattern_status(
+            "https://bad.com/*",
+            PermissionStatus::DeniedExplicitly,
+            None,
+        );
         assert!(!p.has_access("https://bad.com/x"));
         assert!(p.has_access("https://a.com/x"));
     }

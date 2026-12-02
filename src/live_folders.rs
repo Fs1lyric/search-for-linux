@@ -867,13 +867,17 @@ mod tests {
 
     #[test]
     fn a_page_or_broken_xml_is_no_feed_but_keeps_what_was_read() {
-        assert!(parse(
-            b"<!doctype html><html><head><title>x</title></head></html>",
-            BASE
-        )
-        .is_none());
+        assert!(
+            parse(
+                b"<!doctype html><html><head><title>x</title></head></html>",
+                BASE
+            )
+            .is_none()
+        );
         assert!(parse(b"not xml at all", BASE).is_none());
-        let broken = read("<rss version=\"2.0\"><channel><title>T</title><item><title>Kept</title><link>https://x.example/k</link></item><item><title>Bad &nbsp; entity");
+        let broken = read(
+            "<rss version=\"2.0\"><channel><title>T</title><item><title>Kept</title><link>https://x.example/k</link></item><item><title>Bad &nbsp; entity",
+        );
         assert_eq!(titles(&broken), ["Kept"]);
     }
 

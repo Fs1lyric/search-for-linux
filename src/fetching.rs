@@ -84,7 +84,13 @@ pub fn cancel_download(entry: &FetchEntry) {
 pub fn retry_download(entry: &FetchEntry) {
     let address = entry.address.borrow().clone();
     drop_entry(&entry.id);
-    if let (Some(address), Some(session)) = (address, entry.download.web_view().and_then(|v| webkit6::prelude::WebViewExt::network_session(&v))) {
+    if let (Some(address), Some(session)) = (
+        address,
+        entry
+            .download
+            .web_view()
+            .and_then(|v| webkit6::prelude::WebViewExt::network_session(&v)),
+    ) {
         session.download_uri(&address);
     }
 }
@@ -176,7 +182,9 @@ pub fn attach(session: &webkit6::NetworkSession) {
             let path = free_name(&folder, suggested);
             d.set_allow_overwrite(false);
             d.set_destination(&path.to_string_lossy());
-            if let Some(entry) = ENTRIES.with(|e| e.borrow().iter().find(|x| &x.download == d).cloned()) {
+            if let Some(entry) =
+                ENTRIES.with(|e| e.borrow().iter().find(|x| &x.download == d).cloned())
+            {
                 *entry.name.borrow_mut() = path
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
@@ -196,7 +204,9 @@ pub fn attach(session: &webkit6::NetworkSession) {
             if failed != Some(false) {
                 return;
             }
-            if let Some(entry) = ENTRIES.with(|e| e.borrow().iter().find(|x| &x.download == d).cloned()) {
+            if let Some(entry) =
+                ENTRIES.with(|e| e.borrow().iter().find(|x| &x.download == d).cloned())
+            {
                 drop_entry(&entry.id);
             }
             if let Some(dest) = d.destination() {

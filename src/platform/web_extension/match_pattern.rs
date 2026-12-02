@@ -18,11 +18,21 @@ const ALL: [&str; 6] = ["http", "https", "file", "ftp", "ws", "wss"];
 
 impl MatchPattern {
     pub fn all_urls() -> MatchPattern {
-        MatchPattern { scheme: "*".into(), host: "*".into(), path: "/*".into(), all_urls: true }
+        MatchPattern {
+            scheme: "*".into(),
+            host: "*".into(),
+            path: "/*".into(),
+            all_urls: true,
+        }
     }
 
     pub fn all_hosts_and_schemes() -> MatchPattern {
-        MatchPattern { scheme: "*".into(), host: "*".into(), path: "/*".into(), all_urls: false }
+        MatchPattern {
+            scheme: "*".into(),
+            host: "*".into(),
+            path: "/*".into(),
+            all_urls: false,
+        }
     }
 
     pub fn parse(text: &str) -> Option<MatchPattern> {
@@ -51,7 +61,12 @@ impl MatchPattern {
             Some(at) if !host.ends_with(']') => host[..at].to_string(),
             _ => host,
         };
-        Some(MatchPattern { scheme, host, path: path.to_string(), all_urls: false })
+        Some(MatchPattern {
+            scheme,
+            host,
+            path: path.to_string(),
+            all_urls: false,
+        })
     }
 
     pub fn matches_all_urls(&self) -> bool {
@@ -64,7 +79,9 @@ impl MatchPattern {
     }
 
     pub fn matches_url(&self, url: &str) -> bool {
-        let Ok(u) = url::Url::parse(url) else { return false };
+        let Ok(u) = url::Url::parse(url) else {
+            return false;
+        };
         let scheme = u.scheme();
         let ok_scheme = if self.all_urls {
             ALL.contains(&scheme)
@@ -107,7 +124,8 @@ impl MatchPattern {
         if other.all_urls {
             return self.matches_all_hosts() && self.scheme == "*";
         }
-        let scheme_ok = self.scheme == other.scheme || (self.scheme == "*" && WEB.contains(&other.scheme.as_str()));
+        let scheme_ok = self.scheme == other.scheme
+            || (self.scheme == "*" && WEB.contains(&other.scheme.as_str()));
         let host_ok = self.host == "*"
             || self.host == other.host
             || self
@@ -155,14 +173,24 @@ mod tests {
         assert!(!path.matches_url("https://a.com/bar"));
         assert!(MatchPattern::parse("https://a.*.com/").is_none());
         assert!(MatchPattern::parse("https://a.com").is_none());
-        assert_eq!(MatchPattern::parse("https://a.com:8080/*").unwrap().host, "a.com");
+        assert_eq!(
+            MatchPattern::parse("https://a.com:8080/*").unwrap().host,
+            "a.com"
+        );
     }
 
     #[test]
     fn a_wider_pattern_covers_a_narrower() {
         let wide = MatchPattern::parse("https://*/*").unwrap();
         assert!(wide.matches_pattern(&MatchPattern::parse("https://a.com/x").unwrap()));
-        assert!(!MatchPattern::parse("https://a.com/*").unwrap().matches_pattern(&wide));
-        assert_eq!(MatchPattern::all_urls().webkit_patterns(), vec!["*://*/*", "file:///*"]);
+        assert!(
+            !MatchPattern::parse("https://a.com/*")
+                .unwrap()
+                .matches_pattern(&wide)
+        );
+        assert_eq!(
+            MatchPattern::all_urls().webkit_patterns(),
+            vec!["*://*/*", "file:///*"]
+        );
     }
 }

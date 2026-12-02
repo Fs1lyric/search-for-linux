@@ -186,7 +186,11 @@ pub fn set(id: &str, area: Area, values: &Map<String, Value>) -> Result<Changes,
                 }
             }
         });
-        return Err(format!("QUOTA_BYTES quota exceeded ({} of {})", used, area.quota()));
+        return Err(format!(
+            "QUOTA_BYTES quota exceeded ({} of {})",
+            used,
+            area.quota()
+        ));
     }
     if !changes.is_empty() {
         save(id, area);
@@ -268,12 +272,26 @@ mod tests {
     fn session_values_come_and_go_without_disk() {
         let id = format!("test-{}", crate::ids::uuid());
         set(&id, Area::Session, &map(json!({"a": 1, "b": "two"}))).unwrap();
-        assert_eq!(get(&id, Area::Session, None), map(json!({"a": 1, "b": "two"})));
-        assert_eq!(get(&id, Area::Session, Some(&json!("a"))), map(json!({"a": 1})));
-        assert_eq!(get(&id, Area::Session, Some(&json!({"c": 3}))), map(json!({"c": 3})));
+        assert_eq!(
+            get(&id, Area::Session, None),
+            map(json!({"a": 1, "b": "two"}))
+        );
+        assert_eq!(
+            get(&id, Area::Session, Some(&json!("a"))),
+            map(json!({"a": 1}))
+        );
+        assert_eq!(
+            get(&id, Area::Session, Some(&json!({"c": 3}))),
+            map(json!({"c": 3}))
+        );
         let changes = set(&id, Area::Session, &map(json!({"a": 2}))).unwrap();
         assert_eq!(changes, map(json!({"a": {"oldValue": 1, "newValue": 2}})));
-        assert!(set(&id, Area::Session, &map(json!({"a": 2}))).unwrap().is_empty(), "nothing changed");
+        assert!(
+            set(&id, Area::Session, &map(json!({"a": 2})))
+                .unwrap()
+                .is_empty(),
+            "nothing changed"
+        );
         let gone = remove(&id, Area::Session, &["a".into()]).unwrap();
         assert_eq!(gone, map(json!({"a": {"oldValue": 2}})));
         assert!(!file(&id, Area::Session).exists());

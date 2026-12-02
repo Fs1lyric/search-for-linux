@@ -4,11 +4,11 @@
 
 use super::context::{Context, Page, Tab, Window};
 use super::manifest::{ContentScript, WebExtension};
-use webkit6::javascriptcore;
 use super::match_pattern::MatchPattern;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use webkit6::javascriptcore;
 
 /// The engine's own script, which stands in for the `chrome` object WebKit
 /// puts in an extension's pages, worker and content scripts. Served from the
@@ -114,7 +114,9 @@ impl Controller {
             .borrow_mut()
             .insert(id.clone(), format!("search-extension-{id}"));
         context.is_loaded.set(true);
-        self.contexts.borrow_mut().insert(id.clone(), context.clone());
+        self.contexts
+            .borrow_mut()
+            .insert(id.clone(), context.clone());
         super::storage::forget_session(&id);
         crate::extension_sandbox::attach(&id, &context.web_extension.manifest);
         self.put_scripts_on_all();
@@ -169,7 +171,9 @@ impl Controller {
     // MARK: - the pages, served
 
     fn register_scheme(&self) {
-        let Some(ctx) = webkit6::WebContext::default() else { return };
+        let Some(ctx) = webkit6::WebContext::default() else {
+            return;
+        };
         use webkit6::prelude::*;
         for scheme in [crate::extensions::SCHEME, crate::extensions::FORMER_SCHEME] {
             ctx.register_uri_scheme(scheme, |request| {
@@ -188,8 +192,10 @@ impl Controller {
                         request.finish_with_response(&response);
                     }
                     None => {
-                        let mut error =
-                            gtk::glib::Error::new(gtk::gio::IOErrorEnum::NotFound, "No such file in the extension");
+                        let mut error = gtk::glib::Error::new(
+                            gtk::gio::IOErrorEnum::NotFound,
+                            "No such file in the extension",
+                        );
                         request.finish_error(&mut error);
                     }
                 }
@@ -207,7 +213,9 @@ impl Controller {
         let url = url::Url::parse(uri).ok()?;
         let id = url.host_str()?;
         let context = self.context(id)?;
-        let path = percent_encoding::percent_decode_str(url.path()).decode_utf8().ok()?;
+        let path = percent_encoding::percent_decode_str(url.path())
+            .decode_utf8()
+            .ok()?;
         let name = path.trim_start_matches('/');
         if name == RUNTIME_FILE {
             let script = format!(
@@ -222,12 +230,18 @@ impl Controller {
             return Some((context.background_html()?.into_bytes(), "text/html".into()));
         }
         if name == crate::extension_shims::FILE || name == crate::extension_shims::CONTENT_FILE {
-            let script = crate::extension_shims::script_for(&context.web_extension.folder, name == crate::extension_shims::CONTENT_FILE);
+            let script = crate::extension_shims::script_for(
+                &context.web_extension.folder,
+                name == crate::extension_shims::CONTENT_FILE,
+            );
             return Some((script.into_bytes(), "text/javascript; charset=utf-8".into()));
         }
         let file = crate::extension_shims::inside(name, &context.web_extension.folder)?;
         let body = std::fs::read(&file).ok()?;
-        let ext = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let ext = file
+            .extension()
+            .map(|e| e.to_string_lossy().to_lowercase())
+            .unwrap_or_default();
         let kind = if ext == "js" || ext == "mjs" {
             "text/javascript; charset=utf-8".to_string()
         } else {
@@ -253,11 +267,14 @@ impl Controller {
             return;
         }
         self.managers.borrow_mut().push(manager.clone());
-        manager.connect_script_message_with_reply_received(Some(CHANNEL), |_, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
-            let text = value.to_json(0).map(|s| s.to_string()).unwrap_or_default();
-            shared().called(&text, Reply::Script(reply.clone()));
-            true
-        });
+        manager.connect_script_message_with_reply_received(
+            Some(CHANNEL),
+            |_, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
+                let text = value.to_json(0).map(|s| s.to_string()).unwrap_or_default();
+                shared().called(&text, Reply::Script(reply.clone()));
+                true
+            },
+        );
         self.put_scripts(manager);
     }
 
@@ -306,7 +323,12 @@ impl Controller {
         (patterns(&script.matches), patterns(&script.exclude_matches))
     }
 
-    fn user_scripts(&self, context: &Context, script: &ContentScript, world: &str) -> Vec<webkit6::UserScript> {
+    fn user_scripts(
+        &self,
+        context: &Context,
+        script: &ContentScript,
+        world: &str,
+    ) -> Vec<webkit6::UserScript> {
         let (allow, block) = self.allow_list(script);
         if allow.is_empty() || script.js.is_empty() {
             return Vec::new();
@@ -336,14 +358,20 @@ impl Controller {
                 serde_json::to_string(&context.web_extension.manifest).unwrap_or_default(),
                 runtime_script()
             ));
-            source.push_str(&crate::extension_shims::script_for(&context.web_extension.folder, true));
+            source.push_str(&crate::extension_shims::script_for(
+                &context.web_extension.folder,
+                true,
+            ));
             source.push('\n');
         }
         for name in &script.js {
-            let Some(file) = crate::extension_shims::inside(name, &context.web_extension.folder) else {
+            let Some(file) = crate::extension_shims::inside(name, &context.web_extension.folder)
+            else {
                 continue;
             };
-            let Ok(text) = std::fs::read_to_string(&file) else { continue };
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
             source.push_str(&text);
             source.push_str("\n;\n");
         }
@@ -356,7 +384,11 @@ impl Controller {
         out
     }
 
-    fn style_sheets(&self, context: &Context, script: &ContentScript) -> Vec<webkit6::UserStyleSheet> {
+    fn style_sheets(
+        &self,
+        context: &Context,
+        script: &ContentScript,
+    ) -> Vec<webkit6::UserStyleSheet> {
         let (allow, block) = self.allow_list(script);
         if allow.is_empty() {
             return Vec::new();
@@ -401,7 +433,10 @@ impl Controller {
             reply.error("That isn't a Search extension message");
             return;
         };
-        let args = body.get("args").cloned().unwrap_or(serde_json::Value::Array(Vec::new()));
+        let args = body
+            .get("args")
+            .cloned()
+            .unwrap_or(serde_json::Value::Array(Vec::new()));
         if self.context(id).is_none() {
             reply.error("That extension isn't loaded");
             return;
@@ -415,7 +450,9 @@ impl Controller {
 
     /// A message to every page of an extension, as WebKit delivers an event.
     pub fn deliver(&self, id: &str, event: &str, payload: &serde_json::Value) {
-        let Some(context) = self.context(id) else { return };
+        let Some(context) = self.context(id) else {
+            return;
+        };
         let js = format!(
             "if (typeof {DELIVERY} === 'function') {DELIVERY}({}, {});",
             serde_json::to_string(event).unwrap_or_default(),
@@ -427,7 +464,13 @@ impl Controller {
     }
 
     /// The same, in a tab's content scripts of that extension.
-    pub fn deliver_to_tab(&self, id: &str, tab: &dyn Tab, event: &str, payload: &serde_json::Value) {
+    pub fn deliver_to_tab(
+        &self,
+        id: &str,
+        tab: &dyn Tab,
+        event: &str,
+        payload: &serde_json::Value,
+    ) {
         let Some(view) = tab.web_view() else { return };
         let js = format!(
             "if (typeof {DELIVERY} === 'function') {DELIVERY}({}, {});",
@@ -438,7 +481,9 @@ impl Controller {
     }
 
     pub fn pages(&self, id: &str) -> Vec<Page> {
-        self.context(id).map(|c| c.pages.borrow().clone()).unwrap_or_default()
+        self.context(id)
+            .map(|c| c.pages.borrow().clone())
+            .unwrap_or_default()
     }
 }
 
@@ -499,7 +544,8 @@ mod tests {
 
     #[test]
     fn a_pages_own_scripts_come_after_the_runtimes() {
-        let html = with_runtime("<!doctype html><html><head><title>x</title></head><body></body></html>");
+        let html =
+            with_runtime("<!doctype html><html><head><title>x</title></head><body></body></html>");
         let runtime = html.find(RUNTIME_FILE).unwrap();
         let title = html.find("<title>").unwrap();
         assert!(runtime < title, "{html}");
@@ -507,6 +553,9 @@ mod tests {
         assert!(no_head.find(RUNTIME_FILE).unwrap() < no_head.find("own.js").unwrap());
         assert!(with_runtime("<p>x</p>").starts_with("<script"));
         let attrs = with_runtime("<html><head lang=\"en\"><script src=\"own.js\"></script></head>");
-        assert!(attrs.find(RUNTIME_FILE).unwrap() < attrs.find("own.js").unwrap(), "{attrs}");
+        assert!(
+            attrs.find(RUNTIME_FILE).unwrap() < attrs.find("own.js").unwrap(),
+            "{attrs}"
+        );
     }
 }
