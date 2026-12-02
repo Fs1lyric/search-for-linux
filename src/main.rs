@@ -41,6 +41,7 @@ mod little;
 mod local_text;
 mod loot;
 mod markdown;
+mod media_keys;
 mod move_picked;
 mod omnibox;
 mod one_window;
