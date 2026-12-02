@@ -295,6 +295,17 @@ pub fn page() -> String {
                     d = esc(&detail(it))
                 );
             }
+            // Settings › Privacy: the sites allowed to open pop-ups, each
+            // with a way to take it back (PopupSiteList). Nothing shows
+            // while there are none.
+            if g.id == "permissions" {
+                for site in crate::prefs::with(|p| p.popup_sites()) {
+                    body += &format!(
+                        r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>Can open pop-ups without a click</div></div><button data-action="forget-popups {t}">Remove</button></div>"#,
+                        t = esc(&site)
+                    );
+                }
+            }
             body += "</div>";
         }
         body += "</section>";
@@ -365,6 +376,13 @@ pub fn told(message: &str) {
         return;
     }
     if key == "action" {
+        // PopupSiteList's Remove: that site opens pop-ups on a click again.
+        if let Some(site) = value.as_str().and_then(|a| a.strip_prefix("forget-popups ")) {
+            let mut sites = prefs::with(|p| p.popup_sites());
+            sites.remove(site);
+            prefs::with(|p| p.set_popup_sites(&sites));
+            return;
+        }
         if let Some(a) = value.as_str() {
             ACTIONS.with(|f| {
                 if let Some(f) = f.borrow().as_ref() {

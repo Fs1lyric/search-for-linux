@@ -26,6 +26,8 @@ pub enum Change {
     /// Its sound started or stopped, its video began or ended, or the
     /// player paused it (MediaKeys.swift, Player.swift).
     Playing,
+    /// The marks beside the title changed (BlockedPopups' sign).
+    Look,
 }
 
 pub struct Tab {
@@ -88,6 +90,10 @@ pub struct Tab {
     /// Paused from the player's row, and waiting for its play
     /// (Player.swift).
     pub stilled: Cell<bool>,
+    /// Windows this page asked for and didn't get (BlockedPopups.swift).
+    pub blocked_popups: RefCell<Vec<crate::blocked_popups::BlockedPopup>>,
+    /// Sites a private tab allows pop-ups from, until it closes.
+    pub popup_sites: RefCell<std::collections::BTreeSet<String>>,
 }
 
 impl Tab {
@@ -142,6 +148,8 @@ impl Tab {
             playing_video: Cell::new(false),
             noisy: Cell::new(false),
             stilled: Cell::new(false),
+            blocked_popups: RefCell::new(Vec::new()),
+            popup_sites: RefCell::new(std::collections::BTreeSet::new()),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
         tab.arm(None);
@@ -149,6 +157,9 @@ impl Tab {
         tab.hear_forms();
         tab.hear_dusk();
         crate::page_drafts::hear(&tab);
+        crate::popup_gesture::install(&tab.content, &tab.id);
+        let me = Rc::downgrade(&tab);
+        crate::pointer_lock::install(&tab.content, move || me.upgrade().and_then(|t| t.built.borrow().clone()));
         tab.hear_scroll();
         tab.hear_store();
         tab.hear_media();
@@ -161,6 +172,11 @@ impl Tab {
 
     pub fn watch(&self, f: impl Fn(&Tab, Change) + 'static) {
         self.watchers.borrow_mut().push(Box::new(f));
+    }
+
+    /// A watcher-visible change from another module (BlockedPopups).
+    pub fn changed(&self, c: Change) {
+        self.tell(c)
     }
 
     pub(crate) fn tell(&self, c: Change) {
@@ -285,6 +301,8 @@ impl Tab {
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
+                        // A new page: what it was refused goes with it.
+                        t.blocked_popups.borrow_mut().clear();
                     }
                 }
             }
@@ -558,6 +576,8 @@ impl Tab {
         c.add_script(&search(&crate::curtain::picker(), true));
         c.add_script(&search(crate::page_drafts::SCRIPT, false));
         c.add_script(&search(crate::float::WATCH, false));
+        c.add_script(&crate::popup_gesture::user_script());
+        c.add_script(&crate::pointer_lock::user_script());
         // Whether a sideways swipe here would scroll something, asked of
         // every frame (Swipe.watch).
         c.add_script(&search(crate::swipe::WATCH, false));

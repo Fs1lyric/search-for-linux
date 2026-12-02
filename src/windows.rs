@@ -118,6 +118,8 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     stage.root.add_overlay(&questions.accounts);
     crate::accounts::keys(&window, &browser);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
+    stage.root.add_overlay(&announcement());
+    stage.root.add_overlay(&crate::pointer_lock::shared().pill(&stage.root));
 
     let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
     paned.add_css_class("search-paned");
@@ -288,6 +290,18 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     });
     // Ctrl held: the tabs' shortcut numbers (TabShortcutHint.swift). Let go,
     // or the window left, they go.
+    // Escape with the pointer held by a page is the page's (PointerLock).
+    let escape = gtk::EventControllerKey::new();
+    escape.set_propagation_phase(gtk::PropagationPhase::Capture);
+    let win = window.clone();
+    escape.connect_key_pressed(move |_, key, _, _| {
+        if crate::pointer_lock::shared().escape(key, win.upcast_ref()) {
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    window.add_controller(escape);
     let held = gtk::EventControllerKey::new();
     held.set_propagation_phase(gtk::PropagationPhase::Capture);
     let b = browser.clone();
@@ -371,8 +385,45 @@ fn hook_pages(w: &Rc<Window>) {
     let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
         let b = browser.clone();
         let opener = Rc::downgrade(tab);
-        view.connect_create(move |_, action| {
+        view.connect_create(move |v, action| {
             let b = b.upgrade()?;
+            let opener = opener.upgrade()?;
+            // A window the page asks for: only for a click or a key just
+            // before (PopupGesture), or from a site you allow pop-ups from
+            // (BlockedPopups.swift).
+            let now = crate::popup_gesture::uptime();
+            let frame = action
+                .request()
+                .and_then(|r| r.uri())
+                .and_then(|u| url::Url::parse(&u).ok());
+            let clicked = crate::popup_gesture::with(&opener.id, |g| g.take(None, true, now));
+            if !clicked {
+                // A second window for a click that already had its one: the
+                // duplicate one click must not make, said nowhere.
+                if crate::popup_gesture::with(&opener.id, |g| g.spent(now)) {
+                    return None;
+                }
+                // WebKitGTK hands no asking frame over: the page's own site
+                // is what an allowed site is matched against.
+                let top = opener.page_address();
+                let (scheme, host) = top
+                    .as_deref()
+                    .and_then(|a| url::Url::parse(a).ok())
+                    .map(|u| {
+                        (
+                            u.scheme().to_string(),
+                            u.host_str().unwrap_or("").to_string(),
+                        )
+                    })
+                    .unwrap_or_default();
+                if !b.popups_allowed(&opener, &scheme, &host, top.as_deref()) {
+                    opener.note_blocked(
+                        action.request().and_then(|r| r.uri()).as_deref(),
+                    );
+                    return None;
+                }
+            }
+            let _ = (v, frame);
             let uri = action
                 .request()
                 .and_then(|r| r.uri())
@@ -387,12 +438,15 @@ fn hook_pages(w: &Rc<Window>) {
                 .is_none_or(|m| m.eq_ignore_ascii_case("GET"));
             if action.navigation_type() == webkit6::NavigationType::LinkClicked
                 && get
-                && b.send_to_space(&uri, opener.upgrade().as_ref())
+                && b.send_to_space(&uri, Some(&opener))
             {
                 return None;
             }
             let behind = prefs::with(|p| !p.front_links_beside());
             let tab = b.open(Some(&uri), behind && false);
+            if clicked {
+                crate::popup_gesture::with(&opener.id, |g| g.opened(&tab.id));
+            }
             Some(tab.web().upcast())
         });
         let t = Rc::downgrade(tab);
@@ -411,6 +465,30 @@ fn hook_pages(w: &Rc<Window>) {
             {
                 crate::history::with(|h| h.retitle(&uri, &title));
             }
+        });
+        // A main-frame navigation leaving the document takes the page's
+        // click with it (PopupGesture.leavesDocument).
+        let t = Rc::downgrade(tab);
+        view.connect_decide_policy(move |v, decision, kind| {
+            if kind == webkit6::PolicyDecisionType::NavigationAction
+                && let Some(t) = t.upgrade()
+                && let Some(d) = decision.downcast_ref::<webkit6::NavigationPolicyDecision>()
+                && let Some(a) = d.navigation_action()
+                && let Some(r) = a.request()
+            {
+                let reload = a.navigation_type() == webkit6::NavigationType::Reload;
+                let to = r.uri();
+                let from = v.uri();
+                if crate::popup_gesture::PopupGesture::leaves_document(
+                    to.as_deref(),
+                    from.as_deref(),
+                    reload,
+                    r.http_method().as_deref(),
+                ) {
+                    crate::popup_gesture::with(&t.id, |g| g.clear());
+                }
+            }
+            false
         });
         view.connect_decide_policy(|_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
@@ -454,6 +532,20 @@ fn hook_pages(w: &Rc<Window>) {
             if let Some(s) = x.borrow().as_ref() {
                 s.watch(view)
             }
+        });
+        // A page asking for the pointer (PointerLock.swift).
+        let t = Rc::downgrade(tab);
+        let b = browser.clone();
+        view.connect_permission_request(move |v, request| {
+            if !request.is::<webkit6::PointerLockPermissionRequest>() {
+                return false;
+            }
+            let t = t.upgrade();
+            let front = match (b.upgrade(), t.as_ref()) {
+                (Some(b), Some(t)) => b.active().map(|a| a.id == t.id).unwrap_or(false),
+                _ => false,
+            };
+            crate::pointer_lock::shared().request(v, t.as_ref(), front, request)
         });
         let t = Rc::downgrade(tab);
         view.connect_permission_request(move |_, request| {
@@ -1095,4 +1187,100 @@ fn keys(app: &gtk::Application) {
         let refs: Vec<&str> = have.iter().map(String::as_str).collect();
         app.set_accels_for_action(&format!("win.{action}"), &refs);
     }
+}
+
+// Browser.announce and App.swift's `announcement`: a line that rises from
+// the bottom, says one thing, and leaves (after 1.7 s, or 4 s for a file
+// just saved, which it shows in the file manager when clicked).
+thread_local! {
+    static ANNOUNCED: std::cell::RefCell<Vec<(gtk::Box, gtk::Label, gtk::Label)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static ANNOUNCED_FILE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+    static HUSH: std::cell::RefCell<Option<gtk::glib::SourceId>> = const { std::cell::RefCell::new(None) };
+    static LAST_ANNOUNCEMENT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The line over one window's page.
+fn announcement() -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.add_css_class("announcement");
+    line.set_halign(gtk::Align::Center);
+    line.set_valign(gtk::Align::End);
+    line.set_margin_bottom(14);
+    line.set_visible(false);
+    let text = gtk::Label::new(None);
+    let show = gtk::Label::new(Some("Show in Files"));
+    show.add_css_class("muted");
+    show.set_visible(false);
+    line.append(&text);
+    line.append(&show);
+    let click = gtk::GestureClick::new();
+    click.connect_released(|_, _, _, _| {
+        if let Some(file) = ANNOUNCED_FILE.with(|f| f.borrow().clone()) {
+            let uri = gtk::gio::File::for_path(&file).uri();
+            let _ = gtk::gio::DBusProxy::for_bus_sync(
+                gtk::gio::BusType::Session,
+                gtk::gio::DBusProxyFlags::NONE,
+                None,
+                "org.freedesktop.FileManager1",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1",
+                gtk::gio::Cancellable::NONE,
+            )
+            .and_then(|p| {
+                p.call_sync(
+                    "ShowItems",
+                    Some(&(vec![uri.to_string()], "").to_variant()),
+                    gtk::gio::DBusCallFlags::NONE,
+                    2000,
+                    gtk::gio::Cancellable::NONE,
+                )
+            });
+        }
+    });
+    line.add_controller(click);
+    ANNOUNCED.with(|a| a.borrow_mut().push((line.clone(), text, show)));
+    line
+}
+
+/// Says one thing at the foot of the page (Browser.announce).
+pub fn announce(text: &str) {
+    announce_file(text, None)
+}
+
+pub fn announce_file(text: &str, file: Option<std::path::PathBuf>) {
+    let long = file.is_some();
+    LAST_ANNOUNCEMENT.with(|l| *l.borrow_mut() = Some(text.to_string()));
+    ANNOUNCED_FILE.with(|f| *f.borrow_mut() = file);
+    ANNOUNCED.with(|a| {
+        for (line, label, show) in a.borrow().iter() {
+            label.set_text(text);
+            show.set_visible(long);
+            line.set_visible(true);
+        }
+    });
+    HUSH.with(|h| {
+        if let Some(id) = h.borrow_mut().take() {
+            id.remove();
+        }
+        let id = gtk::glib::timeout_add_local_once(
+            std::time::Duration::from_millis(if long { 4000 } else { 1700 }),
+            || {
+                HUSH.with(|h| h.borrow_mut().take());
+                LAST_ANNOUNCEMENT.with(|l| *l.borrow_mut() = None);
+                ANNOUNCED_FILE.with(|f| *f.borrow_mut() = None);
+                ANNOUNCED.with(|a| {
+                    for (line, _, _) in a.borrow().iter() {
+                        line.set_visible(false);
+                    }
+                })
+            },
+        );
+        *h.borrow_mut() = Some(id);
+    });
+}
+
+/// What the line says now, if anything (Browser.announcement).
+#[allow(dead_code)]
+pub fn announcement_text() -> Option<String> {
+    LAST_ANNOUNCEMENT.with(|l| l.borrow().clone())
 }

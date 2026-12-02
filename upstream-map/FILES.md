@@ -103,7 +103,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `PaneStage.swift` (1,348)
 - [x] `Peek.swift` (473)
 - [x] `PopoverSide.swift` (255)
-- [ ] `PopupGesture.swift` (206)
+- [x] `PopupGesture.swift` (206)
 - [x] `Split.swift` (140)
 - [x] `SplitTabItem.swift` (394)
 - [x] `SplitView.swift` (447)
@@ -135,17 +135,17 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B07 Shield + privacy — 13 files, 4,286 lines
 
-- [ ] `BlockedPopups.swift` (249)
+- [x] `BlockedPopups.swift` (249)
 - [x] `CleanLink.swift` (75)
 - [ ] `ClientCertificates.swift` (322)
 - [ ] `Notifications.swift` (503)
-- [ ] `PointerLock.swift` (213)
+- [x] `PointerLock.swift` (213)
 - [x] `Privacy.swift` (157)
 - [ ] `Proxy.swift` (395)
 - [ ] `RecordingIndicator.swift` (249)
 - [x] `Shield.swift` (280)
 - [ ] `SiteCard.swift` (987)
-- [ ] `SiteLocation.swift` (228)
+- [x] `SiteLocation.swift` (228)
 - [ ] `Webmail.swift` (260)
 - [x] `YouTubeAds.swift` (368)
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 118 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 122 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

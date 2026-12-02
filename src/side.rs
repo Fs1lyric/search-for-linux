@@ -297,7 +297,12 @@ impl Side {
                 }
                 Event::Tab(
                     id,
-                    Change::Title | Change::Icon | Change::Pin | Change::Address | Change::Built,
+                    Change::Title
+                    | Change::Icon
+                    | Change::Pin
+                    | Change::Address
+                    | Change::Built
+                    | Change::Look,
                 ) => s.refresh(id),
                 Event::Tab(id, Change::Loading) if s.spinning(id) => s.refresh(id),
                 _ => {}
@@ -940,6 +945,10 @@ impl Side {
         };
         if !editing {
             row.append(&crate::at_rest::title_at_rest(&title, rest, true, &row));
+        }
+        // The sign for a window this page was refused (BlockedPopups.swift).
+        if let Some(sign) = crate::blocked_popups::sign(&self.browser, tab) {
+            row.append(&sign);
         }
         if tab.loading.get() && !editing {
             let spin = gtk::Spinner::new();
