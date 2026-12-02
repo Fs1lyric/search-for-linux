@@ -261,7 +261,10 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   **FullScreenEscape** (422, Esc twice to leave a page's full screen, with the reminder over the video),
   **MediaKeys** (153, a paused tab giving the keys back — MPRIS here, not Now Playing) and **Player**
   (164, what plays in another tab at the foot of the column, with its pause). video_keys ← VideoKeys is
-  done.
+  done, and so is the thing the batch was really for: full_screen.rs, the Linux side of App.swift's
+  immersing — a page going full screen left the strip of tabs across the top, because WebKitGTK fills the
+  view and fullscreens the browser's own window rather than lending the page a window as a Mac does.
+  HAND-OFF for B08: FullScreenEscape, MediaKeys (MPRIS), Player — in that order of worth.
 
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
