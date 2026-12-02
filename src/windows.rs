@@ -773,6 +773,8 @@ fn actions(w: &Rc<Window>) {
             Some("tabs"),
         ));
     });
+    // Search › About Search (About.swift).
+    add(win, "about", crate::about::show);
     let b1 = b.clone();
     add(win, "settings", move || {
         if let Some(t) = b1
