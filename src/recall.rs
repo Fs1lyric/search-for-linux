@@ -1,4 +1,4 @@
-//! From Recall.swift (Part 4's native panels): When, HistoryPanel and
+//! Port of Recall.swift (the native panels): When, HistoryPanel and
 //! DownloadsPanel. Everywhere you have been, and everything you have kept.
 //! Two lists in the same white-and-hairline panel as the rest, and in both
 //! cases the point is as much being able to remove a line as to read one.

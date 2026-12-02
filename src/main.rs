@@ -78,7 +78,7 @@ mod privacy;
 mod profile_badge;
 mod profiles;
 mod reader;
-mod recall_panels;
+mod recall;
 mod registrable;
 mod screenshots;
 mod scrollbars;

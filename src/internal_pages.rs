@@ -124,8 +124,8 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
     use gtk::prelude::*;
     match page.kind {
         Kind::Archive => crate::archive::panel(browser),
-        Kind::History => crate::recall_panels::history_panel(browser),
-        Kind::Downloads => crate::recall_panels::downloads_panel(false, None),
+        Kind::History => crate::recall::history_panel(browser),
+        Kind::Downloads => crate::recall::downloads_panel(false, None),
         _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
     }
 }
