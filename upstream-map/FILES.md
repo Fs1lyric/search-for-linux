@@ -44,7 +44,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `AtRest.swift` (341)
 - [x] `AtRestLine.swift` (141)
 - [x] `Browser.swift` (10,544)
-- [ ] `Hidden.swift` (154)
+- [x] `Hidden.swift` (154)
 - [x] `Session.swift` (212)
 - [x] `Sleep.swift` (491)
 - [x] `Stage.swift` (1,388)
@@ -110,28 +110,28 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 
 ## B06 Page tools — 22 files, 8,601 lines
 
-- [ ] `AutoScroll.swift` (107)
+- [x] `AutoScroll.swift` (107)
 - [x] `CaptureChoices.swift` (145)
-- [ ] `Find.swift` (155)
-- [ ] `ImageMenu.swift` (388)
-- [ ] `KeptScroll.swift` (36)
-- [ ] `LinkChooser.swift` (116)
-- [ ] `LinkChooserPanel.swift` (418)
-- [ ] `Markdown.swift` (1,074)
-- [ ] `PageDrafts.swift` (73)
+- [x] `Find.swift` (155)
+- [x] `ImageMenu.swift` (388)
+- [x] `KeptScroll.swift` (36)
+- [x] `LinkChooser.swift` (116)
+- [x] `LinkChooserPanel.swift` (418)
+- [x] `Markdown.swift` (1,074)
+- [x] `PageDrafts.swift` (73)
 - [x] `PageFind.swift` (886)
-- [ ] `PageHands.swift` (588)
-- [ ] `PageOutline.swift` (657)
+- [-] `PageHands.swift` (588)
+- [-] `PageOutline.swift` (657)
 - [x] `PageQuestions.swift` (180)
 - [x] `Reader.swift` (622)
 - [ ] `Recall.swift` (661)
-- [ ] `Screenshots.swift` (215)
-- [ ] `Scrollbars.swift` (47)
-- [ ] `Sharing.swift` (23)
-- [ ] `SiteStyles.swift` (301)
-- [ ] `Snap.swift` (618)
-- [ ] `Translate.swift` (1,154)
-- [ ] `WheelGlide.swift` (137)
+- [x] `Screenshots.swift` (215)
+- [x] `Scrollbars.swift` (47)
+- [-] `Sharing.swift` (23)
+- [x] `SiteStyles.swift` (301)
+- [x] `Snap.swift` (618)
+- [-] `Translate.swift` (1,154)
+- [x] `WheelGlide.swift` (137)
 
 ## B07 Shield + privacy — 13 files, 4,286 lines
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 98 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 33.**
+**Ported: 112 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 37.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
