@@ -304,6 +304,26 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
     headless step, `media:noisy|quiet|still|play|away ID` (upstream's Bench has the same hooks), and the
     rest of both modules is covered by unit tests. A machine with sound should check: the keys handed
     back after ten seconds quiet, and the pause and play of the row on a real video. 434/434 pass.
+- 2026-12-02 (4): **parts 3, 4 and 5 merged into master.** 524/524 pass; 130 of 220 files ported.
+  - part3 (B07, partly): site_location, popup_gesture, pointer_lock, blocked_popups. Conflicts were
+    additive only (tab.rs's Change, its fields, the installs; main.rs's mod lines).
+  - part4 (B09 + the native panels): bookmarks_file, import_file, live_folders, Fetching's FetchEntry,
+    and Recall's panels. **Both sides had ported Loot.swift and Recall.swift**, master's in the B08
+    session (downloads only) and part 4's in full (HistoryPanel beside DownloadsPanel, live rows,
+    drag-out, Clear… with its three sweeps). Part 4's stand: its loot.rs and recall_panels.rs went in,
+    master's recall.rs is gone, and recall_panels.rs is named recall.rs again so FILES.md ticks the
+    file. `search://history` is a native panel now as well as `search://downloads` — that is two of the
+    five HTML pages the "lighter" note counted, off the web-process bill. Both checked by screenshot.
+  - part5 (B13, the start): extension_files, crx, extension_sandbox, extension_redirect_policy,
+    extension_shims (upstream's 5,175-line script verbatim) and the engine under
+    `platform/web_extension/` (manifest, context, controller, storage, permissions, match patterns,
+    runtime.js). Conflicts were Cargo.toml's deps (libc was in twice) and platform/mod.rs.
+    **extensions.rs is 180 lines against upstream's 2,950** and its doc line said "Port of", which
+    ticked the file in FILES.md; it says "in progress" now, so the count tells the truth.
+  - The worktrees `../sfl-part3|4|5` and the branches are **not** cleaned up: auto mode still refuses
+    `git worktree remove` and `git push origin --delete` (RULES.md). Nothing depends on them.
+  - `git push origin master` was refused today too, so all of this is on local master only.
+
   HAND-OFF, next in order: B04 is Part 1's and done; what is left of the rework list and the batches
   nobody has taken — B07's rest (SiteCard, Notifications, Proxy, ClientCertificates, Webmail,
   RecordingIndicator, SiteLocation, PointerLock, BlockedPopups are Part 3's branch, unmerged), B09's rest

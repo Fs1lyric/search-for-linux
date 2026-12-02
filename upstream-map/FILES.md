@@ -235,7 +235,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `ExtensionSocket.swift` (187)
 - [ ] `ExtensionWatch.swift` (313)
 - [ ] `ExtensionWorkerRecovery.swift` (197)
-- [x] `Extensions.swift` (2,950)
+- [ ] `Extensions.swift` (2,950)
 - [ ] `ExtensionsUI.swift` (545)
 
 ## B14 AI + agent — 9 files, 4,544 lines
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 131 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 130 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

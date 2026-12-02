@@ -1,4 +1,7 @@
-//! Port of Extensions.swift: Chrome extensions, on WebKitGTK.
+//! From Extensions.swift (**in progress**: the Installed record, the
+//! folders and the scheme, 180 lines against upstream's 2,950 — the
+//! controller, the permission flow and the tab contract are still owed, so
+//! FILES.md counts it unported). Chrome extensions, on WebKitGTK.
 //!
 //! Upstream's engine is Apple's WKWebExtension. WebKitGTK has none, so the
 //! engine's half lives in `platform::web_extension` (manifest, the
