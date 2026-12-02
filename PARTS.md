@@ -23,11 +23,12 @@ Each agent works only in its own `../sfl-partN` folder, on branch `partN`.
    `prefs.rs`, `shortcuts.rs`, `settings.rs` are touched by every part. Add new functions/arms/lines, keep
    existing code where it is, and don't reformat or reorder it. Run `cargo fmt` only on files you created.
 5. **Write status in `parts/PART-N.md`, not PLAN.md**, using PLAN.md's dated-entry style. FILES.md ticks
-   itself from each module's "Port of" line, so don't edit it by hand. Part 5's last step folds these into PLAN.md.
+   itself from each module's "Port of" line, so don't edit it by hand. Each part's merge folds its file into PLAN.md (see "The merge" below).
 6. Small commits as you go, authored by the repo's configured user, with no AI co-author lines.
    The repo is on GitHub now (`origin`, github.com/Fs1lyric/search-for-linux). Push your own branch
    (`git push -u origin partN`) when the part is done, never master and never another part's branch —
-   master is the merge's, and only what lands there counts as a contribution.
+   master is the merge's, and only what lands there counts as a contribution. When your part is
+   done, do its merge yourself: master takes the parts oldest first and does not wait for Part 5.
 7. **Done means:** every file in your list is ported or added to `upstream-map/DROPPED.md` with the reason,
    `SEARCH_PROBE=partN cargo test` is green, and each UI piece has a headless screenshot check.
 8. "Just finish": do every file in your part in order. Don't stop early or ask questions. If a file really
@@ -74,21 +75,50 @@ through `said`), `HomeStickers`, `HomeTheme`, `OptIn`, `HomeWalls`, `Welcome`, `
 Settings as native GTK widgets following Settings.swift (PLAN.md's owed list) and move it onto
 InternalPage.native. Part 4 owns `settings.rs` and `internal_pages.rs` outright: other parts only add rows.
 
-## Part 5: Extensions (B13), then the merge, about 15.8k lines
+## Part 5: Extensions (B13), about 15.8k lines
 
-B13 in dependency order: `ExtensionFiles`, `Crx`, `ExtensionSandbox`, `ExtensionRedirectPolicy`,
-`ExtensionReturnNavigation`, `ExtensionExternal`, `ExtensionSocket`, `ExtensionWorkerRecovery`,
-`ExtensionPageScript`, `ExtensionOffscreen`, `ExtensionWatch`, `ExtensionSiteAccess`, `ExtensionNative`,
-`ExtensionCapture`, `ExtensionPopup`, `ExtensionFetch`, `ExtensionShims` (7,434: copy the JS verbatim; it's
-the runtime WebKitGTK lacks), `Extensions` (2,950), `ExtensionsUI`. Then side_panel's extension case
-(it answers NoPanel today).
+WebKitGTK has no WebExtension engine: upstream gets `WKWebExtension` from the system, so this part
+isn't a translation, it's writing the engine under upstream's own files. Split in two, so the half
+people actually install can land without waiting for the rest.
 
-**When parts 1–4 have finished, Part 5 also does the merge:**
-1. On master: `git merge part1`, then part2, part3, part4, part5, fixing conflicts in the shared files (keep both sides).
-2. `cargo test`, then headless smoke checks of each part's screens.
-3. The rework owed in PLAN.md that touches everything: redo `browser.rs` and `tab.rs` function by function
-   against Browser.swift / Tab.swift, plus the remaining side/tab_bar/omnibox/stage view-by-view checks,
-   TabBar's room check, and SiteSearch's chip with `learn()`.
-4. Clear the clippy debt until `cargo clippy -- -D warnings` and `cargo fmt --check` pass.
-5. Fold `parts/PART-*.md` into PLAN.md's Status, delete `parts/` and this file, then run
-   `git worktree remove ../sfl-partN` for each part.
+### 5a — a working extension (the half worth having)
+
+`ExtensionFiles`, `Crx`, `ExtensionSandbox`, `ExtensionRedirectPolicy` (all four done 2026-11), then
+`ExtensionShims` (7,434: copy the JS verbatim; it's the runtime WebKitGTK lacks), `Extensions` (2,950),
+`ExtensionPageScript` (271), `ExtensionSiteAccess` (336), `ExtensionPopup` (541), `ExtensionWatch` (313),
+`ExtensionsUI` (545), then side_panel's extension case (it answers NoPanel today). That is: an
+extension installed from a .crx or a folder, its content scripts, its storage, its popup and its
+site permissions — uBlock Origin Lite, a password manager's helper, a theme.
+
+Done means a real extension installs and works, headless-checked.
+
+### 5b — the tail, after 5a has landed
+
+`ExtensionFetch` (953), `ExtensionCapture` (498), `ExtensionNative` (460), `ExtensionOffscreen` (285),
+`ExtensionWorkerRecovery` (197), `ExtensionSocket` (187), `ExtensionExternal` (128),
+`ExtensionReturnNavigation` (106): declarativeNetRequest's fetch side, tab capture, native messaging,
+offscreen documents, the worker and socket plumbing. Nothing most extensions ask for. Each one that
+turns out to need more of the runtime than it is worth goes to `upstream-map/DROPPED.md` as "waits
+for the runtime to grow", with what it would take, as Translate did.
+
+---
+
+## The merge: its own step, not Part 5's
+
+Master is merged as each part finishes, oldest first — it does **not** wait for extensions. Part 1 is
+in already; part 2 is next, then 3 and 4 as they land, then 5a and 5b whenever they are ready. Whoever
+finishes a part does its merge.
+
+Each merge:
+1. On master: `git merge partN`, fixing conflicts in the shared files (keep both sides).
+2. `cargo test`, `python3 upstream-map/batches.py ../search-upstream > upstream-map/FILES.md`, then
+   headless smoke checks of that part's screens.
+3. Fold `parts/PART-N.md` into PLAN.md's Status, drop that part's file, and
+   `git worktree remove ../sfl-partN`.
+
+Once parts 1–4 are in (extensions need not be):
+4. The rework owed in PLAN.md that touches everything: redo `browser.rs` and `tab.rs` function by
+   function against Browser.swift / Tab.swift, plus the remaining side/tab_bar/omnibox/stage
+   view-by-view checks, TabBar's room check, and SiteSearch's chip with `learn()`.
+5. Clear the clippy debt until `cargo clippy -- -D warnings` and `cargo fmt --check` pass.
+6. When the last part is in, delete `parts/` and this file.
