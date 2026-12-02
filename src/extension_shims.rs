@@ -101,8 +101,19 @@ pub fn within_minimum(policy: &str) -> bool {
     if policy.contains(',') {
         return false;
     }
-    let scripts = ["script-src", "script-src-elem", "script-src-attr", "worker-src", "object-src"];
-    let allowed = ["'self'", "'wasm-unsafe-eval'", "'none'", "'inline-speculation-rules'"];
+    let scripts = [
+        "script-src",
+        "script-src-elem",
+        "script-src-attr",
+        "worker-src",
+        "object-src",
+    ];
+    let allowed = [
+        "'self'",
+        "'wasm-unsafe-eval'",
+        "'none'",
+        "'inline-speculation-rules'",
+    ];
     let local = |word: &str| -> bool {
         let rest = word
             .strip_prefix("https://")
@@ -114,21 +125,30 @@ pub fn within_minimum(policy: &str) -> bool {
             None => (rest, None),
         };
         (host == "localhost" || host == "127.0.0.1")
-            && port.is_none_or(|p| p == "*" || (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())))
+            && port.is_none_or(|p| {
+                p == "*" || (!p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+            })
     };
     let directives: Vec<Vec<String>> = policy
         .split(';')
         .map(|d| d.split_whitespace().map(str::to_lowercase).collect())
         .collect();
-    if !directives.iter().any(|w| w.first().map(String::as_str) == Some("script-src")) {
+    if !directives
+        .iter()
+        .any(|w| w.first().map(String::as_str) == Some("script-src"))
+    {
         return false;
     }
     directives.iter().all(|words| {
-        let Some(name) = words.first() else { return true };
+        let Some(name) = words.first() else {
+            return true;
+        };
         if !scripts.contains(&name.as_str()) {
             return true;
         }
-        words[1..].iter().all(|w| allowed.contains(&w.as_str()) || local(w))
+        words[1..]
+            .iter()
+            .all(|w| allowed.contains(&w.as_str()) || local(w))
     })
 }
 
@@ -157,13 +177,20 @@ pub fn misread_by_webkit(rule: &Value) -> bool {
     let Some(condition) = rule.get("condition") else {
         return false;
     };
-    if condition.get("responseHeaders").is_some() || condition.get("excludedResponseHeaders").is_some() {
+    if condition.get("responseHeaders").is_some()
+        || condition.get("excludedResponseHeaders").is_some()
+    {
         return true;
     }
-    if !condition.get("regexFilter").is_some_and(Value::is_string) || condition.get("requestDomains").is_none() {
+    if !condition.get("regexFilter").is_some_and(Value::is_string)
+        || condition.get("requestDomains").is_none()
+    {
         return false;
     }
-    let kind = rule.get("action").and_then(|a| a.get("type")).and_then(Value::as_str);
+    let kind = rule
+        .get("action")
+        .and_then(|a| a.get("type"))
+        .and_then(Value::as_str);
     kind == Some("redirect") || kind == Some("modifyHeaders")
 }
 
@@ -184,8 +211,12 @@ pub fn drop_misread_rules(manifest: &Value, folder: &Path) {
         let Some(name) = resource.get("path").and_then(Value::as_str) else {
             continue;
         };
-        let Some(path) = inside(name, folder) else { continue };
-        let Ok(data) = std::fs::read(&path) else { continue };
+        let Some(path) = inside(name, folder) else {
+            continue;
+        };
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
         let text = String::from_utf8_lossy(&data);
         let worth = text.contains("ResponseHeaders")
             || text.contains("responseHeaders")
@@ -196,7 +227,11 @@ pub fn drop_misread_rules(manifest: &Value, folder: &Path) {
         let Ok(Value::Array(rules)) = serde_json::from_slice::<Value>(&data) else {
             continue;
         };
-        let kept: Vec<Value> = rules.iter().filter(|r| !misread_by_webkit(r)).cloned().collect();
+        let kept: Vec<Value> = rules
+            .iter()
+            .filter(|r| !misread_by_webkit(r))
+            .cloned()
+            .collect();
         if kept.len() == rules.len() {
             continue;
         }
@@ -245,7 +280,9 @@ pub fn inside(name: &str, folder: &Path) -> Option<PathBuf> {
 fn scripts_in(folder: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in entries.flatten() {
             let path = e.path();
             match e.file_type() {
@@ -307,7 +344,10 @@ pub fn shim(folder: &Path, worker_generation: u32) -> String {
     let mut shipped: Vec<String> = Vec::new();
     let base = folder.to_string_lossy().trim_end_matches('/').len();
     for path in scripts_in(folder) {
-        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         let text = std::fs::read_to_string(&path);
         // And the scripts it ships, so its worker can be told at once that
         // one isn't there (see importScripts in the script).
@@ -330,15 +370,29 @@ pub fn shim(folder: &Path, worker_generation: u32) -> String {
         found.extend(events_in(&text));
     }
     shipped.sort();
-    let list = serde_json::to_string(&found.into_iter().collect::<Vec<_>>()).unwrap_or_else(|_| "[]".into());
+    let list = serde_json::to_string(&found.into_iter().collect::<Vec<_>>())
+        .unwrap_or_else(|_| "[]".into());
     let shipped = serde_json::to_string(&shipped).unwrap_or_else(|_| "[]".into());
     script()
         .replace("__SEARCH_EVENTS__", &list)
         .replace("__SEARCH_SCRIPTS__", &shipped)
         .replace("__SEARCH_CHROME__", crate::crx::CHROME_VERSION)
-        .replace("__SEARCH_VERBOSE__", if crate::store::testing() { "true" } else { "false" })
-        .replace("__SEARCH_NAMES_WINDOW__", if names_window { "yes" } else { "no" })
-        .replace("__SEARCH_WORKER_GENERATION__", &worker_generation.to_string())
+        .replace(
+            "__SEARCH_VERBOSE__",
+            if crate::store::testing() {
+                "true"
+            } else {
+                "false"
+            },
+        )
+        .replace(
+            "__SEARCH_NAMES_WINDOW__",
+            if names_window { "yes" } else { "no" },
+        )
+        .replace(
+            "__SEARCH_WORKER_GENERATION__",
+            &worker_generation.to_string(),
+        )
 }
 
 /// The shim as a content script runs it: everything up to the `return`
@@ -363,11 +417,7 @@ pub fn content_shim(full: &str) -> String {
 /// What the engine serves at /search-shim.js and /search-shim-content.js.
 pub fn script_for(folder: &Path, content: bool) -> String {
     let full = shim(folder, 0);
-    if content {
-        content_shim(&full)
-    } else {
-        full
-    }
+    if content { content_shim(&full) } else { full }
 }
 
 /// A worker that is a link to another file of its own package
@@ -392,20 +442,26 @@ fn unlink(name: &str, folder: &Path) {
     if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
         return;
     }
-    let Ok(root) = std::fs::canonicalize(folder) else { return };
+    let Ok(root) = std::fs::canonicalize(folder) else {
+        return;
+    };
     let root = root.to_string_lossy().to_string();
     let Some(parent) = path.parent().and_then(|p| std::fs::canonicalize(p).ok()) else {
         return;
     };
     let parent = parent.to_string_lossy().to_string();
-    let Ok(target) = std::fs::canonicalize(&path) else { return };
+    let Ok(target) = std::fs::canonicalize(&path) else {
+        return;
+    };
     if !(parent == root || parent.starts_with(&format!("{root}/")))
         || !target.to_string_lossy().starts_with(&format!("{root}/"))
         || !std::fs::metadata(&target).is_ok_and(|m| m.is_file())
     {
         return;
     }
-    let Ok(data) = std::fs::read(&target) else { return };
+    let Ok(data) = std::fs::read(&target) else {
+        return;
+    };
     let _ = std::fs::remove_file(&path);
     let _ = std::fs::write(&path, data);
 }
@@ -414,7 +470,11 @@ fn unlink(name: &str, folder: &Path) {
 /// beside an extension — which permissions it added, which shim it
 /// carries — is Search's to say, never the package's: anything by those
 /// names that came inside it goes before a word of it is read.
-pub fn prepare(folder: &Path, fresh: bool, worker_generation: u32) -> Result<(), crate::crx::Refused> {
+pub fn prepare(
+    folder: &Path,
+    fresh: bool,
+    worker_generation: u32,
+) -> Result<(), crate::crx::Refused> {
     if fresh {
         for name in [STAMP, ".search-added"] {
             let _ = std::fs::remove_file(folder.join(name));
@@ -450,7 +510,12 @@ pub fn prepare(folder: &Path, fresh: bool, worker_generation: u32) -> Result<(),
     let asked: Vec<String> = manifest
         .get("permissions")
         .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect())
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect()
+        })
         .unwrap_or_default();
     let mut added: Vec<String> = std::fs::read(folder.join(".search-added"))
         .ok()
@@ -500,7 +565,8 @@ mod tests {
         std::fs::create_dir_all(root.join("lib")).unwrap();
         std::fs::write(root.join("lib/a.js"), "").unwrap();
         std::fs::write(root.join("../sfl-shims-outside.txt"), "").unwrap();
-        std::os::unix::fs::symlink(root.join("../sfl-shims-outside.txt"), root.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(root.join("../sfl-shims-outside.txt"), root.join("link.txt"))
+            .unwrap();
         assert!(inside("lib/a.js", &root).is_some());
         assert!(inside("/lib/a.js", &root).is_some());
         assert!(inside("../sfl-shims-outside.txt", &root).is_none());
@@ -521,9 +587,18 @@ mod tests {
         assert!(!misread_by_webkit(&rule("block", strict.clone())));
         assert!(!misread_by_webkit(&rule("allow", strict)));
         // Norma's shape (sites, no pattern) and a precise pattern: kept.
-        assert!(!misread_by_webkit(&rule("redirect", json!({"requestDomains": ["instagram.com"], "resourceTypes": ["main_frame"]}))));
-        assert!(!misread_by_webkit(&rule("redirect", json!({"regexFilter": "^https?://bad\\.example/", "resourceTypes": ["main_frame"]}))));
-        assert!(!misread_by_webkit(&rule("redirect", json!({"urlFilter": "||bad.example^", "requestDomains": ["bad.example"]}))));
+        assert!(!misread_by_webkit(&rule(
+            "redirect",
+            json!({"requestDomains": ["instagram.com"], "resourceTypes": ["main_frame"]})
+        )));
+        assert!(!misread_by_webkit(&rule(
+            "redirect",
+            json!({"regexFilter": "^https?://bad\\.example/", "resourceTypes": ["main_frame"]})
+        )));
+        assert!(!misread_by_webkit(&rule(
+            "redirect",
+            json!({"urlFilter": "||bad.example^", "requestDomains": ["bad.example"]})
+        )));
         assert!(!misread_by_webkit(&json!({"id": 2})));
     }
 
@@ -533,8 +608,14 @@ mod tests {
         let bundles = json!({"urlFilter": ".bundle.js|", "domainType": "firstParty", "resourceTypes": ["script"],
                              "responseHeaders": [{"header": "x-aabc-fp-host", "values": ["*.*.*"]}]});
         assert!(misread_by_webkit(&rule("block", bundles)));
-        assert!(misread_by_webkit(&rule("allow", json!({"urlFilter": "||a.example^", "excludedResponseHeaders": [{"header": "x-a"}]}))));
-        assert!(!misread_by_webkit(&rule("block", json!({"urlFilter": ".bundle.js|", "domainType": "firstParty"}))));
+        assert!(misread_by_webkit(&rule(
+            "allow",
+            json!({"urlFilter": "||a.example^", "excludedResponseHeaders": [{"header": "x-a"}]})
+        )));
+        assert!(!misread_by_webkit(&rule(
+            "block",
+            json!({"urlFilter": ".bundle.js|", "domainType": "firstParty"})
+        )));
     }
 
     #[test]
@@ -545,7 +626,8 @@ mod tests {
              "condition": {"regexFilter": "^https?://.*", "requestDomains": ["bad.example"], "resourceTypes": ["main_frame"]}},
             {"id": 2, "action": {"type": "block"}, "condition": {"urlFilter": "||ads.example^"}},
         ]);
-        let clean = json!([{"id": 3, "action": {"type": "block"}, "condition": {"urlFilter": "/ad.js"}}]);
+        let clean =
+            json!([{"id": 3, "action": {"type": "block"}, "condition": {"urlFilter": "/ad.js"}}]);
         std::fs::write(root.join("a.json"), serde_json::to_vec(&rules).unwrap()).unwrap();
         let untouched = serde_json::to_vec(&clean).unwrap();
         std::fs::write(root.join("b.json"), &untouched).unwrap();
@@ -554,12 +636,19 @@ mod tests {
             {"id": "c", "enabled": true, "path": "../outside.json"},
         ]}});
         drop_misread_rules(&manifest, &root);
-        let a: Vec<Value> = serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
-        assert_eq!(a.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect::<Vec<_>>(), vec![2]);
+        let a: Vec<Value> =
+            serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
+        assert_eq!(
+            a.iter()
+                .filter_map(|r| r.get("id").and_then(Value::as_i64))
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
         assert_eq!(std::fs::read(root.join("b.json")).unwrap(), untouched);
         // Again: nothing more to take out.
         drop_misread_rules(&manifest, &root);
-        let again: Vec<Value> = serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
+        let again: Vec<Value> =
+            serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
         assert_eq!(again.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -575,8 +664,14 @@ mod tests {
         std::fs::write(root.join("a.json"), serde_json::to_vec(&rules).unwrap()).unwrap();
         let manifest = json!({"declarative_net_request": {"rule_resources": [{"id": "a", "enabled": true, "path": "a.json"}]}});
         drop_misread_rules(&manifest, &root);
-        let a: Vec<Value> = serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
-        assert_eq!(a.iter().filter_map(|r| r.get("id").and_then(Value::as_i64)).collect::<Vec<_>>(), vec![2]);
+        let a: Vec<Value> =
+            serde_json::from_slice(&std::fs::read(root.join("a.json")).unwrap()).unwrap();
+        assert_eq!(
+            a.iter()
+                .filter_map(|r| r.get("id").and_then(Value::as_i64))
+                .collect::<Vec<_>>(),
+            vec![2]
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -584,13 +679,17 @@ mod tests {
     fn a_pages_policy_is_held_to_chromes_minimum() {
         let held = |m: Value| holding_pages_policy(&m)["content_security_policy"].clone();
         assert_eq!(
-            held(json!({"manifest_version": 3, "content_security_policy": {"extension_pages": "script-src 'self' https://cdn.example.com"}})),
+            held(
+                json!({"manifest_version": 3, "content_security_policy": {"extension_pages": "script-src 'self' https://cdn.example.com"}})
+            ),
             json!({"extension_pages": format!("script-src 'self' https://cdn.example.com, {MINIMUM_PAGES_POLICY}")})
         );
         // Already within it: left alone.
         let within = "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'";
         assert_eq!(
-            held(json!({"manifest_version": 3, "content_security_policy": {"extension_pages": within}})),
+            held(
+                json!({"manifest_version": 3, "content_security_policy": {"extension_pages": within}})
+            ),
             json!({"extension_pages": within})
         );
         assert!(within_minimum("script-src 'self' http://localhost:8080/"));
@@ -604,10 +703,17 @@ mod tests {
     #[test]
     fn the_shim_carries_the_events_and_scripts_a_package_names() {
         let root = folder();
-        std::fs::write(root.join("bg.js"), "chrome.tabs.onUpdated.addListener(f); e.runtime.onInstalled.addListener(g);").unwrap();
+        std::fs::write(
+            root.join("bg.js"),
+            "chrome.tabs.onUpdated.addListener(f); e.runtime.onInstalled.addListener(g);",
+        )
+        .unwrap();
         std::fs::write(root.join("empty.js"), "  \n").unwrap();
         let text = shim(&root, 3);
-        assert!(text.contains("\"runtime.onInstalled\""), "events are listed");
+        assert!(
+            text.contains("\"runtime.onInstalled\""),
+            "events are listed"
+        );
         assert!(text.contains("\"tabs.onUpdated\""));
         assert!(text.contains("\"/bg.js\""), "scripts are listed");
         assert!(text.contains("\"-/empty.js\""), "an empty one is marked");
@@ -633,13 +739,28 @@ mod tests {
         prepare(&root, true, 0).unwrap();
         let once = std::fs::read_to_string(root.join("manifest.json")).unwrap();
         let manifest: Value = serde_json::from_str(&once).unwrap();
-        let permissions: Vec<&str> = manifest["permissions"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        let permissions: Vec<&str> = manifest["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(Value::as_str)
+            .collect();
         assert!(permissions.contains(&"nativeMessaging") && permissions.contains(&"scripting"));
-        assert!(manifest.get("content_security_policy").is_none(), "a manifest that names none keeps none");
-        let added: Vec<String> = serde_json::from_slice(&std::fs::read(root.join(".search-added")).unwrap()).unwrap();
-        assert_eq!(added, vec!["nativeMessaging".to_string(), "scripting".into()]);
+        assert!(
+            manifest.get("content_security_policy").is_none(),
+            "a manifest that names none keeps none"
+        );
+        let added: Vec<String> =
+            serde_json::from_slice(&std::fs::read(root.join(".search-added")).unwrap()).unwrap();
+        assert_eq!(
+            added,
+            vec!["nativeMessaging".to_string(), "scripting".into()]
+        );
         prepare(&root, false, 0).unwrap();
-        assert_eq!(std::fs::read_to_string(root.join("manifest.json")).unwrap(), once);
+        assert_eq!(
+            std::fs::read_to_string(root.join("manifest.json")).unwrap(),
+            once
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 }

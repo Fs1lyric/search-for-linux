@@ -359,6 +359,13 @@ impl Browser {
     pub fn move_to_group(&self, tab: &TabRef, id: Option<&str>) {
         let known = id.is_none_or(|g| self.tab_groups.borrow().iter().any(|x| x.id == g));
         if self.index(&tab.id).is_none() || tab.pin.borrow().is_some() || tab.shy || !known {
+            eprintln!(
+                "DBG move_to_group bail: index={:?} pin={} shy={} known={}",
+                self.index(&tab.id),
+                tab.pin.borrow().is_some(),
+                tab.shy,
+                known
+            );
             return;
         }
         let previous = tab.group_id.borrow().clone();
@@ -790,9 +797,21 @@ impl Browser {
     /// question is answered. Owed with Ask.sure.
     pub fn move_group_to_space(&self, group_id: &str, target: &str) {
         if !crate::prefs::with(|p| p.uses_spaces()) || target == *self.space.borrow() {
+            eprintln!(
+                "DBG bail: spaces/target same (space={:?} target={})",
+                self.space.borrow(),
+                target
+            );
             return;
         }
         let Some(destination) = self.spaces().into_iter().find(|s| s.id == target) else {
+            eprintln!(
+                "DBG bail: no destination; spaces={:?}",
+                self.spaces()
+                    .iter()
+                    .map(|s| s.id.clone())
+                    .collect::<Vec<_>>()
+            );
             return;
         };
         let Some(group) = self
@@ -802,6 +821,14 @@ impl Browser {
             .find(|g| g.id == group_id)
             .cloned()
         else {
+            eprintln!(
+                "DBG bail: no group {group_id}; have={:?}",
+                self.tab_groups
+                    .borrow()
+                    .iter()
+                    .map(|g| g.id.clone())
+                    .collect::<Vec<_>>()
+            );
             return;
         };
         let members: Vec<TabRef> = self
@@ -814,6 +841,18 @@ impl Browser {
             .cloned()
             .collect();
         if members.is_empty() {
+            eprintln!(
+                "DBG bail: no members; tabs={:?}",
+                self.tabs
+                    .borrow()
+                    .iter()
+                    .map(|t| (
+                        t.id.clone(),
+                        t.group_id.borrow().clone(),
+                        t.pin.borrow().is_some()
+                    ))
+                    .collect::<Vec<_>>()
+            );
             return;
         }
         // The tab on screen goes with the group: the one after the group

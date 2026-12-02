@@ -377,7 +377,10 @@ pub fn told(message: &str) {
     }
     if key == "action" {
         // PopupSiteList's Remove: that site opens pop-ups on a click again.
-        if let Some(site) = value.as_str().and_then(|a| a.strip_prefix("forget-popups ")) {
+        if let Some(site) = value
+            .as_str()
+            .and_then(|a| a.strip_prefix("forget-popups "))
+        {
             let mut sites = prefs::with(|p| p.popup_sites());
             sites.remove(site);
             prefs::with(|p| p.set_popup_sites(&sites));

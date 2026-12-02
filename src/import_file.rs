@@ -12,8 +12,8 @@ use crate::bookmarks::Bookmark;
 use crate::import::Place;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 /// Swift's CancellationError.
@@ -778,11 +778,13 @@ mod tests {
         let control = Control::new(move |p| m.lock().unwrap().push(p.message));
         let found = read(&file, &control).unwrap();
         assert_eq!(found.passwords.len(), 1);
-        assert!(messages
-            .lock()
-            .unwrap()
-            .iter()
-            .all(|m| !m.contains("secret-value")));
+        assert!(
+            messages
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|m| !m.contains("secret-value"))
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
