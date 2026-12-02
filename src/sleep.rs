@@ -101,7 +101,10 @@ pub fn squeeze() -> Squeeze {
 }
 
 /// The next tab on the list asleep, then the one after it.
-fn next_to_sleep(rest: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<TabRef>>>, wait: f64) {
+fn next_to_sleep(
+    rest: std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<TabRef>>>,
+    wait: f64,
+) {
     let Some(tab) = rest.borrow_mut().pop_front() else {
         return;
     };
@@ -211,7 +214,9 @@ impl Browser {
         // idle tab pictured together asked for the most memory in the very
         // moment there was the least. A page that never answers holds up the
         // rest for a moment at most.
-        let rest = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::from(idle)));
+        let rest = std::rc::Rc::new(std::cell::RefCell::new(std::collections::VecDeque::from(
+            idle,
+        )));
         next_to_sleep(rest, wait);
     }
 
@@ -293,7 +298,7 @@ mod tests {
 
     #[test]
     fn pressure_read_from_psi() {
-        use crate::sleep::{squeeze_from, Squeeze};
+        use crate::sleep::{Squeeze, squeeze_from};
         let quiet = "some avg10=0.00 avg60=0.04 avg300=0.34 total=1\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=1";
         assert_eq!(squeeze_from(quiet), Squeeze::None);
         let some = "some avg10=23.50 avg60=4.00 avg300=1.00 total=1\nfull avg10=1.00 avg60=0.00 avg300=0.00 total=1";
