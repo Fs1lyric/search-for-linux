@@ -130,6 +130,7 @@ mod unread_badge;
 mod vault;
 mod video_keys;
 mod web;
+mod webmail;
 mod wheel_glide;
 mod window_title;
 mod windows;

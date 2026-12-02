@@ -492,6 +492,31 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
+        // An email link clicked in a page, written in the webmail chosen
+        // (Webmail.swift): its compose page in a tab beside this one, and
+        // the page itself goes nowhere.
+        let b = browser.clone();
+        view.connect_decide_policy(move |_, decision, kind| {
+            if kind != webkit6::PolicyDecisionType::NavigationAction
+                && kind != webkit6::PolicyDecisionType::NewWindowAction
+            {
+                return false;
+            }
+            let Some(uri) = decision
+                .downcast_ref::<webkit6::NavigationPolicyDecision>()
+                .and_then(|d| d.navigation_action())
+                .and_then(|a| a.request())
+                .and_then(|r| r.uri())
+            else {
+                return false;
+            };
+            let Some(b) = b.upgrade() else { return false };
+            if crate::webmail::took(&b, &uri) {
+                decision.ignore();
+                return true;
+            }
+            false
+        });
         view.connect_decide_policy(|_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
             if (kind == webkit6::PolicyDecisionType::NavigationAction

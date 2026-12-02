@@ -164,6 +164,11 @@ pub fn once_shown(then: impl FnOnce() + 'static) {
 /// In a tab of `browser`: the blank tab you're on takes it, otherwise a new
 /// tab in front.
 fn arrive_in(browser: &BrowserRef, url: &str) {
+    // An email link, with a webmail chosen: its compose page in a tab, and
+    // with none chosen, the app that takes email links (Webmail.swift).
+    if crate::webmail::took(browser, url) {
+        return;
+    }
     // On in Settings › General, a link from another app opens in a small
     // window of its own, in front of the app it came from; the browser's
     // window stays where it was (Little.swift).
@@ -247,6 +252,12 @@ pub fn feedback_address() -> String {
 }
 
 pub fn write_feedback() {
+    // Written in the webmail, for whoever chose one (Webmail.swift).
+    if let Some(front) = crate::windows::front()
+        && crate::webmail::took(&front.browser, &feedback_address())
+    {
+        return;
+    }
     // A test run opens no other app.
     if crate::store::testing() {
         return;
