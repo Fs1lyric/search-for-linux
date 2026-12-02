@@ -46,3 +46,11 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `PageOutline.swift`: a second PageScripts extension (outline_page, read_section, find_in_page) for
   bench-mcp, which Bench.swift alone calls; the bench is Mac-only and dropped, so as with
   `PageHands.swift` nothing here would run it (2026-12-02).
+- `Translate.swift`: Translate Page runs Apple's Translation framework — models downloaded once and
+  run on the Mac, with NaturalLanguage telling each block's language — and upstream's promise is that
+  nothing in this path touches the network. Linux ships no such translator: WebKitGTK has none, and
+  the only offline equivalent is Firefox's Bergamot (marian models, ~40 MB a language pair), which
+  would have to be bundled, downloaded and run by us. The half that could be ported — the page-reading
+  script, the slices, the marks, Show Original, the sign and the menu — does nothing without an
+  engine, so the whole file waits for one. To pick it up: port the script and PageTranslator as they
+  are, and put Bergamot (or another local model runner) where TranslationSession is (2026-12-02).
