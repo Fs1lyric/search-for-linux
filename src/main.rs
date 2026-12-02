@@ -111,4 +111,5 @@ mod page_drafts;
 mod screenshots;
 mod scrollbars;
 mod site_styles;
+mod snap;
 mod wheel_glide;

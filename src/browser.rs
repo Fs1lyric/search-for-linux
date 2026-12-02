@@ -65,6 +65,9 @@ pub struct Browser {
     /// The field is the tab switcher (⌘K).
     pub switching: Cell<bool>,
     pub typed: RefCell<String>,
+    /// Capture…'s layer is up over a page (Browser.snapping/snapTab).
+    pub snapping: std::cell::Cell<bool>,
+    pub snap_tab: RefCell<Option<String>>,
     pub folded: Cell<bool>,
     watchers: RefCell<Vec<Box<dyn Fn(&Browser, &Event)>>>,
     pub(crate) me: RefCell<Weak<Browser>>,
@@ -141,6 +144,8 @@ impl Browser {
             saving: Cell::new(false),
             space_list: RefCell::new(crate::spaces::read_profile(&profile)),
             page_hook: RefCell::new(None),
+            snapping: std::cell::Cell::new(false),
+            snap_tab: RefCell::new(None),
             splits: RefCell::new(Vec::new()),
             parked: RefCell::new(std::collections::HashMap::new()),
             tab_groups: RefCell::new(Vec::new()),

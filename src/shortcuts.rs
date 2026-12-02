@@ -565,7 +565,7 @@ pub fn all() -> &'static [Command] {
             c("view.ask", "Ask About This Page…", S::View, None, NotYet),
             // No key until you give one: Arc's ⇧⌘2 is a shifted digit, which
             // the menus read as a different character on many keyboards.
-            c("view.capture", "Capture…", S::View, None, NotYet),
+            c("view.capture", "Capture…", S::View, None, Action("capture")),
             c(
                 "view.hide",
                 "Hide Elements…",
