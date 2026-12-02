@@ -20,6 +20,7 @@ mod column_menu;
 mod crx;
 mod curtain;
 mod design;
+mod dev_mode;
 mod dialogs;
 mod dusk;
 mod email_typo;
