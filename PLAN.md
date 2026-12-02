@@ -324,6 +324,34 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
     `git worktree remove` and `git push origin --delete` (RULES.md). Nothing depends on them.
   - `git push origin master` was refused today too, so all of this is on local master only.
 
+- 2026-12-02 (5): five of the 33 files left after the merges, with tests and headless checks.
+  import_record ← ImportRecord (what each browser brought and when; its tests run on the shared
+  thread, since every test shares the one settings map and two read-modify-writes raced).
+  home_grid ← HomeGrid (the Home folder's sites under the field on a blank page; `below_the_field`
+  places it off the page's height each frame, GTK having no GeometryReader; the empty page with no
+  tab at all counts as blank here, which upstream never has). about ← About (the mark drawn from
+  design::logomark, the version line, `win.about`); **owed**: the What's New button, which waits on
+  WhatsNew.swift. dev_mode ← DevMode (the whole of it: hosts, the local rule, by-site choices, a
+  private tab's in memory, the cache switch, the bar over the page's corner, ⇧⌥⌘I bound to
+  `view.developerMode`, which was NotYet). webmail ← Webmail (MailDraft read and written as
+  RFC 6068 has it, the four compose pages, the body cut to fit 8 KB; `links::arrive_in`, the page's
+  own decide-policy and Send Feedback all go through it; the desktop's mail app and becoming the
+  default are GIO AppInfo rather than NSWorkspace). 544/544 pass; 135 of 220 ported.
+  **HAND-OFF for the rest of the 33** (28 left, about 10k Swift lines), in the order I would take
+  them: B07's tail — RecordingIndicator (249, with side_icons' owed dot), ClientCertificates (322),
+  Proxy (395), Notifications (503, org.freedesktop.Notifications), SiteCard (987, with
+  address_line's owed card). B09 — BookmarksBar (404), DownloadsFloat (317). B10 — Passwords (286),
+  MeCard (184), Passkeys (1,262; WebKitGTK has no WKWebAuthn, so read it for what is portable
+  before starting). B12 — HotKey (100, the XDG GlobalShortcuts portal: CreateSession/BindShortcuts/
+  Activated over gio's D-Bus, as platform/files.rs does), ShortcutsPage (256), ThemesPage (325),
+  Inspector (400), HomeStickers (444), HomeTheme (446), OptIn (507), Welcome (603), HomeWalls (598),
+  WhatsNew (1,022; mostly data — filter out ICloudSync, AI and Updater, which are dropped here), and
+  then Settings as native widgets. B11 — ImportSession (347) first, since ImportGeckoTabs (98),
+  ImportWebKit (317), ImportArc (354), ImportSidebars (641) and ImportPanel (680) all stand on its
+  Snapshot/Token/Group; **ImportSession also wants the Chromium half of Import.swift, which
+  src/import.rs does not have** (it says "the Mozilla half"; upstream's file is 1,653 lines against
+  our 645), so that groundwork comes first. B02 — Twins (485), still waiting on more than one window.
+
   HAND-OFF, next in order: B04 is Part 1's and done; what is left of the rework list and the batches
   nobody has taken — B07's rest (SiteCard, Notifications, Proxy, ClientCertificates, Webmail,
   RecordingIndicator, SiteLocation, PointerLock, BlockedPopups are Part 3's branch, unmerged), B09's rest
