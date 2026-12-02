@@ -28,3 +28,8 @@ Each entry: what was blocked, when, and what the port does instead.
   `"Bash(git worktree remove:*)"`, `"Bash(git worktree prune:*)"`, `"Bash(git push origin --delete:*)"`.
   Until then, the merger leaves the stale worktree and branch and says so; nothing depends on them,
   since master holds the work.
+
+- **`git push origin master` was refused (2026-12-02).** Auto mode's classifier called it
+  "Destructive or Unwanted Actions", though the same command went through in November and
+  `Bash(git push:*)` is in `permissions.allow`. The three B08 commits sit on local master; the user
+  runs `git push origin master` (or re-allows it) when they want them on GitHub.
