@@ -307,13 +307,16 @@ pub fn apply() {
         });
         provider.load_from_string(&css);
     });
-    // Pages follow the frame: prefers-color-scheme comes from here.
+    // Pages follow the frame: prefers-color-scheme comes from here. What
+    // the frame is drawing, not the raw setting — on System, GTK's own
+    // reading of the desktop can differ from system_dark()'s, and a page
+    // then called itself light inside a dark window, which left Dusk
+    // (whose script asks the page) doing nothing at all.
     if let Some(s) = gtk::Settings::default() {
-        let look = prefs::with(|p| p.look());
-        s.set_gtk_interface_color_scheme(match look {
-            Look::Light => gtk::InterfaceColorScheme::Light,
-            Look::Dark => gtk::InterfaceColorScheme::Dark,
-            Look::System => gtk::InterfaceColorScheme::Default,
+        s.set_gtk_interface_color_scheme(if dark() {
+            gtk::InterfaceColorScheme::Dark
+        } else {
+            gtk::InterfaceColorScheme::Light
         });
     }
 }
