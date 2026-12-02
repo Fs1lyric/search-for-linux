@@ -221,6 +221,32 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   shared(); rows of a parting pair at 0.35 opacity. putAway/bringBack owed until TabPress.
   HAND-OFF: finish that wiring, then TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
 
+- 2026-12-02 (lighter): what a run weighs, and the three things that changed it. `tools/mem.py` prints a
+  run's process tree from /proc (rss, pss, private — pss and private are what compare, since most of the
+  rss is WebKitGTK's own text counted again per process); `tools/weigh.sh N [binary] [url]` opens N tabs
+  off-screen and prints it. Measured, release build, one blank tab: **341 MB rss, 129 MB pss, 108 MB
+  private** over 3 processes; binary 5.9 MiB.
+  - `[profile.release]`: lto fat, one codegen unit, panic=abort, stripped. rusqlite stays `bundled` so one
+    binary runs on a machine with an old sqlite.
+  - web::context — Search's own WebContext (search:// registered on it, not the default one) with
+    MemoryPressureSettings: limit half the machine's memory (512 MiB…8 GiB), conservative at a third,
+    strict at half, kill off. NetworkSession told the same once. A Mac is told when memory runs short;
+    nothing tells a Linux process, so WebKitGTK had no limit at all before this.
+  - sleep.rs: the two pieces of Sleep.swift that had no counterpart. /proc/pressure/memory stands in for
+    DispatchSource.makeMemoryPressureSource (some avg10 ≥ 10 is .warning → idle 5 min sleeps; full avg10
+    ≥ 5 is .critical → every idle tab now), and the platform profile / battery stands in for
+    Motion.savingPower. sleep_idle now takes `within`, counts other spaces' parked rows, takes the
+    longest-left first, and sleeps them one at a time with upstream's 3-second fallback.
+  - NOT done, and why: making every page beside the last (`related-view`) does not save a process.
+    Measured both ways — five loaded tabs are five web processes, because WebKitGTK moves a page to its own
+    process as it navigates, as WebKit on a Mac does. It would also put every tab in one browsing context
+    group, where a page's `window.open(…, "name")` could reach an unrelated tab. web::view says so.
+  - **The real win left is the rework list's internal pages.** Measured: three `search://history` tabs cost
+    30 processes / 317 MB pss / 215 MB private; three `search://archive` tabs, the one native panel, cost
+    12 / 148 / 105. So every HTML stand-in page open costs **a web process and ~32 MB pss** that a
+    plate.rs panel costs nothing. Settings, History, Downloads, Bookmarks and Passwords are still HTML.
+    That is now a memory job as well as a fidelity one.
+
 Next, in order: B01 rest (Links, Launcher, AddressLine, the site chip), B03 rest (TabBar strip across the top, Fold, pins' folders), B02 rest (Sleep, Closing,
 Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden picker, Translate…), B07 Shield
 (content filters from upstream's rules), B08 media, B10 passwords (libsecret), B11 import, B13 extensions.
