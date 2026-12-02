@@ -183,8 +183,10 @@ impl Tab {
     }
 
     fn hook(&self, view: &webkit6::WebView) {
-        // A page going full screen takes the window (full_screen.rs).
+        // A page going full screen takes the window (full_screen.rs), and
+        // Escape there may be the first of two (full_screen_escape.rs).
         crate::full_screen::watch(view);
+        crate::full_screen_escape::watch(view);
         let me = self.me.borrow().clone();
         view.connect_title_notify({
             let me = me.clone();

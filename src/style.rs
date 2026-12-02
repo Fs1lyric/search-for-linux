@@ -222,6 +222,11 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .peek-shade { background: alpha(black, 0.22); }
 .peek { border-radius: 12px; background: @search_ground; box-shadow: 0 10px 30px alpha(black, 0.25); }
 .peek-door { background: @search_ground; border-radius: 8px; box-shadow: inset 0 0 0 1px @search_hairline; }
+/* The reminder over a page in full screen (FullScreenEscape): light on
+   dark whatever the look, since it lies over a video. */
+.esc-reminder { padding: 0 18px; min-height: 36px; border-radius: 999px; background: alpha(black, 0.72); color: white; font-size: 14px; font-weight: 500; opacity: 1; transition: opacity 200ms ease-out; }
+.esc-reminder.fading { opacity: 0; }
+.esc-reminder .esc-key { margin: 0 2px; font-size: 12px; font-weight: 600; padding: 0 6px; min-height: 20px; border-radius: 5px; box-shadow: inset 0 0 0 1px alpha(white, 0.6); }
 .toast { padding: 8px 14px; border-radius: 999px; background: @search_ink; color: @search_ground; font-size: 12.5px; margin-bottom: 18px; }
 .at-rest-dim { font-size: 12.5px; color: @greys_frame_muted; }
 .at-rest-site { font-size: 12.5px; font-weight: 500; color: @search_ink; }

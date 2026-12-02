@@ -25,6 +25,7 @@ mod float;
 mod fold;
 mod forms;
 mod full_screen;
+mod full_screen_escape;
 mod fuzzy;
 mod glass;
 mod history;
