@@ -17,3 +17,15 @@ soup3 = "0.9.0"
 unicode-normalization = "0.1.26"
 url = "2.5.9"
 webkit6 = { version = "0.6.1", features = ["v2_50"] }
+
+# A release is built for a small, quick binary: whole-program optimisation,
+# one code unit (no cross-unit duplication), no unwind tables (a panic ends
+# the run; `catch_unwind` is only used by the tests, which build on dev), and
+# no symbols. `rusqlite` stays `bundled` on purpose: a statically linked
+# SQLite is about a megabyte, and it's what lets one built binary run on a
+# machine that never gets a new sqlite.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
