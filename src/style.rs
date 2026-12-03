@@ -49,6 +49,10 @@ window.search.edge { background: @search_ground; }
 .pin:hover { background: @greys_frame_hover; }
 .pin.live { background: @greys_frame_pin_live; }
 .pin-letter { font-size: 12px; font-weight: 500; color: @greys_frame_muted; }
+/* Arc's Clear line above the tabs that come and go (Side.KeepLine). */
+.keep-line separator { background: @search_hairline; min-height: 1px; }
+.keep-clear { font-size: 11px; color: @greys_frame_muted; }
+.keep-clear .keep-arrow { font-size: 8px; font-weight: 600; }
 .pin.live .pin-letter { color: @search_ink; }
 .tab-row { padding: 0 6px 0 10px; border-radius: 9px; }
 .tab-row:hover { background: @greys_frame_hover; }

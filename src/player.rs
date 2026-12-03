@@ -60,7 +60,7 @@ impl Browser {
 
     /// The pages on screen: the tab in front, and the other half of a pair
     /// shown beside it (upstream's visibleTabIDs).
-    fn on_screen(&self) -> Vec<String> {
+    pub(crate) fn on_screen(&self) -> Vec<String> {
         let Some(active) = self.active() else {
             return vec![];
         };
