@@ -324,6 +324,12 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let z = ctrl
                 && !mods.contains(gdk::ModifierType::SHIFT_MASK)
                 && key.to_lower() == gdk::Key::z;
+            // While pointing, the last thing hidden comes back
+            // (App.swift's "z").
+            if z && b.veiling() {
+                b.undo_hiding();
+                return glib::Propagation::Stop;
+            }
             if z && prefs::with(|p| p.undo_reopens_tab()) {
                 // A move of tabs first, then the tab just closed, as
                 // ⇧⌘T would bring it back (App.swift's "z").
@@ -1010,15 +1016,7 @@ fn actions(w: &Rc<Window>) {
         }
     });
     let b1 = b.clone();
-    add(win, "hide", move || {
-        if let Some(t) = b1.active() {
-            if t.picking.get() {
-                t.stop_picking()
-            } else {
-                t.start_picking()
-            }
-        }
-    });
+    add(win, "hide", move || b1.toggle_hiding());
     let b1 = b.clone();
     let h1 = w.hidden.clone();
     add(win, "hidden", move || {
@@ -1031,14 +1029,7 @@ fn actions(w: &Rc<Window>) {
     // Capture… (Snap.swift): the layer over the page, or down again.
     add(win, "capture", move || crate::snap::toggle(&b1));
     let b1 = b.clone();
-    add(win, "unhide-last", move || {
-        if let Some(t) = b1.active()
-            && let Some(h) = crate::curtain::host(t.address().as_deref())
-        {
-            crate::curtain::with(|c| c.undo(&h));
-            t.reload_veils();
-        }
-    });
+    add(win, "unhide-last", move || b1.undo_hiding());
     let b1 = b.clone();
     add(win, "mute", move || {
         if let Some(t) = b1.active() {

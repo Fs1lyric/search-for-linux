@@ -95,6 +95,9 @@ pub struct Browser {
     pub tabs: RefCell<Vec<TabRef>>,
     pub(crate) active_id: RefCell<Option<String>>,
     pub ghosts: RefCell<Vec<Ghost>>,
+    /// The tab doing the picking, which is not always the one in front
+    /// (Browser.picking; veiling is whether there is one).
+    pub(crate) picking: RefCell<Option<String>>,
     /// A bulk close under way: its id and what it is (Browser.batching).
     pub(crate) batching: RefCell<Option<(String, CloseKind)>>,
     /// The field is up: over the page (⌘L) or for a new tab (⌘T).
@@ -184,6 +187,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            picking: RefCell::new(None),
             batching: RefCell::new(None),
             editing: Cell::new(false),
             command_held: Cell::new(false),
@@ -2602,6 +2606,221 @@ mod undo_close_tests {
                 "https://g3.test/",
                 "the oldest went first"
             );
+        });
+    }
+}
+
+/// What a private tab took off its page, kept for that page only
+/// (Browser.passingVeils): never written down, hidden.json included.
+thread_local! {
+    static PASSING: RefCell<std::collections::HashMap<String, Vec<crate::curtain::Veil>>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+impl Browser {
+    /// Said when the page keeps what you picked on screen whatever its
+    /// stylesheet says (Browser.keptOnScreen).
+    pub const KEPT_ON_SCREEN: &'static str =
+        "The page keeps that on screen — try ↑ for what's around it";
+
+    /// Whether the picker is on (Browser.veiling), and on which tab.
+    pub fn veiling(&self) -> bool {
+        self.picking.borrow().is_some()
+    }
+
+    /// ⇧⌘H (Browser.toggleHiding): the picker over the page, or off. The
+    /// list of what is hidden here goes, as upstream's does; Capture…'s
+    /// layer is snap's, which closes itself.
+    pub fn toggle_hiding(self: &Rc<Self>) {
+        if self.veiling() {
+            return self.stop_hiding();
+        }
+        let Some(tab) = self.active().filter(|t| t.is_web()) else {
+            return;
+        };
+        crate::snap::stop(self);
+        tab.start_picking();
+        *self.picking.borrow_mut() = Some(tab.id.clone());
+        // The keyboard to the page, for ↑ and ↓ (see Veiling.picker): left
+        // in the address field or the column, they would never reach it.
+        if let Some(view) = tab.built() {
+            view.grab_focus();
+        }
+    }
+
+    /// The picker off (Browser.stopHiding).
+    pub fn stop_hiding(&self) {
+        let Some(id) = self.picking.borrow_mut().take() else {
+            return;
+        };
+        if let Some(tab) = self.tab(&id) {
+            tab.stop_picking();
+        }
+    }
+
+    /// The picker ended from the page itself (Browser's onPickEnd).
+    pub fn picking_ended(&self, id: &str) {
+        let mine = self.picking.borrow().as_deref() == Some(id);
+        if mine {
+            *self.picking.borrow_mut() = None;
+        }
+    }
+
+    /// A private tab's own veils, as CSS (Browser.passingCSS).
+    pub fn passing_css(&self, id: &str) -> String {
+        PASSING.with(|p| {
+            p.borrow()
+                .get(id)
+                .map(|list| {
+                    list.iter()
+                        .map(|v| format!("\n{}", v.rule()))
+                        .collect::<String>()
+                })
+                .unwrap_or_default()
+        })
+    }
+
+    /// Something picked on a page (Browser's onVeil): a private tab writes
+    /// nothing down and keeps it for that page only; every other tab hides
+    /// it on the site for good. Either way it is said once the page shows
+    /// it gone, not before — a rule the page outranks is neither kept nor
+    /// listed.
+    pub fn picked_veil(self: &Rc<Self>, tab: &TabRef, veil: crate::curtain::Veil, host: &str) {
+        let selector = veil.selector.clone();
+        let target = veil.target();
+        let me = Rc::downgrade(self);
+        let which = tab.clone();
+        if tab.shy {
+            PASSING.with(|p| p.borrow_mut().entry(tab.id.clone()).or_default().push(veil));
+            self.wear_passing(tab, host);
+            let host = host.to_string();
+            tab.still_shows(&target, move |shows| {
+                let (Some(b), tab) = (me.upgrade(), which) else {
+                    return;
+                };
+                if !shows {
+                    return b.announce("Hidden on this page — ⌘Z puts it back");
+                }
+                PASSING.with(|p| {
+                    if let Some(list) = p.borrow_mut().get_mut(&tab.id) {
+                        list.retain(|v| v.selector != selector);
+                    }
+                });
+                b.wear_passing(&tab, &host);
+                b.announce(Browser::KEPT_ON_SCREEN);
+            });
+            return;
+        }
+        crate::curtain::with(|c| c.hide(veil, host));
+        tab.apply_veils();
+        let host = host.to_string();
+        tab.still_shows(&target, move |shows| {
+            let (Some(b), tab) = (me.upgrade(), which) else {
+                return;
+            };
+            if !shows {
+                return b.announce("Hidden — ⌘Z puts it back");
+            }
+            crate::curtain::with(|c| c.restore(&selector, &host));
+            tab.apply_veils();
+            b.announce(Browser::KEPT_ON_SCREEN);
+        });
+    }
+
+    /// A private tab's page wearing the site's veils and its own.
+    fn wear_passing(&self, tab: &TabRef, host: &str) {
+        let css = crate::curtain::with(|c| c.css(Some(host), None)) + &self.passing_css(&tab.id);
+        tab.in_search(&crate::curtain::style(&css));
+    }
+
+    /// ⌘Z, while pointing (Browser.undoHiding): the last thing you took off
+    /// comes back.
+    pub fn undo_hiding(self: &Rc<Self>) {
+        let Some(tab) = self.active() else { return };
+        let Some(host) = crate::curtain::host(tab.address().as_deref()) else {
+            return;
+        };
+        if tab.shy {
+            let had = PASSING.with(|p| {
+                let mut p = p.borrow_mut();
+                let list = p.entry(tab.id.clone()).or_default();
+                list.pop().is_some()
+            });
+            if !had {
+                return;
+            }
+            self.wear_passing(&tab, &host);
+            self.announce("It's back");
+            return;
+        }
+        let Some(back) = crate::curtain::with(|c| c.undo(&host)) else {
+            return;
+        };
+        tab.reload_veils();
+        self.announce(&format!("{} is back", back.label));
+    }
+}
+
+#[cfg(test)]
+mod hiding_tests {
+    use super::Browser;
+    use crate::curtain::Veil;
+
+    fn veil(selector: &str) -> Veil {
+        Veil {
+            selector: selector.into(),
+            label: selector.into(),
+            note: None,
+            date: 0.0,
+            print: None,
+            family: None,
+        }
+    }
+
+    #[test]
+    fn a_private_tabs_picks_are_its_own_and_undo_takes_the_last_one_back() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-passing-veils");
+            let tab = crate::tab::Tab::new(true, "test-passing-veils");
+            tab.restore("https://hiding.test/page", "hiding", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            super::PASSING.with(|p| {
+                p.borrow_mut()
+                    .insert(tab.id.clone(), vec![veil(".ad"), veil(".banner")])
+            });
+            let css = b.passing_css(&tab.id);
+            assert!(css.contains(".ad") && css.contains(".banner"));
+            // Nothing written down: hidden.json knows nothing of this page.
+            assert!(crate::curtain::with(|c| c
+                .veils(Some("hiding.test"))
+                .is_empty()));
+            b.undo_hiding();
+            let css = b.passing_css(&tab.id);
+            assert!(css.contains(".ad"), "the first is still off the page");
+            assert!(!css.contains(".banner"), "the last one came back");
+        });
+    }
+
+    #[test]
+    fn the_picker_is_on_one_tab_and_a_second_press_takes_it_off() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-veiling");
+            let tab = crate::tab::Tab::new(false, "test-veiling");
+            tab.restore("https://hiding.test/", "hiding", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            assert!(!b.veiling());
+            b.toggle_hiding();
+            assert!(b.veiling());
+            b.toggle_hiding();
+            assert!(!b.veiling());
+            // The page saying it ended clears it too.
+            b.toggle_hiding();
+            b.picking_ended(&tab.id);
+            assert!(!b.veiling());
         });
     }
 }
