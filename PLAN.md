@@ -468,3 +468,32 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
     ⌘Z while pointing takes the last thing back before it is a tab's undo. Headless-checked with real
     XTEST keys on example.com.
   HAND-OFF unchanged: Browser.swift in batches, then the 28 files of the 2026-12-02 (5) note.
+
+- 2026-12-03 (redos, 3): three more batches, each tested and headless-checked. 576/576 pass.
+  - **The bookmarks button** ← Bookmarks.swift's BookmarkDoor, BookmarkCard and BookmarksDropdown,
+    in src/bookmark_door.rs: the button at the foot of the column, filled when this page is kept;
+    its list with Add This Page / Edit This Bookmark… and Manage Bookmarks…; and ⇧⌘B's card with
+    the name and the folder, each change kept as it is made. ⇧⌘B was a silent toggle before.
+    With it: Browser.bookmarkCurrent (a new one goes into the folder picked last; without the
+    button on screen a word says what happened), toggleBookmarks and pageKept, and the model's
+    bookmark(for:)/bookmark(id)/path/parent/folders/insert/move/file/lastFolder.
+  - **The downloads button** ← Fetching.swift's FetchDoor and DownloadsFloat, in
+    src/downloads_float.rs: it comes in while a file is on its way, stays the five seconds of
+    Fetches.linger after the last one lands, and is always there with Settings › Downloads ›
+    Always show the downloads button. Its card is a GTK popover, which is what upstream's
+    nonactivating panel is for — the page keeps the keyboard. fetching.rs grew Fetches'
+    showing/done/fraction/started and settle, and ⇧⌘J goes through Browser.showDownloads, so
+    Settings › Downloads › Open Downloads (tab, floating, side panel) is followed at last.
+  - **A pin's letter** ← Browser.editingPin/editLetter/letter/endPinEdit with Side's PinField:
+    Change Letter in the pin's menu turns its square into a field of one character, the letter
+    chosen so a keystroke replaces it; Return, Escape, Tab or the keyboard leaving writes it down.
+    Three GTK notes, all learned the hard way: an entry can't be changed from inside its own
+    `changed` (upstream's `typing` guard became an idle), a widget takes the keyboard only once it
+    is in the window (upstream's DispatchQueue.main.async became `idle_add_local_once`), and
+    anything that ends the edit must be deferred too — ending draws the column again and takes the
+    field away under the handler, which segfaulted in the accessibility layer.
+  - A popover is its own X surface, so the headless `shot:` step (the window) misses it: check one
+    with `screen:`.
+  - KNOWN FLAKE: profiles::tests::personal_is_first_without_a_file_and_kept_where_moved failed once
+    in a full run and passes alone and in the two runs after — it writes the shared profiles.json
+    off the webkit-tests thread. Worth pinning to that thread next time it shows up.
