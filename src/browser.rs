@@ -450,6 +450,57 @@ impl Browser {
         self.tell(Event::Field);
     }
 
+    /// ⇧⌘N (Browser.newShyTab): a tab that keeps nothing. Never two empty
+    /// private tabs, as ⌘T never makes two empty ones: one already open is
+    /// put in front instead.
+    pub fn new_shy_tab(self: &Rc<Self>) {
+        let blank = self
+            .tabs
+            .borrow()
+            .iter()
+            .rev()
+            .find(|t| {
+                t.is_blank() && t.shy && !self.splits.borrow().iter().any(|p| p.contains(&t.id))
+            })
+            .cloned();
+        if let Some(blank) = blank {
+            self.select(&blank.id);
+            self.switching.set(false);
+            self.typed.borrow_mut().clear();
+            self.editing.set(false);
+            self.tell(Event::Field);
+            return;
+        }
+        let tab = Tab::new(true, &self.space.borrow());
+        self.adopt(&tab);
+        let at = self.new_place();
+        self.tabs.borrow_mut().insert(at, tab.clone());
+        self.tell(Event::Tabs);
+        self.select(&tab.id);
+        self.switching.set(false);
+        self.typed.borrow_mut().clear();
+        self.editing.set(false);
+        self.tell(Event::Field);
+        self.announce("A tab that keeps nothing");
+    }
+
+    /// ⇧⌘V, when nothing is being typed (Browser.pasteAndGo): what is in
+    /// the clipboard, if it is a place — or a search — in the tab you're on.
+    pub fn paste_and_go(self: &Rc<Self>, text: &str) {
+        let Some(url) = self.destination(text.trim()) else {
+            return;
+        };
+        let tab = self
+            .active()
+            .or_else(|| self.tabs.borrow().first().cloned());
+        if let Some(t) = tab {
+            t.go(&url);
+        }
+        self.editing.set(false);
+        self.typed.borrow_mut().clear();
+        self.tell(Event::Field);
+    }
+
     /// ⌘K: the field, as the tab switcher (Switch to an open tab).
     pub fn search_tabs(&self) {
         self.for_new_tab.set(false);
@@ -1509,5 +1560,27 @@ impl Browser {
             },
         );
         *self.hush.borrow_mut() = Some(work);
+    }
+}
+
+/// A page as a Markdown link, its title the text (Browser.markdownLink). A
+/// backslash first, so the ones added next aren't doubled; then both
+/// brackets, either of which would end or break the link's text.
+pub fn markdown_link(title: &str, url: &str) -> String {
+    let text = title
+        .replace('\\', "\\\\")
+        .replace('[', "\\[")
+        .replace(']', "\\]");
+    format!("[{text}]({url})")
+}
+
+#[cfg(test)]
+mod link_tests {
+    #[test]
+    fn a_markdown_link_escapes_what_would_break_it() {
+        assert_eq!(
+            super::markdown_link("A [odd] \\ name", "https://a.test/"),
+            "[A \\[odd\\] \\\\ name](https://a.test/)"
+        );
     }
 }
