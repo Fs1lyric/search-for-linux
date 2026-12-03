@@ -162,6 +162,27 @@ impl Bookmarks {
         Some(b)
     }
 
+    /// A bookmark or folder renamed in place (BookmarkMenu's Rename).
+    pub fn rename(&mut self, id: &str, name: &str) {
+        fn walk(nodes: &mut [Bookmark], id: &str, name: &str) -> bool {
+            for node in nodes.iter_mut() {
+                if node.id == id {
+                    node.title = name.trim().to_string();
+                    return true;
+                }
+                if let Some(kids) = node.children.as_mut()
+                    && walk(kids, id, name)
+                {
+                    return true;
+                }
+            }
+            false
+        }
+        if walk(&mut self.roots, id, name) {
+            self.save();
+        }
+    }
+
     pub fn remove(&mut self, id: &str) {
         fn prune(id: &str, nodes: Vec<Bookmark>) -> Vec<Bookmark> {
             nodes

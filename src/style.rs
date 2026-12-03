@@ -102,6 +102,13 @@ window.search.edge { background: @search_ground; }
 .site-offer { padding: 9px 12px; border-radius: 9px; }
 .site-offer:hover { background: @search_hover; }
 .offer-key { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; min-height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.bookmark-row { padding: 5px 6px; border-radius: 7px; }
+.bookmark-row:hover { background: @search_hover; }
+.bookmark-name { font-size: 12.5px; color: @search_ink; }
+.bookmark-name.unnamed { color: @search_muted; }
+.bookmark-path { font-size: 11px; color: @search_muted; }
+.bookmark-count, .bookmark-empty { font-size: 11px; color: alpha(@search_muted, 0.7); }
+.bookmark-arrow { color: alpha(@search_muted, 0.7); }
 .offer-mark { font-size: 10px; font-weight: 500; border-radius: 3px; background: alpha(@search_ink, 0.06); color: @search_muted; }
 .offer-glass { color: @search_muted; -gtk-icon-size: 12px; }
 .offer-title { font-size: 13px; color: @search_ink; }
