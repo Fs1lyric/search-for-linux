@@ -537,9 +537,10 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
     field away under the handler, which segfaulted in the accessibility layer.
   - A popover is its own X surface, so the headless `shot:` step (the window) misses it: check one
     with `screen:`.
-  - KNOWN FLAKE: profiles::tests::personal_is_first_without_a_file_and_kept_where_moved failed once
-    in a full run and passes alone and in the two runs after — it writes the shared profiles.json
-    off the webkit-tests thread. Worth pinning to that thread next time it shows up.
+  - FIXED 2026-12-03: profiles::tests::personal_is_first_without_a_file_and_kept_where_moved was a
+    flake — it writes the shared profiles.json off the webkit-tests thread, racing profile_badge's
+    badge test, which calls profiles::add on it. CI hit it every run. Now wrapped in
+    `move_picked::tests::on_webkit`, so both serialise on the one thread. Full run: 588 passed.
 
 ### Found while taking the README's screenshots (2026-12-03)
 - **`cmd:sidebar-layout` kills the run.** `SEARCH_OPEN="wait:6;cmd:sidebar-layout;wait:4;shot:x.png;quit"`
