@@ -26,9 +26,14 @@ pins.json under `titled`, and said by Tab.label at the pinned page), `samePin`, 
 `pinnedPairs` (wired into the session restore, so a pair pinned in one window is a pair here),
 `closeAll` with Browser.retired, which stops the session being written after the window goes.
 
-### A2 — where a new tab lands
-`placeForNew`, `placeForFront`, `placeForLink`, `noteLink`, `placeBlank`, `frontBlank`,
-`warmBlank`, `replaceNewTab`, `keepEmpty`, `putsAway`, `closePanel`, `comeBackIfShut`.
+### A2 — where a new tab lands — part done 2026-12-03
+DONE: `placeForNew`, `placeForFront`, `placeForLink`, `noteLink`, `frontLinksBeside` and the
+LinkRun they share — one `new_place` stood for all three before, so links opened behind a page
+landed in click order only by accident and a pair counted as two places. `open()` now routes
+through them.
+STILL OPEN: `placeBlank`, `frontBlank`, `warmBlank` (this tree's empty tab is the field over an
+empty row, see home_grid — check whether they mean anything here before porting), `replaceNewTab`,
+`keepEmpty`, `putsAway`, `closePanel`, `comeBackIfShut`.
 
 ### A3 — the switcher and the field's lists
 `tabBefore`, `switchTabs`, `clickTabSwitcher`, `commitTabSwitch`, `searchTabsKey`, `pickTop`,
