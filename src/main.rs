@@ -24,6 +24,7 @@ mod curtain;
 mod design;
 mod dev_mode;
 mod dialogs;
+mod downloads_float;
 mod dusk;
 mod email_typo;
 mod engine;

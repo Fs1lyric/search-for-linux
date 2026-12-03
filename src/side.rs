@@ -230,6 +230,9 @@ impl Side {
         let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         room.set_hexpand(true);
         foot.append(&room);
+        // Downloads, only while one is coming in or its card hangs, then
+        // the bookmarks button, before the spaces' (Side's foot order).
+        foot.append(&crate::downloads_float::door(browser));
         // The bookmarks button, before the spaces' (Side's foot order).
         foot.append(&crate::bookmark_door::door(browser));
         let space_row = gtk::Box::new(gtk::Orientation::Horizontal, 2);

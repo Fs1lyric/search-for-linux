@@ -40,6 +40,9 @@ pub enum Event {
     /// The bookmarks button's dropdown or card opened or closed
     /// (Browser.bookmarksOpen, bookmarkCard).
     Bookmarks,
+    /// Downloads' card by the button came or went
+    /// (Browser.downloadsHanging).
+    Downloads,
 }
 
 /// What one bulk close was (Browser.CloseKind), for what the History menu
@@ -101,6 +104,8 @@ pub struct Browser {
     /// The bookmarks button's dropdown is up (Browser.bookmarksOpen), and
     /// what hangs off it instead of the list: the card for one bookmark
     /// (Browser.bookmarkCard).
+    /// Downloads as a card floating by its button (Browser.downloadsHanging).
+    pub(crate) downloads_hanging: Cell<bool>,
     pub(crate) bookmarks_open: Cell<bool>,
     pub(crate) bookmark_card: RefCell<Option<String>>,
     /// The tab doing the picking, which is not always the one in front
@@ -195,6 +200,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            downloads_hanging: Cell::new(false),
             bookmarks_open: Cell::new(false),
             bookmark_card: RefCell::new(None),
             picking: RefCell::new(None),
@@ -3012,6 +3018,73 @@ mod bookmark_tests {
             assert_eq!(b.announcement.borrow().as_deref(), Some("Bookmarked"));
             prefs::with(|p| p.set_hides_bookmarks_door(was));
             crate::bookmarks::with(|m| m.remove_url("https://quiet.test/page"));
+        });
+    }
+}
+
+impl Browser {
+    pub fn downloads_hanging(&self) -> bool {
+        self.downloads_hanging.get()
+    }
+
+    pub fn set_downloads_hanging(&self, on: bool) {
+        if self.downloads_hanging.replace(on) != on {
+            self.tell(Event::Downloads);
+        }
+    }
+
+    /// Downloads, wherever Settings › Downloads › Open Downloads says
+    /// (Browser.showDownloads). `toggles`: the button, which closes the list
+    /// or the panel it opened; ⇧⌘J and the menu only ever show, as they do
+    /// the tab.
+    pub fn show_downloads(&self, toggles: bool) {
+        match prefs::with(|p| p.downloads_opening()) {
+            prefs::DownloadsOpening::Tab => {
+                self.open(Some("search://downloads"), false);
+            }
+            prefs::DownloadsOpening::Popover => {
+                let on = if toggles {
+                    !self.downloads_hanging.get()
+                } else {
+                    true
+                };
+                self.set_downloads_hanging(on);
+            }
+            prefs::DownloadsOpening::Panel => self.toggle_downloads_panel(toggles),
+        }
+    }
+}
+
+#[cfg(test)]
+mod downloads_tests {
+    use super::Browser;
+    use crate::prefs::{self, DownloadsOpening};
+
+    #[test]
+    fn where_downloads_open_follows_the_setting() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = prefs::with(|p| p.downloads_opening());
+            let b = Browser::new("test-downloads-opening");
+            prefs::with(|p| p.set_downloads_opening(DownloadsOpening::Popover));
+            // ⇧⌘J only ever shows; the button closes what it opened.
+            b.show_downloads(false);
+            assert!(b.downloads_hanging());
+            b.show_downloads(false);
+            assert!(b.downloads_hanging(), "⇧⌘J doesn't put it away");
+            b.show_downloads(true);
+            assert!(!b.downloads_hanging(), "the button does");
+
+            prefs::with(|p| p.set_downloads_opening(DownloadsOpening::Tab));
+            b.show_downloads(false);
+            assert!(!b.downloads_hanging(), "no card for the tab");
+            assert!(
+                b.tabs
+                    .borrow()
+                    .iter()
+                    .any(|t| t.address().as_deref() == Some("search://downloads")),
+                "the page is in the row"
+            );
+            prefs::with(|p| p.set_downloads_opening(was));
         });
     }
 }

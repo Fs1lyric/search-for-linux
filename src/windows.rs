@@ -959,9 +959,9 @@ fn actions(w: &Rc<Window>) {
         ));
     });
     let b1 = b.clone();
-    add(win, "downloads", move || {
-        b1.open(Some("search://downloads"), false);
-    });
+    // ⇧⌘J: wherever Settings › Downloads › Open Downloads says
+    // (Browser.showDownloads).
+    add(win, "downloads", move || b1.show_downloads(false));
     let b1 = b.clone();
     add(win, "float", move || {
         FLOAT.with(|f| {
