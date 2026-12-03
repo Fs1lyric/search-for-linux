@@ -17,6 +17,9 @@ pub struct TabBar {
     pub root: gtk::WindowHandle,
     row: gtk::Box,
     browser: BrowserRef,
+    /// The width the tabs were last laid out in, so a window being dragged
+    /// wider or narrower lays them out again and nothing else does.
+    laid_out_in: std::cell::Cell<i32>,
 }
 
 impl TabBar {
@@ -36,7 +39,15 @@ impl TabBar {
         row.set_margin_start(8);
         row.set_margin_end(8);
         row.set_valign(gtk::Align::Center);
-        strip.append(&row);
+        // Tabs shrink together to fit and never widen the window: the row's
+        // own width is what the window gives it, not the sum of its tabs
+        // (TabBar lays the strip out in the width it has).
+        let held = gtk::ScrolledWindow::new();
+        held.set_policy(gtk::PolicyType::External, gtk::PolicyType::Never);
+        held.set_propagate_natural_width(false);
+        held.set_hexpand(true);
+        held.set_child(Some(&row));
+        strip.append(&held);
         strip.append(&crate::lights::end_controls());
         let root = gtk::WindowHandle::new();
         root.set_child(Some(&strip));
@@ -44,6 +55,16 @@ impl TabBar {
             root,
             row,
             browser: browser.clone(),
+            laid_out_in: std::cell::Cell::new(0),
+        });
+        let w = Rc::downgrade(&bar);
+        bar.row.connect_notify_local(Some("width"), move |row, _| {
+            if let Some(b) = w.upgrade()
+                && row.width() > 1
+                && b.laid_out_in.get() != row.width()
+            {
+                b.rebuild();
+            }
         });
         let w = Rc::downgrade(&bar);
         browser.watch(move |_, e| {
@@ -68,6 +89,7 @@ impl TabBar {
     }
 
     fn rebuild(&self) {
+        self.laid_out_in.set(self.row.width());
         while let Some(c) = self.row.first_child() {
             self.row.remove(&c);
         }
@@ -88,8 +110,11 @@ impl TabBar {
         let pins = self.browser.pins().len() as f64;
         let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         let _ = &spring;
-        let room = (self.root.width().max(900) as f64)
-            - metrics::HELM
+        let room = (if self.row.width() > 1 {
+            self.row.width()
+        } else {
+            self.root.width().max(900) - metrics::HELM as i32
+        } as f64)
             - 16.0
             - pins * (metrics::PIN_WIDTH + metrics::TAB_GAP)
             - metrics::PLUS_WIDTH;
@@ -195,14 +220,25 @@ impl TabBar {
     /// the page does. The shortcut numbers and the cross under the pointer
     /// come and go, and the tab doesn't change shape for them.
     fn title_room(t: &TabRef, width: f64) -> f64 {
-        let mut room = width - metrics::TAB_FIXED;
-        if t.is_blank() {
-            room += metrics::TAB_MARK + metrics::TAB_SPACING;
-        }
-        if t.shy {
-            room -= metrics::TAB_GLYPH + metrics::TAB_SPACING;
-        }
-        room
+        room_for_title(
+            width,
+            t.is_blank(),
+            t.shy,
+            !t.blocked_popups.borrow().is_empty(),
+        )
+    }
+
+    /// TabPill.compact: too narrow for a title — the site's mark alone, the
+    /// title in the tooltip. A cross on something this small would be what
+    /// a click to pick the tab lands on, so only the tab you're on,
+    /// already picked, wears one, in place of its mark while the pointer is
+    /// on it, as in Chrome.
+    ///
+    /// Too narrow is less room for the title than Metrics.tabTitleRoom,
+    /// three letters or so: past that the title was a lone "…" beside
+    /// the mark, which said nothing the mark alone doesn't.
+    fn compact(t: &TabRef, width: f64, editing: bool) -> bool {
+        !editing && t.pin.borrow().is_none() && Self::title_room(t, width) < metrics::TAB_TITLE_ROOM
     }
 
     fn tab(&self, t: &TabRef, live: bool, room: f64) -> gtk::Widget {
@@ -217,8 +253,26 @@ impl TabBar {
         if editing {
             b.append(&address_field(&self.browser));
         }
-        if !t.is_blank() && !editing {
-            b.append(&crate::side::mark(t, metrics::TAB_MARK as i32));
+        let compact = Self::compact(t, room, editing);
+        let mark: Option<gtk::Widget> = if !t.is_blank() && !editing {
+            let m = crate::side::mark(t, metrics::TAB_MARK as i32);
+            b.append(&m);
+            Some(m)
+        } else {
+            None
+        };
+        // Quiet, and only on the tabs that keep nothing (TabPill's shy).
+        if t.shy && !editing && !compact {
+            let eye = gtk::Image::from_icon_name("view-conceal-symbolic");
+            eye.add_css_class("tab-glyph");
+            eye.set_pixel_size(metrics::TAB_GLYPH as i32);
+            b.append(&eye);
+        }
+        // A window the page asked for was refused (BlockedPopups' PopupSign).
+        if !editing && !compact {
+            if let Some(sign) = crate::blocked_popups::sign(&self.browser, t) {
+                b.append(&sign);
+            }
         }
         let title = gtk::Label::new(Some(&t.label()));
         title.add_css_class("tab-title");
@@ -244,15 +298,132 @@ impl TabBar {
         } else {
             None
         };
-        if !editing {
-            b.append(&crate::at_rest::title_at_rest(&title, rest, false, &b));
+        if !editing && !compact {
+            b.append(&crate::at_rest::title_at_rest(
+                &title,
+                rest.clone(),
+                false,
+                &b,
+            ));
         }
+        if compact {
+            // The title the tab has no room for, and where the page is,
+            // said in the tooltip instead (TabPill's help).
+            b.set_tooltip_text(Some(&crate::side::icon_tip(t, rest.as_ref())));
+            b.add_css_class("compact");
+            b.set_size_request(metrics::TAB_MIN_WIDTH as i32, -1);
+        }
+
+        let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spring.set_hexpand(true);
+        spring.set_size_request(metrics::TAB_SPRING as i32, -1);
+        b.append(&spring);
+
+        // The shortcut number while ⌘ is held, in place of the cross
+        // (TabShortcutNumber).
+        if !editing && !compact {
+            if let Some(n) = self.browser.tab_shortcut_numbers().get(t.id.as_str()) {
+                b.append(&crate::tab_shortcut_hint::number(*n));
+            }
+        }
+
+        // The speaker, which can be pressed, is at the end of the pill on
+        // its own, and one place in under the pointer, beside the cross and
+        // clear of its reach (TabPill's speaker).
+        if !editing && !t.loading.get() && (t.noisy.get() || t.muted.get()) {
+            let speaker = gtk::Button::from_icon_name(if t.muted.get() {
+                "audio-volume-muted-symbolic"
+            } else {
+                "audio-volume-high-symbolic"
+            });
+            speaker.add_css_class("tab-speaker");
+            speaker.set_valign(gtk::Align::Center);
+            speaker.set_tooltip_text(Some(if t.muted.get() {
+                "Unmute Tab"
+            } else {
+                "Mute Tab"
+            }));
+            let tt = t.clone();
+            speaker.connect_clicked(move |_| tt.set_muted(!tt.muted.get()));
+            b.append(&speaker);
+        }
+
+        // One slot doing two jobs: the cross when the pointer is here, the
+        // ring while the page is still coming, never both. On a compact tab
+        // the cross takes the mark's place, and only on the tab you're on.
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("tab-close");
         close.set_valign(gtk::Align::Center);
         let (br, id) = (self.browser.clone(), t.id.clone());
         close.connect_clicked(move |_| br.close(&id));
-        b.append(&close);
+        let ring: Option<gtk::Spinner> = if t.loading.get() && !editing {
+            let spin = gtk::Spinner::new();
+            spin.set_spinning(true);
+            spin.set_size_request(
+                metrics::TAB_CLOSE_SLOT as i32,
+                metrics::TAB_CLOSE_SLOT as i32,
+            );
+            Some(spin)
+        } else {
+            None
+        };
+        if compact {
+            if live {
+                let over = gtk::Overlay::new();
+                over.set_child(mark.as_ref());
+                over.add_overlay(&close);
+                b.append(&over);
+            } else if let Some(spin) = &ring {
+                b.append(spin);
+            }
+        } else {
+            if let Some(spin) = &ring {
+                b.append(spin);
+            }
+            if !editing {
+                b.append(&close);
+            }
+        }
+        // The cross comes up under the pointer (the strip's CSS), and the
+        // ring, and a compact tab's mark, stand down for it (TabPill's
+        // hovering).
+        if !editing && (ring.is_some() || (compact && live)) {
+            let hover = gtk::EventControllerMotion::new();
+            let (c, m, r) = (
+                close.downgrade(),
+                mark.as_ref().map(|m| m.downgrade()),
+                ring.as_ref().map(|s| s.downgrade()),
+            );
+            let compact_mark = compact;
+            hover.connect_enter(move |_, _, _| {
+                let _ = &c;
+                if let Some(r) = r.as_ref().and_then(|r| r.upgrade()) {
+                    r.set_visible(false);
+                }
+                if compact_mark {
+                    if let Some(m) = m.as_ref().and_then(|m| m.upgrade()) {
+                        m.set_opacity(0.0);
+                    }
+                }
+            });
+            let (c, m, r) = (
+                close.downgrade(),
+                mark.as_ref().map(|m| m.downgrade()),
+                ring.as_ref().map(|s| s.downgrade()),
+            );
+            hover.connect_leave(move |_| {
+                let _ = &c;
+                if let Some(r) = r.as_ref().and_then(|r| r.upgrade()) {
+                    r.set_visible(true);
+                }
+                if compact_mark {
+                    if let Some(m) = m.as_ref().and_then(|m| m.upgrade()) {
+                        m.set_opacity(1.0);
+                    }
+                }
+            });
+            b.add_controller(hover);
+        }
         let click = gtk::GestureClick::new();
         click.set_button(0);
         let (br, id) = (self.browser.clone(), t.id.clone());
@@ -407,4 +578,61 @@ pub fn address_field(browser: &BrowserRef) -> gtk::Entry {
         crate::tab_offers::follow(browser, &field);
     }
     field
+}
+
+/// TabPill.titleRoom, without the tab: the width less the pill's own parts
+/// and the signs before the title that stay while the page does.
+fn room_for_title(width: f64, blank: bool, shy: bool, popups: bool) -> f64 {
+    let mut room = width - metrics::TAB_FIXED;
+    if blank {
+        room += metrics::TAB_MARK + metrics::TAB_SPACING;
+    }
+    if shy {
+        room -= metrics::TAB_GLYPH + metrics::TAB_SPACING;
+    }
+    if popups {
+        room -= metrics::TAB_SIGN + metrics::TAB_SPACING;
+    }
+    room
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_title_gets_the_tab_less_its_own_parts_and_the_signs_that_stay() {
+        // A full-width tab (Metrics.tabWidth), nothing before the title.
+        assert_eq!(
+            room_for_title(metrics::TAB_WIDTH, false, false, false),
+            metrics::TAB_WIDTH - metrics::TAB_FIXED
+        );
+        // A blank tab wears no mark, so the title has that room back.
+        assert_eq!(
+            room_for_title(100.0, true, false, false),
+            100.0 - metrics::TAB_FIXED + metrics::TAB_MARK + metrics::TAB_SPACING
+        );
+        // A private tab's eye and a refused window's sign each take theirs.
+        assert_eq!(
+            room_for_title(100.0, false, true, false),
+            100.0 - metrics::TAB_FIXED - metrics::TAB_GLYPH - metrics::TAB_SPACING
+        );
+        assert_eq!(
+            room_for_title(100.0, false, false, true),
+            100.0 - metrics::TAB_FIXED - metrics::TAB_SIGN - metrics::TAB_SPACING
+        );
+    }
+
+    #[test]
+    fn a_tab_with_less_room_than_three_letters_is_the_mark_alone() {
+        // Metrics.tabTitleRoom is the line (TabPill.compact).
+        let wide = metrics::TAB_FIXED + metrics::TAB_TITLE_ROOM;
+        assert!(room_for_title(wide, false, false, false) >= metrics::TAB_TITLE_ROOM);
+        assert!(room_for_title(wide - 1.0, false, false, false) < metrics::TAB_TITLE_ROOM);
+        // The floor a shrinking strip puts tabs on is below it, so tabs do
+        // go compact (Metrics.tabMinWidth).
+        assert!(
+            room_for_title(metrics::TAB_MIN_WIDTH, false, false, false) < metrics::TAB_TITLE_ROOM
+        );
+    }
 }

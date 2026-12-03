@@ -215,6 +215,12 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .strip-tab .tab-title { color: @greys_white_muted; }
 .strip-tab.live .tab-title { color: @search_ink; }
 .strip-tab:hover .tab-close { opacity: 1; }
+.strip-tab.compact { padding: 0; min-width: 36px; }
+.strip-tab.compact .tab-close { opacity: 0; }
+.strip-tab.compact.live:hover .tab-close { opacity: 1; }
+.strip-tab .tab-glyph { color: alpha(@greys_white_muted, 0.7); }
+.strip-tab .tab-speaker { min-width: 15px; min-height: 15px; padding: 0; border-radius: 4px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 10px; }
+.strip-tab .tab-speaker:hover { background: @greys_frame_wash; color: @search_ink; }
 .strip-pin { min-width: 30px; min-height: 30px; padding: 0; border-radius: 9px; background: none; border: none; box-shadow: none; }
 .strip-pin:hover { background: @greys_white_hover; }
 .strip-pin.live { background: @greys_white_wash; }
