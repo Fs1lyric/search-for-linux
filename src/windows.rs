@@ -764,6 +764,35 @@ fn actions(w: &Rc<Window>) {
     crate::settings::on_action(move |a| {
         let _ = gtk::prelude::WidgetExt::activate_action(&w2, &format!("win.{a}"), None);
     });
+    // ⇧⌘N: a tab that keeps nothing (Browser.newShyTab).
+    let b1 = b.clone();
+    add(win, "new-private-tab", move || b1.new_shy_tab());
+    // ⌥⇧⌘C: the page as a Markdown link (Browser.copyMarkdownLink).
+    let b1 = b.clone();
+    add(win, "copy-markdown-link", move || {
+        if let (Some(t), Some(d)) = (b1.active(), gdk::Display::default())
+            && let Some(a) = t.address()
+        {
+            d.clipboard()
+                .set_text(&crate::browser::markdown_link(&t.label(), &a));
+            b1.announce("Link copied");
+        }
+    });
+    // ⇧⌘V with nothing being typed: what is in the clipboard, gone to
+    // (Browser.pasteAndGo).
+    let b1 = b.clone();
+    add(win, "paste-and-go", move || {
+        let Some(d) = gdk::Display::default() else {
+            return;
+        };
+        let b2 = b1.clone();
+        d.clipboard()
+            .read_text_async(gtk::gio::Cancellable::NONE, move |r| {
+                if let Ok(Some(text)) = r {
+                    b2.paste_and_go(&text);
+                }
+            });
+    });
     let b1 = b.clone();
     add(win, "copy-clean-link", move || {
         if let (Some(a), Some(d)) = (
@@ -812,6 +841,49 @@ fn actions(w: &Rc<Window>) {
     add(win, "find", move || {
         f.fit(Some(st.root.width()).filter(|w| *w > 0));
         f.open_find();
+    });
+    // ⌘G and ⇧⌘G: the next and the one before, in the find bar already up
+    // (FindBar's own next/previous).
+    let f = w.find.clone();
+    let st = w.stage.clone();
+    add(win, "find-next", move || {
+        f.fit(Some(st.root.width()).filter(|w| *w > 0));
+        f.open_find();
+        f.look(true);
+    });
+    let f = w.find.clone();
+    let st = w.stage.clone();
+    add(win, "find-previous", move || {
+        f.fit(Some(st.root.width()).filter(|w| *w > 0));
+        f.open_find();
+        f.look(false);
+    });
+    // The panes of a split: the one on the left, the one on the right, and
+    // the other one (Browser.focusOtherPane).
+    let b1 = b.clone();
+    add(win, "focus-left-pane", move || b1.focus_pane_on_left(true));
+    let b1 = b.clone();
+    add(win, "focus-right-pane", move || {
+        b1.focus_pane_on_left(false)
+    });
+    let b1 = b.clone();
+    add(win, "focus-other-pane", move || {
+        let Some(pair) = b1.active_split() else {
+            return;
+        };
+        let here = b1.active().map(|t| t.id.clone());
+        let Some(other) = here.as_deref().and_then(|id| pair.partner(id)) else {
+            return;
+        };
+        b1.focus_pane(&other);
+    });
+    // The page in front, out of its split and on its own again
+    // (Browser.leaveSplit).
+    let b1 = b.clone();
+    add(win, "separate-split", move || {
+        if let Some(t) = b1.active() {
+            b1.leave_split(&t.id);
+        }
     });
     let _b1 = b.clone();
     // A page in a new tab in front (ColumnMenu's Paste and Go).
