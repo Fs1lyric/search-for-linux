@@ -657,15 +657,32 @@ impl Tab {
                 ) else {
                     return;
                 };
+                // The window this tab is in: a private tab's picks are
+                // its own, and what is said belongs to its window
+                // (Browser.onVeil, onPickEnd).
+                let browser = crate::windows::all()
+                    .into_iter()
+                    .find(|w| w.browser.tab(&t.id).is_some())
+                    .map(|w| w.browser.clone());
                 match crate::curtain::read_message(&body) {
                     Some(crate::curtain::Said::Picked(veil)) => {
                         let Some(host) = crate::curtain::host(t.address().as_deref()) else {
                             return;
                         };
-                        crate::curtain::with(|c| c.hide(veil, &host));
-                        t.apply_veils();
+                        match browser {
+                            Some(b) => b.picked_veil(&t, veil, &host),
+                            None => {
+                                crate::curtain::with(|c| c.hide(veil, &host));
+                                t.apply_veils();
+                            }
+                        }
                     }
-                    Some(crate::curtain::Said::Ended) => t.tell(Change::Picking),
+                    Some(crate::curtain::Said::Ended) => {
+                        if let Some(b) = browser {
+                            b.picking_ended(&t.id);
+                        }
+                        t.tell(Change::Picking)
+                    }
                     Some(crate::curtain::Said::Trouble(_)) | None => {}
                 }
             });
@@ -994,6 +1011,25 @@ impl Tab {
                 },
             );
         }
+    }
+
+    /// Whether what was picked is still in front of you (Tab.stillShows):
+    /// a rule the page outranks hides nothing, and is neither kept nor
+    /// listed.
+    pub fn still_shows(&self, selector: &str, then: impl FnOnce(bool) + 'static) {
+        let Some(view) = self.built() else {
+            return then(false);
+        };
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("selector", selector);
+        view.call_async_javascript_function(
+            "try {\n  var el = document.querySelector(selector);\n  return !!el && getComputedStyle(el).display !== 'none';\n} catch (e) { return false; }",
+            Some(&args.end()),
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            move |r| then(r.ok().and_then(|v| v.to_boolean().into()).unwrap_or(false)),
+        );
     }
 
     /// ⇧⌘H: the picker on, or off.
