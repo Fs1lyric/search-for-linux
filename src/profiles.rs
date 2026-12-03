@@ -419,40 +419,46 @@ use gtk::prelude::Cast;
 mod tests {
     use super::*;
 
+    /// Writes the shared profiles.json, so it runs on the webkit-tests
+    /// thread, where every other test that touches a profile already runs
+    /// (profile_badge's badge test calls `profiles::add`). Off that thread
+    /// the two raced and this one failed about one run in ten.
     #[test]
     fn personal_is_first_without_a_file_and_kept_where_moved() {
-        let other = Profile {
-            id: new_id(),
-            name: "Work".into(),
-            home: new_id(),
-        };
-        let file = Profiles::file();
-        let saved = std::fs::read(&file).ok();
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(&file, serde_json::to_vec(&[other.clone()]).unwrap()).unwrap();
-        assert_eq!(
-            Profiles::read()
-                .iter()
-                .map(|p| p.id.clone())
-                .collect::<Vec<_>>(),
-            [PERSONAL_ID.to_string(), other.id.clone()]
-        );
-        let mut renamed = Profile::personal();
-        renamed.name = "Me".into();
-        std::fs::write(
-            &file,
-            serde_json::to_vec(&[other.clone(), renamed]).unwrap(),
-        )
-        .unwrap();
-        let read = Profiles::read();
-        assert_eq!(read[1].id, PERSONAL_ID);
-        assert_eq!(read[1].name, "Me");
-        match saved {
-            Some(b) => std::fs::write(&file, b).unwrap(),
-            None => {
-                let _ = std::fs::remove_file(&file);
+        crate::move_picked::tests::on_webkit(|| {
+            let other = Profile {
+                id: new_id(),
+                name: "Work".into(),
+                home: new_id(),
+            };
+            let file = Profiles::file();
+            let saved = std::fs::read(&file).ok();
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, serde_json::to_vec(&[other.clone()]).unwrap()).unwrap();
+            assert_eq!(
+                Profiles::read()
+                    .iter()
+                    .map(|p| p.id.clone())
+                    .collect::<Vec<_>>(),
+                [PERSONAL_ID.to_string(), other.id.clone()]
+            );
+            let mut renamed = Profile::personal();
+            renamed.name = "Me".into();
+            std::fs::write(
+                &file,
+                serde_json::to_vec(&[other.clone(), renamed]).unwrap(),
+            )
+            .unwrap();
+            let read = Profiles::read();
+            assert_eq!(read[1].id, PERSONAL_ID);
+            assert_eq!(read[1].name, "Me");
+            match saved {
+                Some(b) => std::fs::write(&file, b).unwrap(),
+                None => {
+                    let _ = std::fs::remove_file(&file);
+                }
             }
-        }
+        });
     }
 
     #[test]

@@ -46,7 +46,7 @@ Honestly, because you'd find out anyway:
 - **Picture-in-picture won't stay on top** on Wayland. A Hyprland window rule does it.
 - **Imported bookmarks** are read but not yet kept.
 
-Still in progress: a function-by-function pass over the two biggest upstream files. It runs and I use it daily, but it isn't finished, and I'd rather say so than let you find the hole yourself.
+Still in progress: a function-by-function pass over the two biggest upstream files. It runs, but it isn't finished, and I'd rather say so than let you find the hole yourself.
 
 ## Getting it
 
