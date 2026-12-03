@@ -52,6 +52,10 @@ pub struct Tab {
     pub pin_folder: RefCell<Option<String>>,
     /// A pin's own page, the one it was pinned at.
     pub home: RefCell<Option<String>>,
+    /// A pin's own title (Tab.pinTitle), kept in pins.json: what it says
+    /// wherever the pin goes, while the page it is showing has no title of
+    /// its own worth saying.
+    pub pin_title: RefCell<Option<String>>,
     pub listed: Cell<Option<bool>>,
     /// The name you gave the tab.
     pub name: RefCell<Option<String>>,
@@ -124,6 +128,7 @@ impl Tab {
             everywhere: Cell::new(false),
             pin_folder: RefCell::new(None),
             home: RefCell::new(None),
+            pin_title: RefCell::new(None),
             listed: Cell::new(None),
             name: RefCell::new(None),
             group_id: RefCell::new(None),
@@ -427,6 +432,13 @@ impl Tab {
         if !title.is_empty() {
             return title;
         }
+        // A pin at the page it was pinned at, with nothing from the page
+        // yet: its own title (Tab.label's pinTitle).
+        if self.at_pinned_page()
+            && let Some(kept) = self.pin_title.borrow().as_ref().filter(|t| !t.is_empty())
+        {
+            return kept.clone();
+        }
         if let Some(a) = self.address() {
             return address::pretty(&a);
         }
@@ -471,6 +483,15 @@ impl Tab {
         *self.title.borrow_mut() = title.to_string();
         *self.name.borrow_mut() = name;
         *self.pending.borrow_mut() = Some(url.to_string());
+    }
+
+    /// A page loaded and its title in, without a web view to load it: for
+    /// tests, which have no network and no page to tell them a title.
+    #[cfg(test)]
+    pub(crate) fn pretend_loaded(&self, url: &str, title: &str) {
+        *self.address.borrow_mut() = Some(url.to_string());
+        *self.title.borrow_mut() = title.to_string();
+        *self.pending.borrow_mut() = None;
     }
 
     /// Put to rest at its home (a pin) or where it is: the page goes, the
