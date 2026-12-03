@@ -252,9 +252,12 @@ impl Browser {
         let Some(pair) = self.active_split() else {
             return;
         };
-        for id in pair.tabs.clone() {
-            self.close(&id);
-        }
+        let members = pair.tabs.clone();
+        self.closing_together(crate::browser::CloseKind::Tabs, || {
+            for id in members {
+                self.close(&id);
+            }
+        });
     }
 
     /// Browser.focusPane: a half of the pair on screen takes the keys, and

@@ -1210,18 +1210,21 @@ fn actions(w: &Rc<Window>) {
             .filter(|t| t.id != id)
             .map(|t| t.id.clone())
             .collect();
-        for o in others {
-            b1.close(&o);
-        }
+        b1.closing_together(crate::browser::CloseKind::Tabs, || {
+            for o in others {
+                b1.close(&o);
+            }
+        });
     });
     let b1 = b.clone();
     add_id(win, "tab-close-below", move |id| {
-        let tabs = b1.ordinary();
-        if let Some(i) = tabs.iter().position(|t| t.id == id) {
-            for t in &tabs[i + 1..] {
+        let Some(tab) = b1.tab(id) else { return };
+        let below = b1.tabs_below(&tab);
+        b1.closing_together(crate::browser::CloseKind::Tabs, || {
+            for t in below {
                 b1.close(&t.id);
             }
-        }
+        });
     });
     let b1 = b.clone();
     let wref = win.clone();

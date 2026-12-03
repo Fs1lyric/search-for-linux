@@ -342,12 +342,14 @@ impl Browser {
             Some(s) => s.tabs.into_iter().collect(),
             None => self.active().map(|t| t.id.clone()).into_iter().collect(),
         };
-        for t in going.iter().filter(|t| !visible.contains(&t.id)) {
-            self.close(&t.id);
-        }
-        for t in going.iter().filter(|t| visible.contains(&t.id)) {
-            self.close(&t.id);
-        }
+        self.closing_together(crate::browser::CloseKind::Group, || {
+            for t in going.iter().filter(|t| !visible.contains(&t.id)) {
+                self.close(&t.id);
+            }
+            for t in going.iter().filter(|t| visible.contains(&t.id)) {
+                self.close(&t.id);
+            }
+        });
         if self.tab_groups.borrow().iter().any(|g| g.id == id) {
             self.remove_tab_group(id);
         }
