@@ -23,21 +23,21 @@ replaces it and shares no code with it.
    a Mac API has no Linux equivalent (AppKit/SwiftUI views → GTK widgets, keychain → Secret Service, …), and
    even then it follows upstream's structure. No simplified rewrites, no inventions.
 
-### Rework owed under rule 6
-- browser.rs (~500 lines) and tab.rs were written from reading parts of Browser.swift (10.5k) and Tab.swift
-  (4k): redo them function by function.
-- settings.rs draws Settings as an HTML page; upstream draws a native window. Rebuild it as GTK widgets
-  following Settings.swift.
-- history/bookmarks/downloads/passwords pages are HTML stand-ins: rebuild as upstream's panels.
-- side.rs, tab_bar.rs, omnibox.rs, stage.rs: check against their Swift files view by view and fill what's missing.
-- Internal pages: Search's own pages can now be native GTK panels in their tab (InternalPage.native,
-  stage "native-<id>"); only Archived Tabs is. Move History, Downloads, Bookmarks, Passwords, Hidden on
-  This Site (Hidden.swift's HiddenPanel/HiddenPanelPlace) and Settings onto it, built from plate.rs.
-- tab_bar.rs at rest: TabBar's room check (titleRoom − AtRestLine.besideName ≥ tabTitleRoom) is not done;
-  the site is said whatever the room.
-- archive.rs: one archive (Personal) until Profiles (B04) is ported; Archive.of(profile) is ready for it.
-- SiteSearch: the field's "Search Reddit" row and Tab-to-chip aren't drawn yet (Omnibox's site chip);
-  Browser.engineQuestion's chip rule comes with it. learn() isn't called from pages yet (LOOKUP script).
+### Rework owed under rule 6 (cleared 2026-12-03, except the first line)
+- **STILL OPEN** — browser.rs and tab.rs, function by function against Browser.swift (10.5k) and
+  Tab.swift (4k). Measured on 2026-12-03: 190 of Browser.swift's 410 functions have no counterpart
+  in the tree, though a good share of those are Mac-only (Apple Passwords, NSPrintOperation, a second
+  window, the bench, substitutions) or folded into a differently named piece here. Work through them
+  in batches, as the two command batches below did.
+- DONE: settings.rs is native GTK widgets (Settings.swift), not an HTML page.
+- DONE: history, bookmarks, downloads and passwords are native panels. Only `search://import`
+  (ImportPanel, B11) and `search://release-notes` (WhatsNew, B12) are still HTML, and both wait on
+  their own unported file, not on rework.
+- DONE: tab_bar.rs view by view (the pill, compact tabs, the signs, the speaker, the cross) and
+  TabBar's at-rest room check (title_room/TAB_TITLE_ROOM). side.rs and omnibox.rs went through
+  SideIcons/SidePanel and SiteSearch; stage.rs has had no second pass — check it when B05's rest lands.
+- DONE: SiteSearch — the field's "Search Reddit" row, Tab's chip and the pages that teach it.
+- DONE: archive.rs is per profile (archive.json for Personal, archive-<PROFILE>.json for the rest).
 
 ### Not portable (checked 2026-11-26)
 - Stuck.swift: WebKitGTK gives no view's web process id, so a stuck process can't be matched to its view.
@@ -424,3 +424,24 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   `cargo test`: 396 pass. Run the suite with a probe world (`SEARCH_PROBE=…`): the shared
   "search (test)" world holds spaces and sessions from real app runs, and
   browser_tab_groups' Move-Group-to-Space test reads them as its own row.
+
+- 2026-12-03 (redos): the rework list above is cleared but for browser.rs/tab.rs itself, which is now
+  a batch job rather than a list item. Today: TabBar's pill view by view, SiteSearch in the field,
+  `search://bookmarks`, `search://passwords` and Settings as native panels (three more HTML pages off
+  the web-process bill the "lighter" note counted), then fifteen of Browser.swift's commands that the
+  menus listed as NotYet:
+  - newShyTab (⇧⌘N), pasteAndGo (⇧⌘V), copyMarkdownLink + markdownLink with upstream's escaping,
+    FindBar's next/previous (⌘G, ⇧⌘G), the split's left/right/other pane and Separate Split Tabs.
+  - openFile (⌘O) with askWhereToSave under it, savePage, exportPDF, clearBrowsingData (⇧⌘⌫),
+    swapSplit (its action existed; only the menu entry said NotYet) and pasteMatchingStyle.
+  - **Save Page As… writes MHTML**, not a Safari web archive: WebKitGTK has no writer for one. Export
+    as PDF goes through its print operation with Print to File, so it needs no dialog of its own.
+  - Headless-checked with real XTEST keys: ⇧⌘N opens a private tab with the field up, ⇧⌘C then ⇧⌘V
+    loads the copied address in it, ⇧⌘⌫ opens the history page on its three sweeps, ⌘O's dialog comes
+    up with upstream's file endings, and the new `save:PATH` / `pdf:PATH` steps wrote a 600-byte MHTML
+    and a one-page PDF. 552/552 pass.
+  - What is still NotYet, and why: New Window / Close Window (one window until Twins), Welcome,
+    What's New, Summarize Page / Ask About This Page and Stop Agent (AI, dropped), Share… (no share
+    picker on Linux), Pause Darkening and Pin Tab as Row (not ported yet).
+  HAND-OFF: keep taking Browser.swift in batches (the 190 above), and the 28 files of the hand-off in
+  the 2026-12-02 (5) note.
