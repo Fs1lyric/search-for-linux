@@ -1584,3 +1584,179 @@ mod link_tests {
         );
     }
 }
+
+/// What Open File… offers (Browser.openableFiles). The Mac's UTTypes as the
+/// endings they stand for, since a GTK filter is written in endings.
+pub const OPENABLE_FILES: &[&str] = &[
+    "html", "htm", "xhtml", "mhtml", "pdf", "png", "jpg", "jpeg", "gif", "webp", "heic", "tif",
+    "tiff", "bmp", "txt",
+];
+
+impl Browser {
+    /// File › Open File… (⌘O): files chosen in the dialog, each in a tab in
+    /// front. Upstream's save/open panels are sheets on the window; GTK's
+    /// dialog is the same thing here.
+    pub fn open_file(self: &Rc<Self>) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("Pages, pictures and text"));
+        for end in OPENABLE_FILES {
+            filter.add_suffix(end);
+        }
+        let filters = gtk::gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title("Open File")
+            .filters(&filters)
+            .default_filter(&filter)
+            .build();
+        let parent = crate::windows::of(self).map(|w| w.window.clone());
+        let me = Rc::downgrade(self);
+        dialog.open_multiple(
+            parent
+                .as_ref()
+                .map(gtk::prelude::Cast::upcast_ref::<gtk::Window>),
+            gtk::gio::Cancellable::NONE,
+            move |answer| {
+                let (Ok(files), Some(b)) = (answer, me.upgrade()) else {
+                    return;
+                };
+                for i in 0..files.n_items() {
+                    let Some(file) = files
+                        .item(i)
+                        .and_then(|o| gtk::prelude::Cast::downcast::<gtk::gio::File>(o).ok())
+                    else {
+                        continue;
+                    };
+                    b.open(Some(&file.uri()), false);
+                }
+            },
+        );
+    }
+
+    /// The save dialog for a page, named after its title (or its site), in
+    /// Downloads (Browser.askWhereToSave). The tab it was opened for is kept,
+    /// even if another is in front when it finishes.
+    fn ask_where_to_save(
+        self: &Rc<Self>,
+        ending: &'static str,
+        what: &str,
+        save: impl Fn(&Rc<Self>, &TabRef, std::path::PathBuf) + 'static,
+    ) {
+        let Some(tab) = self.active().filter(|t| t.is_web()) else {
+            return;
+        };
+        let title = tab.title();
+        let title = title.trim();
+        let stem = if title.is_empty() {
+            tab.address()
+                .and_then(|a| crate::curtain::host(Some(&a)))
+                .unwrap_or_else(|| "Page".into())
+        } else {
+            title.to_string()
+        }
+        .replace('/', "-")
+        .replace(':', "-");
+        let name = if stem.to_lowercase().ends_with(&format!(".{ending}")) {
+            stem
+        } else {
+            format!("{stem}.{ending}")
+        };
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some(what));
+        filter.add_suffix(ending);
+        let filters = gtk::gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .initial_name(&name)
+            .filters(&filters)
+            .default_filter(&filter)
+            .build();
+        dialog.set_initial_folder(Some(&gtk::gio::File::for_path(crate::prefs::with(|p| {
+            p.downloads()
+        }))));
+        let parent = crate::windows::of(self).map(|w| w.window.clone());
+        let me = Rc::downgrade(self);
+        dialog.save(
+            parent
+                .as_ref()
+                .map(gtk::prelude::Cast::upcast_ref::<gtk::Window>),
+            gtk::gio::Cancellable::NONE,
+            move |answer| {
+                let (Ok(file), Some(b)) = (answer, me.upgrade()) else {
+                    return;
+                };
+                let Some(mut path) = file.path() else { return };
+                if path.extension().is_none() {
+                    path.set_extension(ending);
+                }
+                save(&b, &tab, path);
+            },
+        );
+    }
+
+    /// File › Save Page As…: the page with its pictures and styles in one
+    /// file. Upstream saves a Safari web archive; WebKitGTK has no such
+    /// writer, so this is MHTML, which it does write and read back.
+    pub fn save_page(self: &Rc<Self>) {
+        self.ask_where_to_save(
+            "mhtml",
+            "Page with everything in it (MHTML)",
+            |b, tab, path| b.save_page_to(tab, path),
+        );
+    }
+
+    /// The writing half, which a headless check drives without the dialog
+    /// (`save:PATH`).
+    pub fn save_page_to(self: &Rc<Self>, tab: &TabRef, path: std::path::PathBuf) {
+        let Some(view) = tab.built() else { return };
+        let file = gtk::gio::File::for_path(&path);
+        let me = Rc::downgrade(self);
+        webkit6::prelude::WebViewExt::save_to_file(
+            &view,
+            &file,
+            webkit6::SaveMode::Mhtml,
+            gtk::gio::Cancellable::NONE,
+            move |done| {
+                let Some(b) = me.upgrade() else { return };
+                if done.is_ok() {
+                    b.announce_file("Page saved", Some(path));
+                } else {
+                    b.announce("The page couldn't be saved");
+                }
+            },
+        );
+    }
+
+    /// File › Export as PDF…: unlike Print, no dialog — the page straight to
+    /// the file, as WebKitGTK's print operation writes it.
+    pub fn export_pdf(self: &Rc<Self>) {
+        self.ask_where_to_save("pdf", "PDF", |b, tab, path| b.export_pdf_to(tab, path));
+    }
+
+    /// The writing half (`pdf:PATH` in a headless check).
+    pub fn export_pdf_to(self: &Rc<Self>, tab: &TabRef, path: std::path::PathBuf) {
+        let Some(view) = tab.built() else { return };
+        let print = webkit6::PrintOperation::new(&view);
+        let settings = gtk::PrintSettings::new();
+        settings.set(
+            gtk::PRINT_SETTINGS_OUTPUT_URI,
+            Some(&format!("file://{}", path.display())),
+        );
+        settings.set_printer("Print to File");
+        print.set_print_settings(&settings);
+        let me = Rc::downgrade(self);
+        print.connect_finished(move |_| {
+            if let Some(b) = me.upgrade() {
+                b.announce_file("Saved as PDF", Some(path.clone()));
+            }
+        });
+        print.print();
+    }
+
+    /// History › Clear Browsing Data… (⇧⌘⌫): the history page with its
+    /// sweeps already showing (Browser.clearBrowsingData's recallMode).
+    pub fn clear_browsing_data(self: &Rc<Self>) {
+        crate::recall::clearing_next();
+        self.open(Some("search://history"), false);
+    }
+}

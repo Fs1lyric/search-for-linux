@@ -275,6 +275,17 @@ pub fn clear_cache() {
     }
 }
 
+thread_local! {
+    /// History › Clear Browsing Data… asked for the next history panel to
+    /// open on its sweeps (Browser.clearBrowsingData).
+    static CLEARING_NEXT: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The next history panel opens showing the sweeps.
+pub fn clearing_next() {
+    CLEARING_NEXT.with(|c| c.set(true));
+}
+
 pub fn history_panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     let plate = Rc::new(plate::Plate::new("History", 600, true, || {}));
     let column = gtk::Box::new(gtk::Orientation::Vertical, 14);
@@ -293,7 +304,12 @@ pub fn history_panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     let sweeps = gtk::Box::new(gtk::Orientation::Vertical, 10);
     sweeps.set_hexpand(true);
     sweeps.set_visible(false);
-    let clearing = Rc::new(Cell::new(false));
+    // Opened by History › Clear Browsing Data… rather than by its own tab:
+    // the sweeps are up from the first frame (Browser.recallMode .clearing).
+    let asked = CLEARING_NEXT.with(|c| c.replace(false));
+    let clearing = Rc::new(Cell::new(asked));
+    counted.set_visible(!asked);
+    sweeps.set_visible(asked);
     {
         let (counted, sweeps, clearing) = (counted.clone(), sweeps.clone(), clearing.clone());
         counted
