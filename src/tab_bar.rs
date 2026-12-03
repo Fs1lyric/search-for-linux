@@ -254,9 +254,13 @@ impl TabBar {
             b.append(&address_field(&self.browser));
         }
         let compact = Self::compact(t, room, editing);
+        // A compact tab's mark goes in the slot at the end, under the
+        // cross, not before the title it has no room for.
         let mark: Option<gtk::Widget> = if !t.is_blank() && !editing {
             let m = crate::side::mark(t, metrics::TAB_MARK as i32);
-            b.append(&m);
+            if !compact {
+                b.append(&m);
+            }
             Some(m)
         } else {
             None
@@ -375,6 +379,8 @@ impl TabBar {
                 b.append(&over);
             } else if let Some(spin) = &ring {
                 b.append(spin);
+            } else if let Some(m) = &mark {
+                b.append(m);
             }
         } else {
             if let Some(spin) = &ring {

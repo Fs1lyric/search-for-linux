@@ -593,6 +593,47 @@ impl History {
         best.into_iter().map(|b| b.0).collect()
     }
 
+    /// How often each site has been visited, for site search to weigh one
+    /// against another (SiteSearch.match): every page on its host and the
+    /// host's subdomains, or under its path for one like google.com/maps —
+    /// so a site counts at least as often as any part of it.
+    pub fn visits(&self, sites: &[String]) -> HashMap<String, i64> {
+        let wanted: Vec<(String, String, String)> = sites
+            .iter()
+            .map(|site| {
+                let lower = site.to_lowercase();
+                let bare = lower.strip_prefix("www.").unwrap_or(&lower).to_string();
+                let host = bare.split('/').next().unwrap_or(&bare).to_string();
+                let path = bare[host.len()..].to_string();
+                (site.clone(), host, path)
+            })
+            .collect();
+        let mut counts: HashMap<String, i64> = HashMap::new();
+        for visit in self.visits.values() {
+            let Some(text) = self.page_text.get(&visit.key) else {
+                continue;
+            };
+            for (site, host, path) in &wanted {
+                if !(text.host == *host || text.host.ends_with(&format!(".{host}"))) {
+                    continue;
+                }
+                if !path.is_empty() {
+                    let under = format!("{host}{path}");
+                    if !text.searchable.starts_with(&under) {
+                        continue;
+                    }
+                    let rest = &text.searchable[under.len()..];
+                    if !rest.chars().next().is_none_or(|c| "/?#".contains(c)) {
+                        continue;
+                    }
+                }
+                let c = counts.entry(site.clone()).or_insert(0);
+                *c = (*c + visit.count).min(MOST_VISITS);
+            }
+        }
+        counts
+    }
+
     /// The rest of an address the first suggestion would finish what is
     /// typed with, shown after the caret.
     pub fn completion(typed: &str, options: &[Suggestion]) -> Option<String> {
@@ -766,5 +807,25 @@ mod tests {
         let back = History::at(file.clone());
         assert_eq!(back.visits.len(), 2);
         std::fs::remove_file(file).ok();
+    }
+
+    #[test]
+    fn a_site_counts_every_page_on_it_and_under_its_path() {
+        // History.visits(to:): the host, its subdomains, and for a site with
+        // a path, only what is under that path.
+        let mut h = fresh();
+        h.record("https://www.reddit.com/r/rust", "Rust");
+        h.record("https://old.reddit.com/r/linux", "Linux");
+        h.record("https://google.com/maps/place/x", "Maps");
+        h.record("https://google.com/search?q=x", "Search");
+        let counts = h.visits(&[
+            "reddit.com".to_string(),
+            "google.com/maps".to_string(),
+            "example.com".to_string(),
+        ]);
+        // Two pages, and the homepage each visit also records.
+        assert_eq!(counts.get("reddit.com"), Some(&4));
+        assert_eq!(counts.get("google.com/maps"), Some(&1));
+        assert_eq!(counts.get("example.com"), None);
     }
 }
