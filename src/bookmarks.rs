@@ -151,6 +151,154 @@ impl Bookmarks {
         urls(&self.roots).iter().any(|u| u == url)
     }
 
+    /// Every folder in the tree, each with how deep it sits
+    /// (Bookmarks.folders).
+    pub fn folders(nodes: &[Bookmark], depth: usize) -> Vec<(Bookmark, usize)> {
+        nodes
+            .iter()
+            .filter(|n| n.is_folder())
+            .flat_map(|n| {
+                let mut out = vec![(n.clone(), depth)];
+                out.extend(Bookmarks::folders(
+                    n.children.as_deref().unwrap_or_default(),
+                    depth + 1,
+                ));
+                out
+            })
+            .collect()
+    }
+
+    /// The folders a bookmark sits in, outermost first (Bookmarks.path(to:)).
+    pub fn path(&self, id: &str) -> Option<Vec<Bookmark>> {
+        fn walk(nodes: &[Bookmark], id: &str, above: Vec<Bookmark>) -> Option<Vec<Bookmark>> {
+            for node in nodes {
+                if node.id == id {
+                    return Some(above);
+                }
+                if let Some(kids) = node.children.as_deref() {
+                    let mut deeper = above.clone();
+                    deeper.push(node.clone());
+                    if let Some(found) = walk(kids, id, deeper) {
+                        return Some(found);
+                    }
+                }
+            }
+            None
+        }
+        walk(&self.roots, id, vec![])
+    }
+
+    /// The folder `id` sits in, nil at the top level (Bookmarks.parent(of:)).
+    pub fn parent(&self, id: &str) -> Option<String> {
+        self.path(id)?.last().map(|f| f.id.clone())
+    }
+
+    fn first(&self, test: impl Fn(&Bookmark) -> bool) -> Option<Bookmark> {
+        fn walk(nodes: &[Bookmark], test: &dyn Fn(&Bookmark) -> bool) -> Option<Bookmark> {
+            for node in nodes {
+                if test(node) {
+                    return Some(node.clone());
+                }
+                if let Some(found) = node.children.as_deref().and_then(|kids| walk(kids, test)) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        walk(&self.roots, &test)
+    }
+
+    /// The bookmark kept for a page, wherever it is filed
+    /// (Bookmarks.bookmark(for:)).
+    pub fn bookmark_for(&self, url: &str) -> Option<Bookmark> {
+        self.first(|n| n.url.as_deref() == Some(url))
+    }
+
+    pub fn bookmark(&self, id: &str) -> Option<Bookmark> {
+        self.first(|n| n.id == id)
+    }
+
+    /// Named after its file, which is the profile's (Bookmarks.lastFolderKey).
+    fn last_folder_key(&self) -> String {
+        format!(
+            "bookmarks.lastFolder.{}",
+            self.file
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default()
+        )
+    }
+
+    /// The folder picked last on a card: the next page bookmarked goes
+    /// there too (Bookmarks.lastFolder). A folder gone since counts as none.
+    pub fn last_folder(&self) -> Option<String> {
+        let id = crate::store::settings().string(&self.last_folder_key())?;
+        self.bookmark(&id).filter(|b| b.is_folder()).map(|b| b.id)
+    }
+
+    pub fn set_last_folder(&self, folder: Option<&str>) {
+        let key = self.last_folder_key();
+        match folder {
+            Some(id) => crate::store::settings().set(&key, id),
+            None => crate::store::settings().remove(&key),
+        }
+    }
+
+    /// Filed in `folder` (the top level for nil) from its card, and the next
+    /// page bookmarked goes there too (Bookmarks.file).
+    pub fn file(&mut self, id: &str, folder: Option<&str>) {
+        self.move_into(id, folder);
+        self.set_last_folder(folder);
+    }
+
+    /// A bookmark or folder out of where it is and into `folder`, at its end
+    /// (Bookmarks.move(_:into:)). A folder is never moved into itself.
+    pub fn move_into(&mut self, id: &str, folder: Option<&str>) {
+        if Some(id) == folder {
+            return;
+        }
+        if let Some(target) = folder
+            && self
+                .path(target)
+                .is_some_and(|above| above.iter().any(|f| f.id == id))
+        {
+            return;
+        }
+        let Some(node) = self.bookmark(id) else {
+            return;
+        };
+        if self.parent(id).as_deref() == folder {
+            return;
+        }
+        self.remove(id);
+        self.insert(node, folder);
+    }
+
+    /// A node into a folder (the top level for nil), at its end
+    /// (Bookmarks.insert). A folder that isn't there takes it at the top.
+    pub fn insert(&mut self, node: Bookmark, folder: Option<&str>) -> Bookmark {
+        fn place(nodes: &mut Vec<Bookmark>, node: &Bookmark, folder: &str) -> bool {
+            for at in nodes.iter_mut() {
+                if at.id == folder && at.is_folder() {
+                    at.children.get_or_insert_with(Vec::new).push(node.clone());
+                    return true;
+                }
+                if let Some(kids) = at.children.as_mut()
+                    && place(kids, node, folder)
+                {
+                    return true;
+                }
+            }
+            false
+        }
+        let placed = folder.is_some_and(|f| place(&mut self.roots, &node, f));
+        if !placed {
+            self.roots.push(node.clone());
+        }
+        self.save();
+        node
+    }
+
     /// ⌘D: the page, at the top level, once.
     pub fn add(&mut self, url: &str, title: &str) -> Option<Bookmark> {
         if self.contains(url) {

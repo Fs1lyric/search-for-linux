@@ -230,6 +230,8 @@ impl Side {
         let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         room.set_hexpand(true);
         foot.append(&room);
+        // The bookmarks button, before the spaces' (Side's foot order).
+        foot.append(&crate::bookmark_door::door(browser));
         let space_row = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         space_row.add_css_class("space-buttons");
         foot.append(&space_row);
