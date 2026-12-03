@@ -102,6 +102,11 @@ window.search.edge { background: @search_ground; }
 .site-offer { padding: 9px 12px; border-radius: 9px; }
 .site-offer:hover { background: @search_hover; }
 .offer-key { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; min-height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.settings { background: @search_ground; }
+.settings-nav { padding: 48px 12px; background: @search_frame; }
+.settings-page { font-size: 13px; color: @search_muted; padding: 6px 10px; border-radius: 8px; background: none; border: none; box-shadow: none; }
+.settings-page:hover { background: @search_wash; color: @search_ink; }
+.settings-page.on { background: @search_wash; color: @search_ink; font-weight: 500; }
 .password-site { padding: 10px 14px; }
 .password-site:hover { background: @search_hover; }
 .password-site.open { background: alpha(@search_wash, 0.6); }

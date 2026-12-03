@@ -238,6 +238,77 @@ fn detail(it: &Item) -> String {
     it.detail.clone()
 }
 
+/// One row as the native panel draws it: the same row the page drew.
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub id: String,
+    pub title: String,
+    pub detail: String,
+    pub switch: bool,
+}
+
+fn index() -> Index {
+    serde_json::from_str(INDEX).expect("settings index")
+}
+
+/// The pages that have any rows, in upstream's order, with their titles.
+pub fn pages_with_rows() -> Vec<(String, String)> {
+    let index = index();
+    index
+        .pages
+        .iter()
+        .filter(|p| index.groups.iter().any(|g| &g.page == *p))
+        .map(|p| (p.clone(), page_title(p).to_string()))
+        .collect()
+}
+
+pub fn page_title_of(page: &str) -> String {
+    page_title(page).to_string()
+}
+
+/// A page's groups, each with the rows under it (the find-only rows and
+/// the notes stay out, as the page left them out).
+pub fn rows_of(page: &str) -> Vec<(String, Vec<Row>)> {
+    let index = index();
+    let mut out = vec![];
+    for g in index.groups.iter().filter(|g| g.page == page) {
+        let rows: Vec<Row> = index
+            .items
+            .iter()
+            .filter(|i| i.group == g.id && !i.find_only && !i.note)
+            .map(|it| Row {
+                id: it.id.clone(),
+                title: it.title.clone().unwrap_or_else(|| it.id.clone()),
+                detail: detail(it),
+                switch: it.switch.is_some(),
+            })
+            .collect();
+        if !rows.is_empty() {
+            out.push((g.title.clone(), rows));
+        }
+    }
+    out
+}
+
+/// The menu a row has, if it has one.
+pub fn choice_of(id: &str) -> Option<(String, Vec<(String, String)>)> {
+    choice(id)
+}
+
+/// The button a row is, if it is one.
+pub fn button_of(id: &str) -> Option<(&'static str, &'static str)> {
+    button(id)
+}
+
+/// A button pressed: the window's command behind it.
+pub fn run_action(action: &str) {
+    ACTIONS.with(|f| {
+        if let Some(f) = f.borrow().as_ref() {
+            f(action)
+        }
+    });
+}
+
 pub fn page() -> String {
     let index: Index = serde_json::from_str(INDEX).expect("settings index");
     let mut nav = String::new();
