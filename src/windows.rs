@@ -752,19 +752,9 @@ fn actions(w: &Rc<Window>) {
         crate::dialogs::tell(&wref, "Bring Things Over", &said);
     });
     let b1 = b.clone();
-    add(win, "bookmark", move || {
-        if let Some(t) = b1.active()
-            && let Some(a) = t.address()
-        {
-            crate::bookmarks::with(|m| {
-                if m.contains(&a) {
-                    m.remove_url(&a)
-                } else {
-                    m.add(&a, &t.label());
-                }
-            });
-        }
-    });
+    // ⇧⌘B: the page kept, and the card off the button to name it and file
+    // it (Browser.bookmarkCurrent).
+    add(win, "bookmark", move || b1.bookmark_current());
     let b1 = b.clone();
     add(win, "bookmarks", move || {
         b1.open(Some("search://bookmarks"), false);

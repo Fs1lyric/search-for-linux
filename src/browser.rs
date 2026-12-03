@@ -37,6 +37,9 @@ pub enum Event {
     SidePanel,
     /// A line rose from the bottom, said one thing, and left (Browser.announce).
     Announcement,
+    /// The bookmarks button's dropdown or card opened or closed
+    /// (Browser.bookmarksOpen, bookmarkCard).
+    Bookmarks,
 }
 
 /// What one bulk close was (Browser.CloseKind), for what the History menu
@@ -95,6 +98,11 @@ pub struct Browser {
     pub tabs: RefCell<Vec<TabRef>>,
     pub(crate) active_id: RefCell<Option<String>>,
     pub ghosts: RefCell<Vec<Ghost>>,
+    /// The bookmarks button's dropdown is up (Browser.bookmarksOpen), and
+    /// what hangs off it instead of the list: the card for one bookmark
+    /// (Browser.bookmarkCard).
+    pub(crate) bookmarks_open: Cell<bool>,
+    pub(crate) bookmark_card: RefCell<Option<String>>,
     /// The tab doing the picking, which is not always the one in front
     /// (Browser.picking; veiling is whether there is one).
     pub(crate) picking: RefCell<Option<String>>,
@@ -187,6 +195,8 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            bookmarks_open: Cell::new(false),
+            bookmark_card: RefCell::new(None),
             picking: RefCell::new(None),
             batching: RefCell::new(None),
             editing: Cell::new(false),
@@ -2821,6 +2831,187 @@ mod hiding_tests {
             b.toggle_hiding();
             b.picking_ended(&tab.id);
             assert!(!b.veiling());
+        });
+    }
+}
+
+impl Browser {
+    /// The page you are on is kept, wherever it is filed (Browser.pageKept).
+    pub fn page_kept(&self) -> bool {
+        self.active()
+            .and_then(|t| t.address())
+            .is_some_and(|a| crate::bookmarks::with(|m| m.contains(&a)))
+    }
+
+    /// Whether the button's dropdown is up.
+    pub fn bookmarks_open(&self) -> bool {
+        self.bookmarks_open.get()
+    }
+
+    /// What hangs off the button instead of the list.
+    pub fn bookmark_card(&self) -> Option<String> {
+        self.bookmark_card.borrow().clone()
+    }
+
+    /// A click on the button (Browser.toggleBookmarks): the list, or away.
+    pub fn toggle_bookmarks(&self) {
+        if !self.bookmarks_open.get() {
+            *self.bookmark_card.borrow_mut() = None;
+        }
+        self.bookmarks_open.set(!self.bookmarks_open.get());
+        self.tell(Event::Bookmarks);
+    }
+
+    pub fn close_bookmarks(&self) {
+        if self.bookmarks_open.replace(false) {
+            self.tell(Event::Bookmarks);
+        }
+    }
+
+    /// ⇧⌘B (Browser.bookmarkCurrent). The page you are on, at the end of
+    /// the list, and the card off the button to name it and file it — or
+    /// the card for it, if it was kept already. Without the button on
+    /// screen (the tabs folded away, or the button taken out in Settings ›
+    /// Buttons under the column) there is nothing to hang the card from,
+    /// and a word says what happened instead.
+    pub fn bookmark_current(self: &Rc<Self>) {
+        let Some(tab) = self.active() else { return };
+        let Some(url) = tab.address() else { return };
+        let kept = crate::bookmarks::with(|m| m.bookmark_for(&url));
+        let Some(id) = kept
+            .clone()
+            .or_else(|| crate::bookmarks::with(|m| m.add(&url, &tab.label())))
+            .map(|b| b.id)
+        else {
+            return;
+        };
+        // A new one goes into the folder picked last on the card, not the
+        // top level every time. One kept before stays where it is.
+        let folder = match kept {
+            Some(_) => None,
+            None => crate::bookmarks::with(|m| m.last_folder()),
+        };
+        if let Some(folder) = folder.as_deref() {
+            crate::bookmarks::with(|m| m.move_into(id.as_str(), Some(folder)));
+        }
+        if self.folded.get() || prefs::with(|p| p.hides_bookmarks_door()) {
+            let name = folder
+                .and_then(|f| crate::bookmarks::with(|m| m.bookmark(&f)))
+                .map(|f| f.title);
+            self.announce(&match (kept.is_some(), name) {
+                (true, _) => "Already a bookmark".to_string(),
+                (false, Some(name)) => format!("Bookmarked in {name}"),
+                (false, None) => "Bookmarked".to_string(),
+            });
+            return;
+        }
+        *self.bookmark_card.borrow_mut() = Some(id);
+        self.bookmarks_open.set(true);
+        self.tell(Event::Bookmarks);
+    }
+}
+
+#[cfg(test)]
+mod bookmark_tests {
+    use super::Browser;
+    use crate::prefs;
+
+    /// The test world's bookmarks.json and settings outlive a run, and a
+    /// test that stops short leaves what it made: each starts from a known
+    /// state rather than trusting the last one to have cleared up.
+    fn clear(url: &str) {
+        prefs::with(|p| p.set_hides_bookmarks_door(false));
+        crate::bookmarks::with(|m| {
+            m.set_last_folder(None);
+            m.remove_url(url);
+            let strays: Vec<String> = m
+                .roots
+                .iter()
+                .filter(|n| n.title == "Reading")
+                .map(|n| n.id.clone())
+                .collect();
+            for id in strays {
+                m.remove(&id);
+            }
+        });
+    }
+
+    #[test]
+    fn the_page_is_kept_and_the_card_opens_on_it() {
+        crate::move_picked::tests::on_webkit(|| {
+            clear("https://kept.test/page");
+            let b = Browser::new("test-bookmark-card");
+            let tab = crate::tab::Tab::new(false, "test-bookmark-card");
+            tab.restore("https://kept.test/page", "Kept", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            assert!(!b.page_kept());
+            b.bookmark_current();
+            assert!(b.page_kept(), "the page is a bookmark now");
+            let card = b.bookmark_card().expect("the card hangs off the button");
+            assert!(b.bookmarks_open());
+            // A second ⇧⌘B on a page kept already opens its card, not another
+            // bookmark.
+            b.close_bookmarks();
+            b.bookmark_current();
+            assert_eq!(b.bookmark_card().as_deref(), Some(card.as_str()));
+            assert_eq!(
+                crate::bookmarks::with(|m| m
+                    .roots
+                    .iter()
+                    .filter(|n| n.url.as_deref() == Some("https://kept.test/page"))
+                    .count()),
+                1
+            );
+            crate::bookmarks::with(|m| m.remove_url("https://kept.test/page"));
+        });
+    }
+
+    #[test]
+    fn a_new_bookmark_goes_into_the_folder_picked_last() {
+        crate::move_picked::tests::on_webkit(|| {
+            clear("https://filed.test/page");
+            let b = Browser::new("test-bookmark-folder");
+            let tab = crate::tab::Tab::new(false, "test-bookmark-folder");
+            tab.restore("https://filed.test/page", "Filed", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            let folder = crate::bookmarks::with(|m| {
+                m.insert(crate::bookmarks::Bookmark::folder("Reading", vec![]), None)
+            });
+            crate::bookmarks::with(|m| m.set_last_folder(Some(&folder.id)));
+            b.bookmark_current();
+            let id = b.bookmark_card().expect("a card");
+            let path = crate::bookmarks::with(|m| m.path(&id)).expect("filed somewhere");
+            assert_eq!(path.last().map(|f| f.id.clone()), Some(folder.id.clone()));
+            crate::bookmarks::with(|m| {
+                m.set_last_folder(None);
+                m.remove(&id);
+                m.remove(&folder.id);
+            });
+        });
+    }
+
+    #[test]
+    fn with_the_button_taken_out_a_word_says_what_happened() {
+        crate::move_picked::tests::on_webkit(|| {
+            clear("https://quiet.test/page");
+            let b = Browser::new("test-bookmark-no-door");
+            let tab = crate::tab::Tab::new(false, "test-bookmark-no-door");
+            tab.restore("https://quiet.test/page", "Quiet", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            let was = prefs::with(|p| p.hides_bookmarks_door());
+            prefs::with(|p| p.set_hides_bookmarks_door(true));
+            b.bookmark_current();
+            assert!(b.bookmark_card().is_none(), "no card without the button");
+            assert!(b.page_kept(), "still kept");
+            assert_eq!(b.announcement.borrow().as_deref(), Some("Bookmarked"));
+            prefs::with(|p| p.set_hides_bookmarks_door(was));
+            crate::bookmarks::with(|m| m.remove_url("https://quiet.test/page"));
         });
     }
 }

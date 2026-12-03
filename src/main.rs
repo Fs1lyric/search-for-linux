@@ -8,6 +8,7 @@ mod archive;
 mod at_rest;
 mod auto_scroll;
 mod blocked_popups;
+mod bookmark_door;
 mod bookmarks;
 mod bookmarks_file;
 mod bookmarks_panel;

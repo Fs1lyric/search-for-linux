@@ -49,6 +49,13 @@ window.search.edge { background: @search_ground; }
 .pin:hover { background: @greys_frame_hover; }
 .pin.live { background: @greys_frame_pin_live; }
 .pin-letter { font-size: 12px; font-weight: 500; color: @greys_frame_muted; }
+/* The bookmarks button's card and dropdown (Bookmarks.swift). */
+.bookmark-card-heading { font-size: 13px; font-weight: 600; color: @search_ink; }
+.bookmark-card-label { font-size: 11.5px; color: @greys_frame_muted; }
+.bookmark-remove { color: alpha(#ff5f56, 0.85); }
+.bookmark-row, .bookmark-foot { font-size: 12.5px; padding: 2px 8px; }
+.bookmark-dropdown .muted, .bookmark-pop .muted { font-size: 12.5px; color: @greys_frame_muted; }
+
 /* Arc's Clear line above the tabs that come and go (Side.KeepLine). */
 .keep-line separator { background: @search_hairline; min-height: 1px; }
 .keep-clear { font-size: 11px; color: @greys_frame_muted; }
