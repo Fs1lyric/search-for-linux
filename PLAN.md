@@ -477,6 +477,41 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
     XTEST keys on example.com.
   HAND-OFF unchanged: Browser.swift in batches, then the 28 files of the 2026-12-02 (5) note.
 
+- 2026-12-03 (sweep): the rework list is cleared; what is left of rule 6 is the **Browser.swift /
+  Tab.swift sweep**, and it now has a file of its own: **`upstream-map/SWEEP.md`**, which lists
+  every function of those two with no counterpart here, triaged into A1–A12 (portable, in the
+  order to take them) and B (Mac-only — the user said 2026-12-03 to leave those for later).
+  Regenerate the measurement with `python3 upstream-map/sweep.py`. 585/585 pass.
+  Measured now: Browser.swift 146 of 415 missing (was 167 this morning, 190 on the first count),
+  Tab.swift 68 of 155 — and a good share of both is bucket B. The name match is crude: a function
+  folded into a differently named piece here shows as missing, which is how A1 turned out to be
+  mostly already done.
+  Done today in the sweep:
+  - **A1** — `settlePinTitle` with the new Tab.pin_title (kept in pins.json under `titled`, said
+    by Tab.label at the pinned page), `samePin`, `isUntouched`, `pinnedPairs` (wired into the
+    session restore, so a pair pinned in one window is a pair here), `closeAll` with
+    Browser.retired, which stops the session being written once the window has gone.
+    `writeSession`, `readRow`, `keepBlocks` and the rest of A1 were already here as `save_now`,
+    `shape`, `write_pins`.
+  - **A2** — `placeForNew` / `placeForFront` / `placeForLink` and the LinkRun they share: one
+    `new_place` stood for all three, so links opened behind a page landed in click order only by
+    accident and a pair counted as two places. Then `putsAway` + `putAway` (⌘W on a page open in
+    a group puts it away, Tab.put_away_at so going back and pressing again closes it) and
+    `keepEmpty` / `closeEmptyWindow` (Settings › Tabs › Keep the window when its last tab closes,
+    whose pref nothing read).
+  - **A3, partly** — `switcherRow` (⌃Tab leaves out a pin put down and a grouped tab put away,
+    and follows the leaves-out-pins setting, which nothing read), the switcher's current being a
+    pair's left page, `tabBefore`, `commitTabSwitch` (a moon brings its small window forward),
+    `openPages` and `recentPlaces` — an empty field now offers what is open, newest first, with
+    three places from history under it, where it offered nothing.
+  **HAND-OFF for the next session: carry on through SWEEP.md from A3's "STILL OPEN" line**, then
+  A4 → A12. Tests that touch bookmarks or prefs must clear up at the *start*, not only at the end:
+  the test world's bookmarks.json and settings.json outlive a run and a test that stops short
+  poisons the next (see browser.rs's `bookmark_tests::clear`). A popover is its own X surface, so
+  headless `shot:` misses it — use `screen:`.
+  Still unpushed: everything since 2026-12-02 is on local master; `git push origin master` is
+  refused from auto mode (RULES.md).
+
 - 2026-12-03 (redos, 3): three more batches, each tested and headless-checked. 576/576 pass.
   - **The bookmarks button** ← Bookmarks.swift's BookmarkDoor, BookmarkCard and BookmarksDropdown,
     in src/bookmark_door.rs: the button at the foot of the column, filled when this page is kept;
