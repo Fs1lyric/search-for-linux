@@ -65,6 +65,12 @@ pub struct Browser {
     /// The field is the tab switcher (⌘K).
     pub switching: Cell<bool>,
     pub typed: RefCell<String>,
+    /// "red" and a Tab away from Reddit's own search: the site the field
+    /// offers (Browser.siteOffer, SiteSearch.swift).
+    pub site_offer: RefCell<Option<crate::site_search::SearchSite>>,
+    /// The site Tab put in the field: what is typed next searches it
+    /// (Browser.siteChip).
+    pub site_chip: RefCell<Option<crate::site_search::SearchSite>>,
     /// Capture…'s layer is up over a page (Browser.snapping/snapTab).
     pub snapping: std::cell::Cell<bool>,
     pub snap_tab: RefCell<Option<String>>,
@@ -140,6 +146,8 @@ impl Browser {
             switcher: RefCell::new(Default::default()),
             for_new_tab: Cell::new(false),
             switching: Cell::new(false),
+            site_offer: RefCell::new(None),
+            site_chip: RefCell::new(None),
             typed: RefCell::new(String::new()),
             folded: Cell::new(false),
             watchers: RefCell::new(Vec::new()),
@@ -466,6 +474,9 @@ impl Browser {
 
     pub fn end_editing(&self) {
         self.switching.set(false);
+        // The field put away takes its chip with it (Browser.editing's didSet).
+        *self.site_chip.borrow_mut() = None;
+        *self.site_offer.borrow_mut() = None;
         if self.editing.replace(false) {
             self.tell(Event::Field);
         }
@@ -1218,7 +1229,17 @@ impl Browser {
         {
             return None;
         }
-        if Keyword::find(typed, &self.keywords()).is_some() {
+        // A site in the field is asked only when it is your engine: the
+        // switch says your engine, so words typed to Reddit never go to
+        // Google, nor words typed to Google when DuckDuckGo is yours.
+        if let Some(site) = self.site_chip.borrow().as_ref() {
+            let custom = prefs::with(|p| p.custom_engine());
+            if crate::engine::bare_host(&self.engine().template(&custom)).as_deref()
+                != Some(site.host.as_str())
+            {
+                return None;
+            }
+        } else if Keyword::find(typed, &self.keywords()).is_some() {
             return None;
         }
         let custom = prefs::with(|p| p.custom_suggest());
@@ -1230,6 +1251,88 @@ impl Browser {
         )
     }
 
+    /// Browser.lockSiteOffer: Tab takes the offered site into the field as
+    /// a chip, and what was typed to find it goes.
+    pub fn lock_site_offer(&self) -> bool {
+        if self.site_chip.borrow().is_some() {
+            return false;
+        }
+        let Some(site) = self.site_offer.borrow_mut().take() else {
+            return false;
+        };
+        *self.typed.borrow_mut() = String::new();
+        *self.site_chip.borrow_mut() = Some(site);
+        self.tell(Event::Field);
+        true
+    }
+
+    /// Esc with a site in the field: the site goes, the field stays
+    /// (Browser.letGo).
+    pub fn drop_site_chip(&self) -> bool {
+        let had = self.site_chip.borrow_mut().take().is_some();
+        if had {
+            self.tell(Event::Field);
+        }
+        had
+    }
+
+    /// "red": Reddit's search, a Tab away (Browser.guess). Always on: it
+    /// only adds a command, so upstream has no switch for it.
+    pub fn site_offer_for(&self, typed: &str) -> Option<crate::site_search::SearchSite> {
+        if self.switching.get() || self.site_chip.borrow().is_some() {
+            return None;
+        }
+        // The sites learned from visits are Personal's (SiteSearch.match).
+        crate::site_search::find(
+            typed,
+            self.profile == crate::profiles::PERSONAL_ID,
+            &self.keywords(),
+            &|sites: &[crate::site_search::SearchSite]| {
+                crate::history::with(|h| {
+                    h.visits(&sites.iter().map(|s| s.host.clone()).collect::<Vec<_>>())
+                })
+            },
+        )
+    }
+
+    /// Browser.searchedOffers: what was searched on this site before, under
+    /// the search itself.
+    pub fn searched_offers(
+        &self,
+        words: &str,
+        site: &crate::site_search::SearchSite,
+    ) -> Vec<crate::history::Suggestion> {
+        if self.active().is_some_and(|t| t.shy) {
+            return vec![];
+        }
+        let needle = words.to_lowercase();
+        let host = site
+            .host
+            .split('/')
+            .next()
+            .unwrap_or(&site.host)
+            .to_string();
+        let past = crate::history::with(|h| {
+            crate::site_search::past_searches(site, &h.everything(&host), 24)
+        });
+        past.into_iter()
+            .filter(|w| {
+                let w = w.to_lowercase();
+                w.starts_with(&needle) && w != needle
+            })
+            .take(if words.is_empty() { 5 } else { 3 })
+            .filter_map(|word| {
+                site.url(&word).map(|url| crate::history::Suggestion {
+                    key: word.clone(),
+                    title: String::new(),
+                    url,
+                    kind: crate::history::Kind::Searched,
+                    tab: None,
+                })
+            })
+            .collect()
+    }
+
     pub fn keywords(&self) -> Vec<Keyword> {
         prefs::with(|p| p.store().get("search.keywords").unwrap_or_default())
     }
@@ -1237,6 +1340,11 @@ impl Browser {
     /// Where Return takes what was typed: a file, an address, a keyword's
     /// site, else a search.
     pub fn destination(&self, typed: &str) -> Option<String> {
+        // A site in the field: what is typed searches it, whatever it looks
+        // like (Browser.destination).
+        if let Some(site) = self.site_chip.borrow().as_ref() {
+            return site.url(typed);
+        }
         if let Some(u) = address::file(typed).or_else(|| address::url(typed)) {
             return Some(address::reachable(&u).unwrap_or(u));
         }

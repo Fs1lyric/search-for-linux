@@ -16,6 +16,11 @@ use std::rc::Rc;
 
 pub struct Omnibox {
     pub root: gtk::Box,
+    /// The site in the field (Omnibox's SiteChip), empty and hidden until
+    /// Tab takes the offered one.
+    chip: gtk::Box,
+    /// "Search Reddit", above the rows, while a site is offered.
+    site_row: gtk::Box,
     entry: gtk::Entry,
     list: gtk::ListBox,
     list_card: gtk::Box,
@@ -33,7 +38,14 @@ pub struct Omnibox {
 }
 
 /// The words the empty field shows.
-pub fn placeholder(browser: &BrowserRef) -> &'static str {
+pub fn placeholder(browser: &BrowserRef) -> String {
+    if let Some(site) = browser.site_chip.borrow().as_ref() {
+        return format!("Search {}", site.name);
+    }
+    plain_placeholder(browser).to_string()
+}
+
+fn plain_placeholder(browser: &BrowserRef) -> &'static str {
     if browser.switching.get() {
         "Switch to an open tab"
     } else if browser.active().is_none_or(|t| t.is_blank()) {
@@ -56,6 +68,12 @@ impl Omnibox {
 
         let field = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         field.add_css_class("field");
+        // The site Tab put in the field, before what is typed (SiteChip).
+        let chip = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        chip.add_css_class("site-chip");
+        chip.set_valign(gtk::Align::Center);
+        chip.set_visible(false);
+        field.append(&chip);
         let entry = gtk::Entry::new();
         entry.add_css_class("field-entry");
         entry.set_hexpand(true);
@@ -65,6 +83,10 @@ impl Omnibox {
 
         let list_card = gtk::Box::new(gtk::Orientation::Vertical, 0);
         list_card.add_css_class("offers");
+        // "Search Reddit", first in the list, with the key that takes it
+        // (Omnibox's SiteOfferRow).
+        let site_row = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        list_card.append(&site_row);
         let list = gtk::ListBox::new();
         list.add_css_class("offer-list");
         list.set_selection_mode(gtk::SelectionMode::None);
@@ -75,6 +97,8 @@ impl Omnibox {
 
         let o = Rc::new(Omnibox {
             root,
+            chip,
+            site_row,
             entry,
             list,
             list_card,
@@ -138,7 +162,13 @@ impl Omnibox {
                 .set(matches!(key, gdk::Key::BackSpace | gdk::Key::Delete));
             match key {
                 gdk::Key::Escape => {
-                    o.browser.end_editing();
+                    // Esc with a site in the field: the site goes, the
+                    // field stays (Browser.letGo).
+                    if o.browser.drop_site_chip() {
+                        o.sync();
+                    } else {
+                        o.browser.end_editing();
+                    }
                     glib::Propagation::Stop
                 }
                 gdk::Key::Down => {
@@ -147,6 +177,18 @@ impl Omnibox {
                 }
                 gdk::Key::Up => {
                     o.pick(-1);
+                    glib::Propagation::Stop
+                }
+                // Tab takes the offered site into the field (App.swift's
+                // key handling; Shift+Tab is the view's own).
+                gdk::Key::Tab if o.browser.lock_site_offer() => {
+                    o.sync();
+                    glib::Propagation::Stop
+                }
+                // Backspace in an empty field takes the site back out
+                // (Omnibox's deleteBackward).
+                gdk::Key::BackSpace if o.entry.text().is_empty() && o.browser.drop_site_chip() => {
+                    o.sync();
                     glib::Propagation::Stop
                 }
                 _ => glib::Propagation::Proceed,
@@ -172,8 +214,9 @@ impl Omnibox {
             return;
         }
         self.syncing.set(true);
+        self.draw_chip();
         self.entry
-            .set_placeholder_text(Some(placeholder(&self.browser)));
+            .set_placeholder_text(Some(&placeholder(&self.browser)));
         let typed = self.browser.typed.borrow().clone();
         if self.entry.text() != typed {
             self.entry.set_text(&typed);
@@ -225,6 +268,37 @@ impl Omnibox {
             }
             return;
         }
+        // A site in the field: what is typed searches it, and what was
+        // searched on it before comes under (Browser.guess's siteChip).
+        if let Some(site) = self.browser.site_chip.borrow().clone() {
+            *self.browser.site_offer.borrow_mut() = None;
+            let words = typed.trim().to_string();
+            if let Some(url) = site.url(&words) {
+                offers.push(Suggestion {
+                    key: words.clone(),
+                    title: site.name.clone(),
+                    url,
+                    kind: Kind::Search,
+                    tab: None,
+                });
+            }
+            offers.extend(self.browser.searched_offers(&words, &site));
+            self.picked.set(-1);
+            *self.offers.borrow_mut() = offers;
+            if !words.is_empty() {
+                self.ask_engine(typed);
+            }
+            if let Some(me) = self.me.borrow().upgrade() {
+                me.draw_site_offer();
+            }
+            self.draw_offers();
+            return;
+        }
+        // "red": Reddit's search, a Tab away (Browser.guess).
+        let offered = self.browser.site_offer_for(typed);
+        if *self.browser.site_offer.borrow() != offered {
+            *self.browser.site_offer.borrow_mut() = offered;
+        }
         let (mut offers2, command) = place_offers(&self.browser, typed);
         offers.append(&mut offers2);
         // The rest of the first address, after the caret, while typing forward.
@@ -253,7 +327,71 @@ impl Omnibox {
         }
         *self.offers.borrow_mut() = offers;
         self.ask_engine(typed);
+        if let Some(me) = self.me.borrow().upgrade() {
+            me.draw_site_offer();
+        }
         self.draw_offers();
+    }
+
+    /// The site in the field: its mark and its name, in a wash (SiteChip).
+    fn draw_chip(&self) {
+        while let Some(c) = self.chip.first_child() {
+            self.chip.remove(&c);
+        }
+        let Some(site) = self.browser.site_chip.borrow().clone() else {
+            self.chip.set_visible(false);
+            return;
+        };
+        self.chip.set_visible(true);
+        self.chip.append(&site_mark(&site));
+        let name = gtk::Label::new(Some(&site.name));
+        name.add_css_class("site-chip-name");
+        self.chip.append(&name);
+        self.chip
+            .update_property(&[gtk::accessible::Property::Label(&format!(
+                "Searching {}",
+                site.name
+            ))]);
+    }
+
+    /// "Search Reddit", first in the list, with the key that takes it
+    /// (SiteOfferRow). A click takes it as Tab does.
+    fn draw_site_offer(self: &Rc<Self>) {
+        while let Some(c) = self.site_row.first_child() {
+            self.site_row.remove(&c);
+        }
+        let Some(site) = self.browser.site_offer.borrow().clone() else {
+            self.site_row.set_visible(false);
+            return;
+        };
+        self.site_row.set_visible(true);
+        let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        b.add_css_class("site-offer");
+        b.append(&site_mark(&site));
+        let text = gtk::Label::new(Some(&format!("Search {}", site.name)));
+        text.add_css_class("offer-title");
+        text.set_hexpand(true);
+        text.set_xalign(0.0);
+        text.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        b.append(&text);
+        let key = gtk::Label::new(Some("Tab"));
+        key.add_css_class("offer-key");
+        b.append(&key);
+        b.update_property(&[gtk::accessible::Property::Label(&format!(
+            "Search {}, press Tab",
+            site.name
+        ))]);
+        let click = gtk::GestureClick::new();
+        let weak = Rc::downgrade(self);
+        click.connect_released(move |_, _, _, _| {
+            if let Some(o) = weak.upgrade()
+                && o.browser.lock_site_offer()
+            {
+                o.sync();
+            }
+        });
+        b.add_controller(click);
+        self.site_row.append(&b);
     }
 
     fn draw_offers(&self) {
@@ -264,7 +402,8 @@ impl Omnibox {
         for s in offers.iter() {
             self.list.append(&row(s));
         }
-        self.list_card.set_visible(!offers.is_empty());
+        self.list_card
+            .set_visible(!offers.is_empty() || self.site_row.is_visible());
     }
 
     /// Browser.askEngine: the engine's words under the field's own rows; until
@@ -578,4 +717,14 @@ pub fn row(s: &Suggestion) -> gtk::ListBoxRow {
     }
     r.set_child(Some(&b));
     r
+}
+
+/// A site's mark in the field and its row (Omnibox's SiteIcon): its icon
+/// where there is one on disk, else its first letter.
+fn site_mark(site: &crate::site_search::SearchSite) -> gtk::Widget {
+    let url = format!("https://{}/", site.host);
+    let letter = gtk::Label::new(Some(&crate::tab::monogram_for(Some(&url))));
+    letter.add_css_class("offer-mark");
+    letter.set_size_request(14, 14);
+    letter.upcast()
 }

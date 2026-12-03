@@ -452,12 +452,39 @@ fn hook_pages(w: &Rc<Window>) {
             Some(tab.web().upcast())
         });
         let t = Rc::downgrade(tab);
+        let personal = browser
+            .upgrade()
+            .is_some_and(|b| b.profile == crate::profiles::PERSONAL_ID);
         view.connect_load_changed(move |v, e| {
             if e == webkit6::LoadEvent::Finished
                 && let (Some(uri), Some(t)) = (v.uri(), t.upgrade())
                 && !t.shy
             {
                 crate::history::with(|h| h.record(&uri, &t.title()));
+                // A site's home page that says where its search is
+                // (OpenSearch): it joins the list (SiteSearch.learn).
+                // Personal's only, https only, and the home page only.
+                if personal
+                    && let Ok(u) = url::Url::parse(&uri)
+                    && u.scheme() == "https"
+                    && (u.path().is_empty() || u.path() == "/")
+                {
+                    let page = uri.to_string();
+                    v.evaluate_javascript(
+                        crate::site_search::LOOKUP,
+                        Some(crate::web::WORLD),
+                        None,
+                        gtk::gio::Cancellable::NONE,
+                        move |r| {
+                            if let Ok(value) = r {
+                                let found = value.to_str().to_string();
+                                if !found.is_empty() && found != "null" {
+                                    crate::site_search::learn(&page, &found);
+                                }
+                            }
+                        },
+                    );
+                }
             }
         });
         let t = Rc::downgrade(tab);
