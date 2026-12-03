@@ -547,6 +547,90 @@ impl Side {
             l.add_css_class("pin-letter");
             b.set_child(Some(&l));
         }
+        // Its letter being typed (Side.PinField): the square is a field of
+        // one character, the letter in it chosen so a keystroke replaces it
+        // and doing nothing keeps it.
+        if self.browser.editing_pin().as_deref() == Some(tab.id.as_str()) {
+            let field = gtk::Entry::new();
+            field.add_css_class("pin-field");
+            gtk::prelude::EntryExt::set_alignment(&field, 0.5);
+            field.set_has_frame(false);
+            field.set_max_width_chars(1);
+            field.set_width_chars(1);
+            field.set_text(&tab.pin.borrow().clone().unwrap_or_default());
+            let (browser, t) = (self.browser.clone(), tab.clone());
+            // Upstream's `typing` guard: the field is put right after the
+            // keystroke, not inside it — GTK refuses to change an entry
+            // from its own "changed", and the change would come round again.
+            let typing = std::rc::Rc::new(std::cell::Cell::new(false));
+            field.connect_changed(move |f| {
+                if typing.get() {
+                    return;
+                }
+                // One character only, and shown as it will be worn.
+                let typed = f.text().to_string();
+                browser.letter(&typed, &t);
+                let worn = t.pin.borrow().clone().unwrap_or_default();
+                if typed == worn {
+                    return;
+                }
+                let (f, typing) = (f.downgrade(), typing.clone());
+                glib::idle_add_local_once(move || {
+                    // The column may have been drawn again since, and this
+                    // field is then gone.
+                    let Some(f) = f.upgrade().filter(|f| f.root().is_some()) else {
+                        return;
+                    };
+                    typing.set(true);
+                    f.set_text(&worn);
+                    f.set_position(-1);
+                    typing.set(false);
+                });
+            });
+            let browser = self.browser.clone();
+            field.connect_activate(move |_| {
+                let browser = browser.clone();
+                glib::idle_add_local_once(move || browser.end_pin_edit());
+            });
+            let browser = self.browser.clone();
+            let keys = gtk::EventControllerKey::new();
+            keys.connect_key_pressed(move |_, key, _, _| {
+                if matches!(
+                    key,
+                    gdk::Key::Escape | gdk::Key::Tab | gdk::Key::ISO_Left_Tab
+                ) {
+                    let browser = browser.clone();
+                    glib::idle_add_local_once(move || browser.end_pin_edit());
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            });
+            field.add_controller(keys);
+            let browser = self.browser.clone();
+            let focus = gtk::EventControllerFocus::new();
+            // Ended after the event, not inside it: ending draws the column
+            // again, which takes this very field away.
+            focus.connect_leave(move |_| {
+                let browser = browser.clone();
+                glib::idle_add_local_once(move || browser.end_pin_edit());
+            });
+            field.add_controller(focus);
+            b.set_child(Some(&field));
+            // The square is not in the window yet while it is being built,
+            // and a widget outside it can't take the keyboard: the field
+            // claims it on the next turn of the loop, as upstream's does
+            // (PinField's DispatchQueue.main.async).
+            let taking = field.downgrade();
+            glib::idle_add_local_once(move || {
+                let Some(field) = taking.upgrade().filter(|f| f.root().is_some()) else {
+                    return;
+                };
+                field.grab_focus();
+                // The letter arrives chosen, so one keystroke replaces it
+                // and doing nothing keeps it.
+                field.select_region(0, -1);
+            });
+        }
         let browser = self.browser.clone();
         let id = tab.id.clone();
         b.connect_clicked(move |_| browser.select(&id));
@@ -1532,6 +1616,13 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                 Some(&format!("win.tab-mute::{id}")),
             );
             menu.append(Some("Rename Tab…"), Some(&format!("win.tab-rename::{id}")));
+            // A pin's letter, typed into its square (App.swift's menu).
+            if pinned {
+                menu.append(
+                    Some("Change Letter"),
+                    Some(&format!("win.pin-letter::{id}")),
+                );
+            }
             let many = browser
                 .tab(&id)
                 .is_some_and(|t| browser.is_picked_among_others(&t));

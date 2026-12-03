@@ -104,6 +104,9 @@ pub struct Browser {
     /// The bookmarks button's dropdown is up (Browser.bookmarksOpen), and
     /// what hangs off it instead of the list: the card for one bookmark
     /// (Browser.bookmarkCard).
+    /// The pin whose letter is being typed into its square
+    /// (Browser.editingPin).
+    pub(crate) editing_pin: RefCell<Option<String>>,
     /// Downloads as a card floating by its button (Browser.downloadsHanging).
     pub(crate) downloads_hanging: Cell<bool>,
     pub(crate) bookmarks_open: Cell<bool>,
@@ -200,6 +203,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            editing_pin: RefCell::new(None),
             downloads_hanging: Cell::new(false),
             bookmarks_open: Cell::new(false),
             bookmark_card: RefCell::new(None),
@@ -3085,6 +3089,86 @@ mod downloads_tests {
                 "the page is in the row"
             );
             prefs::with(|p| p.set_downloads_opening(was));
+        });
+    }
+}
+
+impl Browser {
+    /// Which pin is having its letter typed, if any.
+    pub fn editing_pin(&self) -> Option<String> {
+        self.editing_pin.borrow().clone()
+    }
+
+    /// Change Letter, from the tab's menu or a double-click on the square
+    /// of the pin you are already on (Browser.editLetter).
+    pub fn edit_letter(&self, tab: &TabRef) {
+        if tab.pin.borrow().is_none() {
+            return;
+        }
+        *self.editing_pin.borrow_mut() = Some(tab.id.clone());
+        self.tell(Event::Tabs);
+    }
+
+    /// Typed into the square (Browser.letter). Empty leaves the letter as
+    /// it was — a pinned tab with nothing on it would be a blank square you
+    /// could never identify.
+    pub fn letter(&self, typed: &str, tab: &TabRef) {
+        let Some(first) = typed.trim().chars().next() else {
+            return;
+        };
+        *tab.pin.borrow_mut() = Some(first.to_uppercase().to_string());
+        tab.tell(crate::tab::Change::Pin);
+    }
+
+    /// Return, Escape, Tab or the square losing the keyboard
+    /// (Browser.endPinEdit): the letter as it stands is written down.
+    pub fn end_pin_edit(&self) {
+        if self.editing_pin.borrow_mut().take().is_none() {
+            return;
+        }
+        self.save_now();
+        self.tell(Event::Tabs);
+    }
+}
+
+#[cfg(test)]
+mod pin_letter_tests {
+    use super::Browser;
+
+    #[test]
+    fn the_letter_is_one_character_in_capitals_and_empty_leaves_it() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-pin-letter");
+            let tab = crate::tab::Tab::new(false, "test-pin-letter");
+            tab.restore("https://letter.test/", "Letter", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            *tab.pin.borrow_mut() = Some("L".into());
+            b.letter("gh", &tab);
+            assert_eq!(tab.pin.borrow().as_deref(), Some("G"), "the first, capital");
+            b.letter("   ", &tab);
+            assert_eq!(tab.pin.borrow().as_deref(), Some("G"), "empty leaves it");
+            b.letter("ß", &tab);
+            assert_eq!(tab.pin.borrow().as_deref(), Some("SS"), "as it capitalises");
+        });
+    }
+
+    #[test]
+    fn only_a_pin_is_lettered_and_the_edit_ends_once() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-pin-letter-edit");
+            let tab = crate::tab::Tab::new(false, "test-pin-letter-edit");
+            tab.restore("https://letter.test/two", "Two", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.edit_letter(&tab);
+            assert!(b.editing_pin().is_none(), "not a pin, nothing to letter");
+            *tab.pin.borrow_mut() = Some("T".into());
+            b.edit_letter(&tab);
+            assert_eq!(b.editing_pin().as_deref(), Some(tab.id.as_str()));
+            b.end_pin_edit();
+            assert!(b.editing_pin().is_none());
+            b.end_pin_edit();
         });
     }
 }
