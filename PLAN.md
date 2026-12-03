@@ -445,3 +445,26 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
     picker on Linux), Pause Darkening and Pin Tab as Row (not ported yet).
   HAND-OFF: keep taking Browser.swift in batches (the 190 above), and the 28 files of the hand-off in
   the 2026-12-02 (5) note.
+
+- 2026-12-03 (redos, 2): three more batches of Browser.swift, each with tests and a headless check.
+  567/567 pass.
+  - **The field and the dark**: submitToShiftEngine (Shift+Return searches with Settings › Search's
+    second engine), pauseDusk (⌥⇧⌘D, every page as its site made it until pressed again — dusk::pause,
+    Tab.redusk, the command was NotYet), closeFront (⌘W takes the field, then a peek, then a side
+    panel, then the tab, so Escape and ⌘W agree on what is in front), readAsSearches (a results page
+    from history reads as the search it was, the one the field already offers left out).
+  - **Clear and the undo of a close**: clearTabs + clear (pins and groups stay, the page on screen goes
+    last), Side's KeepLine (the hairline over the loose rows, "↓ Clear" under the pointer, with
+    upstream's tooltip), LastClose/closeScene/canUndoClose/undoClose wired to ⌘Z before ⇧⌘T's ghost,
+    rearrangeTabs, and the twelve-step cap on what a close remembers (it was 50 ghosts).
+    Upstream's `lastClear` has no counterpart: its empty tab in front is our field over an empty row
+    (see home_grid), so there is none to make or to take away. `closeScene` is read at the end of the
+    act rather than a turn of the main queue later — the same moment, with no timer.
+    Headless-checked: Clear takes both loose tabs and keeps the pin, Ctrl+Z brings them back.
+  - **The Browser half of hiding**: toggleHiding/stopHiding with Browser.veiling and the picking tab
+    (⇧⌘H was a per-tab flag before), passingVeils/passingCSS (a private tab's picks are that page's
+    only, never hidden.json), undoHiding with its announcements, and Browser's onVeil through the new
+    Tab.stillShows — a rule the page outranks is neither kept nor listed, and says keptOnScreen.
+    ⌘Z while pointing takes the last thing back before it is a tab's undo. Headless-checked with real
+    XTEST keys on example.com.
+  HAND-OFF unchanged: Browser.swift in batches, then the 28 files of the 2026-12-02 (5) note.
