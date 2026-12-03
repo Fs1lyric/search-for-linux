@@ -14,6 +14,14 @@ use std::rc::Rc;
 pub const GAP: i32 = 2;
 /// A pin square's side (Pins: 34 points, letter 12, corners 9).
 pub const PIN_TILE: i32 = 34;
+/// The Clear line's height (Side.KeepLine.height).
+pub const KEEP_LINE: i32 = 18;
+
+/// Whether the line is drawn at all (Side.showsLine): the pinned rows on,
+/// something kept above it and something under it.
+pub fn keep_line_shows(kept: usize, listed: usize, loose: usize) -> bool {
+    crate::browser_pin_folders::shows_pin_rows() && kept > 0 && listed + loose > 0
+}
 
 pub fn row_height() -> i32 {
     if prefs::with(|p| p.roomy_tabs()) {
@@ -448,10 +456,25 @@ impl Side {
                 rows.push((t.id.clone(), w));
             }
         }
+        // Under the groups: Clear keeps them, as it keeps the pins, so
+        // everything above the line is what stays (Side.KeepLine).
+        let loose = self.browser.tabs_in(None);
+        if keep_line_shows(
+            self.browser.pins().len()
+                + if crate::browser_tab_groups::uses_tab_groups() {
+                    groups.len()
+                } else {
+                    0
+                },
+            self.browser.listed_pins().len(),
+            loose.iter().filter(|t| !t.is_blank()).count(),
+        ) {
+            self.list.append(&self.keep_line(!loose.is_empty()));
+        }
         // The air after a group's band (GroupBand.Air): a tab after one
         // plainly isn't in it.
         let mut air = !groups.is_empty();
-        for t in self.browser.tabs_in(None) {
+        for t in loose {
             let w = self.row_or_tile(&t, active.as_deref() == Some(t.id.as_str()));
             if std::mem::take(&mut air) {
                 w.set_margin_top(crate::tab_groups::AIR);
@@ -1257,6 +1280,49 @@ impl Side {
             _ => {}
         });
         row.add_controller(click);
+    }
+
+    /// Arc's line above the tabs that come and go (Side.KeepLine): a rule
+    /// across the column with a Clear under the pointer, which closes
+    /// everything below it. Pins and groups stay, above it.
+    fn keep_line(&self, clears: bool) -> gtk::Widget {
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        line.add_css_class("keep-line");
+        line.set_size_request(-1, KEEP_LINE);
+        line.set_margin_start(10);
+        line.set_margin_end(10);
+        let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
+        rule.set_hexpand(true);
+        rule.set_valign(gtk::Align::Center);
+        line.append(&rule);
+        if !clears {
+            return line.upcast();
+        }
+        let clear = gtk::Box::new(gtk::Orientation::Horizontal, 3);
+        clear.add_css_class("keep-clear");
+        let down = gtk::Label::new(Some("↓"));
+        down.add_css_class("keep-arrow");
+        clear.append(&down);
+        clear.append(&gtk::Label::new(Some("Clear")));
+        clear.set_tooltip_text(Some(&format!(
+            "Close the tabs under the line. Pins and groups stay; {} brings them all back.",
+            crate::shortcuts::with(|k| k.display("file.reopen"))
+                .unwrap_or_else(|| "Reopen Closed Tab".into())
+        )));
+        // Drawn only under the pointer, as upstream's is.
+        clear.set_visible(false);
+        line.append(&clear);
+        let hover = gtk::EventControllerMotion::new();
+        let shown = clear.clone();
+        hover.connect_enter(move |_, _, _| shown.set_visible(true));
+        let shown = clear.clone();
+        hover.connect_leave(move |_| shown.set_visible(false));
+        line.add_controller(hover);
+        let click = gtk::GestureClick::new();
+        let browser = self.browser.clone();
+        click.connect_released(move |_, _, _, _| browser.clear_tabs());
+        clear.add_controller(click);
+        line.upcast()
     }
 
     fn new_tab_row(&self) -> gtk::Widget {

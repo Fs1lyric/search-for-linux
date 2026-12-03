@@ -324,11 +324,20 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let z = ctrl
                 && !mods.contains(gdk::ModifierType::SHIFT_MASK)
                 && key.to_lower() == gdk::Key::z;
-            if z && prefs::with(|p| p.undo_reopens_tab()) && b.can_undo_move() {
-                b.undo_move();
-                return glib::Propagation::Stop;
+            if z && prefs::with(|p| p.undo_reopens_tab()) {
+                // A move of tabs first, then the tab just closed, as
+                // ⇧⌘T would bring it back (App.swift's "z").
+                if b.can_undo_move() {
+                    b.undo_move();
+                    return glib::Propagation::Stop;
+                }
+                if b.can_undo_close() {
+                    b.undo_close();
+                    return glib::Propagation::Stop;
+                }
             }
             crate::move_picked::forget_move();
+            crate::browser::forget_close();
         }
         // ⌃Tab's switcher (TabSwitcher.swift): ⌃⇧Tab walks back.
         if ctrl && matches!(key, gdk::Key::Tab | gdk::Key::ISO_Left_Tab) {

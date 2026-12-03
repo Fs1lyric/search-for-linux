@@ -611,10 +611,30 @@ impl Browser {
                 ghost.on_left = pair.tabs.first().map(String::as_str) == Some(id);
             }
             self.ghosts.borrow_mut().push(ghost);
+            self.remembered_close();
+            // Twelve steps back, a bulk close counting as one: its tabs come
+            // back together or not at all, however many there were
+            // (Browser.remember's cap).
             let mut g = self.ghosts.borrow_mut();
-            let n = g.len();
-            if n > 50 {
-                g.drain(..n - 50);
+            let mut steps: Vec<&str> = Vec::new();
+            let mut count = 0;
+            for ghost in g.iter() {
+                match ghost.batch.as_deref() {
+                    None => count += 1,
+                    Some(b) if !steps.contains(&b) => {
+                        steps.push(b);
+                        count += 1;
+                    }
+                    Some(_) => {}
+                }
+            }
+            if count > 12 {
+                match g.first().and_then(|x| x.batch.clone()) {
+                    Some(batch) => g.retain(|x| x.batch.as_deref() != Some(batch.as_str())),
+                    None => {
+                        g.remove(0);
+                    }
+                }
             }
         }
         self.tabs.borrow_mut().remove(i);
@@ -638,6 +658,11 @@ impl Browser {
             self.front_after_closing(i, &tab);
         }
         self.tell(Event::Tabs);
+        // The close through: the row as it now stands is what ⌘Z compares.
+        // In a bulk close the act isn't over yet (see closing_together).
+        if self.batching.borrow().is_none() {
+            self.settle_close();
+        }
     }
 
     /// Browser.liftable: a tab that can go into a small window of its own
@@ -778,6 +803,7 @@ impl Browser {
                 g[at].front = true;
             }
         }
+        self.settle_close();
     }
 
     /// Each bulk close has one place in the list, however many tabs it held
@@ -2314,6 +2340,267 @@ mod field_tests {
             assert!(
                 read.is_empty(),
                 "the engine's own search for what was typed"
+            );
+        });
+    }
+}
+
+/// ⌘Z, just after a close (Browser.LastClose): which browser closed what,
+/// and the row as it stood once the close was through.
+struct LastClose {
+    browser: *const Browser,
+    /// The ghost it left: the tab it was, and when it was closed.
+    ghost: (String, f64),
+    scene: Option<Vec<String>>,
+}
+
+thread_local! {
+    static LAST_CLOSE: RefCell<Option<LastClose>> = const { RefCell::new(None) };
+}
+
+/// Anything else done since: ⌘Z is the page's again (Browser.lastClose = nil).
+pub fn forget_close() {
+    LAST_CLOSE.with(|c| *c.borrow_mut() = None);
+}
+
+impl Browser {
+    /// What `LastClose.scene` compares (Browser.closeScene): the tab in
+    /// front, then the row.
+    fn close_scene(&self) -> Vec<String> {
+        let mut out: Vec<String> = self.active_id.borrow().clone().into_iter().collect();
+        out.extend(self.tabs.borrow().iter().map(|t| t.id.clone()));
+        out
+    }
+
+    /// A close just remembered: ⌘Z's to undo while it stays the last thing
+    /// done (Browser.remember's second half).
+    fn remembered_close(&self) {
+        let Some(ghost) = self.ghosts.borrow().last().map(|g| (g.id.clone(), g.at)) else {
+            return;
+        };
+        LAST_CLOSE.with(|c| {
+            *c.borrow_mut() = Some(LastClose {
+                browser: self as *const Browser,
+                ghost,
+                scene: None,
+            })
+        });
+    }
+
+    /// The row read once the close is through — a tab in front still to be
+    /// chosen, a bulk close's other tabs still to go. Upstream waits a turn
+    /// of the main queue for that; here the act itself says when it is
+    /// over, which is the same moment and needs no timer.
+    fn settle_close(&self) {
+        LAST_CLOSE.with(|c| {
+            if let Some(last) = c.borrow_mut().as_mut()
+                && std::ptr::eq(last.browser, self)
+                && last.scene.is_none()
+            {
+                last.scene = Some(self.close_scene());
+            }
+        });
+    }
+
+    /// Whether ⌘Z brings back a close (Browser.canUndoClose): the one made
+    /// last here, with nothing done since. Upstream also turns it down when
+    /// a window has closed since; there is one window here (see Twins).
+    pub fn can_undo_close(&self) -> bool {
+        LAST_CLOSE.with(|c| {
+            c.borrow().as_ref().is_some_and(|last| {
+                std::ptr::eq(last.browser, self)
+                    && self
+                        .ghosts
+                        .borrow()
+                        .last()
+                        .is_some_and(|g| (g.id.clone(), g.at) == last.ghost)
+                    && last.scene.as_ref().is_none_or(|s| *s == self.close_scene())
+            })
+        })
+    }
+
+    /// ⌘Z, just after a close (Browser.undoClose): what ⇧⌘T would bring
+    /// back, once.
+    pub fn undo_close(&self) {
+        if !self.can_undo_close() {
+            return;
+        }
+        forget_close();
+        self.reopen();
+    }
+
+    /// The same tabs in another order, for the pin folders
+    /// (Browser.rearrangeTabs); anything else is turned away.
+    pub fn rearrange_tabs(&self, row: Vec<TabRef>) {
+        let now: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+        let asked: Vec<String> = row.iter().map(|t| t.id.clone()).collect();
+        if asked.len() != now.len() || asked == now {
+            return;
+        }
+        let mut a = asked.clone();
+        let mut b = now.clone();
+        a.sort();
+        b.sort();
+        if a != b {
+            return;
+        }
+        *self.tabs.borrow_mut() = row;
+        self.tell(Event::Tabs);
+    }
+
+    /// Arc's Clear, on the line above the tabs that come and go
+    /// (Browser.clearTabs): each of them closed as ⌘W closes it, and all of
+    /// it remembered as one, so a single ⇧⌘T puts every tab back. Pins stay,
+    /// and so does a tab group: a section you named is one you are keeping.
+    /// The page on screen goes last — closed first, a neighbour would wake
+    /// only to be closed.
+    ///
+    /// Upstream's `clear` then opens an empty tab in front and its undo
+    /// takes that tab away again (Browser.lastClear). Here the field over an
+    /// empty row *is* that tab (see home_grid), so there is none to make or
+    /// to take away.
+    pub fn clear_tabs(&self) {
+        let going: Vec<TabRef> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.pin.borrow().is_none() && self.group_of(t).is_none())
+            .cloned()
+            .collect();
+        if going.is_empty() {
+            return;
+        }
+        let on = self.on_screen();
+        self.closing_together(CloseKind::Clear, || {
+            for t in going.iter().filter(|t| !on.contains(&t.id)) {
+                self.close(&t.id);
+            }
+            for t in going.iter().filter(|t| on.contains(&t.id)) {
+                self.close(&t.id);
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod undo_close_tests {
+    use super::{Browser, CloseKind};
+
+    fn row(space: &str, n: usize) -> crate::browser::BrowserRef {
+        let b = Browser::new(space);
+        for i in 0..n {
+            let t = crate::tab::Tab::new(false, space);
+            t.restore(&format!("https://a{i}.test/"), &format!("a{i}"), None);
+            b.tabs.borrow_mut().push(t);
+        }
+        let first = b.tabs.borrow().first().map(|t| t.id.clone());
+        *b.active_id.borrow_mut() = first;
+        b
+    }
+
+    #[test]
+    fn the_tab_just_closed_comes_back_on_an_undo() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-undo-close", 3);
+            let going = b.tabs.borrow()[2].id.clone();
+            b.close(&going);
+            assert!(b.can_undo_close(), "the close is the last thing done");
+            b.undo_close();
+            assert_eq!(b.tabs.borrow().len(), 3);
+            assert!(b.ghosts.borrow().is_empty());
+            assert!(!b.can_undo_close(), "once only");
+        });
+    }
+
+    #[test]
+    fn a_row_changed_since_keeps_its_undo_to_itself() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-undo-close-moved", 3);
+            let going = b.tabs.borrow()[2].id.clone();
+            b.close(&going);
+            let t = crate::tab::Tab::new(false, "test-undo-close-moved");
+            b.adopt(&t);
+            b.tabs.borrow_mut().push(t);
+            assert!(!b.can_undo_close(), "a tab opened since");
+            b.undo_close();
+            assert_eq!(b.tabs.borrow().len(), 3, "nothing came back");
+        });
+    }
+
+    #[test]
+    fn a_bulk_close_comes_back_whole_on_an_undo() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-undo-close-batch", 4);
+            let going: Vec<String> = b.tabs.borrow()[1..].iter().map(|t| t.id.clone()).collect();
+            b.closing_together(CloseKind::Tabs, || {
+                for id in &going {
+                    b.close(id);
+                }
+            });
+            assert!(b.can_undo_close());
+            b.undo_close();
+            assert_eq!(b.tabs.borrow().len(), 4);
+        });
+    }
+
+    #[test]
+    fn clear_takes_the_loose_tabs_and_one_reopen_brings_them_back() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-clear-tabs", 3);
+            // A pin stays, as Clear keeps it.
+            let pin = crate::tab::Tab::new(false, "test-clear-tabs");
+            pin.restore("https://pinned.test/", "pinned", None);
+            *pin.pin.borrow_mut() = Some("P".into());
+            b.adopt(&pin);
+            b.tabs.borrow_mut().insert(0, pin.clone());
+            b.clear_tabs();
+            assert_eq!(b.tabs.borrow().len(), 1, "the pin alone");
+            assert_eq!(b.tabs.borrow()[0].id, pin.id);
+            assert_eq!(b.reopen_title(), "Reopen 3 Cleared Tabs");
+            b.reopen();
+            assert_eq!(b.tabs.borrow().len(), 4);
+        });
+    }
+
+    #[test]
+    fn the_same_tabs_in_another_order_are_taken_and_anything_else_turned_away() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-rearrange", 3);
+            let mut row: Vec<crate::tab::TabRef> = b.tabs.borrow().clone();
+            row.reverse();
+            let want: Vec<String> = row.iter().map(|t| t.id.clone()).collect();
+            b.rearrange_tabs(row);
+            let now: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            assert_eq!(now, want);
+            // One short: turned away.
+            let short = b.tabs.borrow()[..2].to_vec();
+            b.rearrange_tabs(short);
+            assert_eq!(b.tabs.borrow().len(), 3);
+            // A stranger among them: turned away.
+            let mut odd: Vec<crate::tab::TabRef> = b.tabs.borrow()[..2].to_vec();
+            odd.push(crate::tab::Tab::new(false, "test-rearrange"));
+            b.rearrange_tabs(odd);
+            let after: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            assert_eq!(after, want);
+        });
+    }
+
+    #[test]
+    fn only_twelve_steps_of_closes_are_kept() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-ghost-cap", 0);
+            for i in 0..15 {
+                let t = crate::tab::Tab::new(false, "test-ghost-cap");
+                t.restore(&format!("https://g{i}.test/"), &format!("g{i}"), None);
+                b.adopt(&t);
+                b.tabs.borrow_mut().push(t.clone());
+                b.close(&t.id);
+            }
+            assert_eq!(b.ghosts.borrow().len(), 12);
+            assert_eq!(
+                b.ghosts.borrow()[0].entry.url,
+                "https://g3.test/",
+                "the oldest went first"
             );
         });
     }
