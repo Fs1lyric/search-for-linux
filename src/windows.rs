@@ -1217,6 +1217,13 @@ fn actions(w: &Rc<Window>) {
         });
     });
     let b1 = b.clone();
+    // Change Letter: the pin's square becomes a field of one character.
+    add_id(win, "pin-letter", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.edit_letter(&t);
+        }
+    });
+    let b1 = b.clone();
     let wref = win.clone();
     add_id(win, "tab-rename", move |id| {
         let Some(tab) = b1.tab(id) else { return };

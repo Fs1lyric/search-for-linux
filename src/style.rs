@@ -49,6 +49,8 @@ window.search.edge { background: @search_ground; }
 .pin:hover { background: @greys_frame_hover; }
 .pin.live { background: @greys_frame_pin_live; }
 .pin-letter { font-size: 12px; font-weight: 500; color: @greys_frame_muted; }
+/* The square while its letter is typed (Side.PinField). */
+.pin-field { font-size: 12px; font-weight: 500; color: @search_ink; background: none; padding: 0; min-height: 0; }
 /* The bookmarks button's card and dropdown (Bookmarks.swift). */
 .bookmark-card-heading { font-size: 13px; font-weight: 600; color: @search_ink; }
 .bookmark-card-label { font-size: 11.5px; color: @greys_frame_muted; }
