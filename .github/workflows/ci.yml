@@ -40,17 +40,18 @@ jobs:
         run: |
           mkdir -p shots
           shot () {  # shot <name> <SEARCH_OPEN steps>
+            SEARCH_PROBE="$1" SEARCH_SYSTEM_DARK=1 \
             SEARCH_OPEN="$2;shot:shots/$1.png;quit" \
               tools/headless.sh ./target/release/search || true
           }
-          shot side-dark 'url:https://example.com;wait:4'
-          shot field     'url:https://example.com;wait:4;cmd:new-tab;type:rust'
-          shot reader    'url:https://en.wikipedia.org/wiki/WebKit;wait:6;cmd:reader;wait:3'
-          shot split     'url:https://example.com;wait:4;cmd:split;wait:3'
-          shot strip     'url:https://example.com;wait:4;cmd:sidebar-layout;wait:2'
-          shot switcher  'url:https://example.com;wait:4;cmd:new-tab;wait:2;cmd:search-tabs;wait:2'
-          shot settings  'url:https://example.com;wait:4;cmd:settings;wait:3'
-          shot history   'url:https://example.com;wait:4;cmd:history;wait:3'
+          shot side-dark 'url:https://example.com;wait:12'
+          shot field     'url:https://example.com;wait:12;cmd:new-tab;type:rust'
+          shot reader    'url:https://en.wikipedia.org/wiki/WebKit;wait:14;cmd:reader;wait:3'
+          shot split     'url:https://example.com;wait:12;cmd:split;wait:3'
+          shot strip     'url:https://example.com;wait:12;cmd:toggle-sidebar;wait:4'
+          shot switcher  'url:https://example.com;wait:12;cmd:new-tab;wait:2;cmd:search-tabs;wait:2'
+          shot settings  'url:https://example.com;wait:12;cmd:settings;wait:3'
+          shot history   'url:https://example.com;wait:12;cmd:history;wait:3'
           ls -la shots
 
       - uses: actions/upload-artifact@v4

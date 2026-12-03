@@ -540,3 +540,17 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   - KNOWN FLAKE: profiles::tests::personal_is_first_without_a_file_and_kept_where_moved failed once
     in a full run and passes alone and in the two runs after — it writes the shared profiles.json
     off the webkit-tests thread. Worth pinning to that thread next time it shows up.
+
+### Found while taking the README's screenshots (2026-12-03)
+- **`cmd:sidebar-layout` kills the run.** `SEARCH_OPEN="wait:6;cmd:sidebar-layout;wait:4;shot:x.png;quit"`
+  writes no file and the process goes; `cmd:toggle-sidebar` in the same place is fine. Not chased
+  down yet — likely the column being rebuilt under the handler, as the Change Letter notes above.
+  Needs a real look: it's the one command a new user would reach for first.
+- **Headless shots need ~10–12s, not 4–6.** `wait:4` and `wait:6` after a `url:` step produce no
+  file at all (silently — `shot:` just never runs). Every headless check that loads a real page
+  should use `wait:12`. This bit the CI workflow's first draft.
+- A fresh profile starts on the **top strip**, not the column; the column only appears once there
+  are tabs. Worth checking against upstream's default — a first run showing neither the sidebar
+  nor a way to find it is how `.github/screenshot.png` nearly ended up as a bare window.
+- `.github/workflows/ci.yml` builds on an `archlinux:latest` container: Ubuntu 24.04 ships GTK 4.14
+  and this needs `v4_20`. Trigger is `master`, not `main`.
