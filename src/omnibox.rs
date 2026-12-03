@@ -572,6 +572,20 @@ pub fn place_offers(
 ) -> (Vec<Suggestion>, Option<AddressCommand>) {
     let mut offers: Vec<Suggestion> = vec![];
     let needle = history::stripped(typed);
+    // An empty field is the summon's whole point: what is open, most
+    // recently looked at first, and three places from history under them
+    // (Browser.openPages, recentPlaces).
+    if needle.is_empty() {
+        offers.extend(browser.open_pages("", false));
+        let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
+        offers.extend(
+            browser
+                .recent_places()
+                .into_iter()
+                .filter(|p| !seen.contains(&history::identity(&p.url))),
+        );
+        return (offers, None);
+    }
     if !needle.is_empty() {
         for t in browser.tabs.borrow().iter() {
             let Some(a) = t.address() else { continue };

@@ -1610,10 +1610,77 @@ impl Browser {
         }
     }
 
+    /// The row's tabs the switcher offers (Browser.switcherRow): not a pin
+    /// put down, nor a grouped tab put away, which hold no page and are
+    /// drawn dimmed in the column as closed. With Settings › Tabs ›
+    /// ⌃Tab leaves out pinned tabs on, pins are left out. The tab you're on
+    /// stays, whatever it is.
+    pub fn switcher_row(&self) -> Vec<String> {
+        let current = self.switcher_current();
+        let leaves_out_pins = prefs::with(|p| p.switcher_leaves_out_pins());
+        let groups_on = crate::browser_tab_groups::uses_tab_groups();
+        self.tabs
+            .borrow()
+            .iter()
+            .filter(|t| {
+                let mine = Some(t.id.as_str()) == current.as_deref();
+                self.stands_in_row(t)
+                    && (!leaves_out_pins || t.pin.borrow().is_none() || mine)
+                    && (mine
+                        || !t.asleep()
+                        || (t.pin.borrow().is_none() && !(groups_on && self.group_of(t).is_some())))
+            })
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
+    /// What the switcher counts as the tab you are on: a pair's left page
+    /// stands for both (Browser.switchTabs).
+    fn switcher_current(&self) -> Option<String> {
+        let active = self.active_id.borrow().clone()?;
+        Some(
+            self.split_for(&active)
+                .and_then(|p| p.tabs.first().cloned())
+                .unwrap_or(active),
+        )
+    }
+
+    /// The tab looked at before this one, among those standing in the row
+    /// (Browser.tabBefore).
+    pub fn tab_before(&self, tab: &TabRef) -> Option<TabRef> {
+        let row: Vec<TabRef> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| self.stands_in_row(t))
+            .cloned()
+            .collect();
+        let ids: Vec<String> = row.iter().map(|t| t.id.clone()).collect();
+        let id = self.switcher.borrow().last_left(&ids, &tab.id)?;
+        row.into_iter().find(|t| t.id == id)
+    }
+
+    /// ⌃ let go, or a card clicked (Browser.commitTabSwitch).
+    pub fn commit_tab_switch(&self, picking: Option<&str>) {
+        let Some(target) = self.switcher.borrow_mut().finish(picking) else {
+            return;
+        };
+        self.tell(Event::Switcher);
+        if self.tab(&target).is_some() {
+            self.select(&target);
+        } else {
+            // A moon: its small window comes forward, and the row stays as
+            // it was (Little.swift).
+            if let Some(window) = crate::little::holding(&target) {
+                window.front();
+            }
+        }
+    }
+
     /// ⌃Tab (or its key) pressed: the switcher comes up, or walks on.
     pub fn recent_step(&self, backwards: bool) {
-        let row: Vec<String> = self.tabs.borrow().iter().map(|t| t.id.clone()).collect();
-        let Some(current) = self.active().map(|t| t.id.clone()) else {
+        let row = self.switcher_row();
+        let Some(current) = self.switcher_current() else {
             return;
         };
         // The small windows beside the grid, as its moons (Little.swift).
@@ -1672,11 +1739,9 @@ impl Browser {
         if !self.switcher.borrow().active() {
             return;
         }
-        let chosen = self.switcher.borrow_mut().finish(None);
-        self.tell(Event::Switcher);
-        if let Some(c) = chosen {
-            self.select(&c);
-        }
+        // A moon picked is its small window, not a tab of this row
+        // (Browser.commitTabSwitch).
+        self.commit_tab_switch(None);
     }
 
     pub fn select_number(&self, n: usize) {
@@ -3806,5 +3871,73 @@ mod sweep_a2b_tests {
             assert!(!b.editing.get());
             crate::prefs::with(|p| p.set_keep_window_after_last(was));
         });
+    }
+}
+
+impl Browser {
+    /// What is open, most recently looked at first, filtered by what has
+    /// been typed (Browser.openPages). On an empty field this is the whole
+    /// point of the summon: it is the tab strip, except you read it only
+    /// when you ask for it. Not the tab in front, which ⌘K is pressed over
+    /// — unless `front`: the field raised from another app (launcher.rs) is
+    /// pressed over none.
+    pub fn open_pages(&self, typed: &str, front: bool) -> Vec<crate::history::Suggestion> {
+        let needle = typed.trim().to_lowercase();
+        let active = self.active_id.borrow().clone();
+        let mut open: Vec<TabRef> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| (front || Some(t.id.as_str()) != active.as_deref()) && !t.is_blank())
+            .filter(|t| {
+                if needle.is_empty() {
+                    return true;
+                }
+                let address = t.address().map(|a| address::pretty(&a)).unwrap_or_default();
+                t.label().to_lowercase().contains(&needle) || address.contains(&needle)
+            })
+            .cloned()
+            .collect();
+        open.sort_by(|a, b| b.touched.get().total_cmp(&a.touched.get()));
+        open.truncate(if needle.is_empty() { 6 } else { 3 });
+        open.into_iter()
+            .filter_map(|t| {
+                let url = t.address()?;
+                Some(crate::history::Suggestion {
+                    key: t.label(),
+                    title: address::pretty(&url),
+                    url,
+                    kind: crate::history::Kind::Open,
+                    tab: Some(t.id.clone()),
+                })
+            })
+            .collect()
+    }
+
+    /// Three places from history, newest first, that aren't open already
+    /// (Browser.recentPlaces): what an empty field offers under the open
+    /// pages. A private tab is offered none.
+    pub fn recent_places(&self) -> Vec<crate::history::Suggestion> {
+        if self.active().is_some_and(|t| t.shy) {
+            return vec![];
+        }
+        let open: Vec<String> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter_map(|t| t.address().map(|a| crate::history::identity(&a)))
+            .collect();
+        crate::history::with(|h| h.recent())
+            .into_iter()
+            .filter(|t| !open.contains(&crate::history::identity(&t.url)))
+            .take(3)
+            .map(|t| crate::history::Suggestion {
+                key: t.address.clone(),
+                title: t.title.clone(),
+                url: t.url.clone(),
+                kind: crate::history::Kind::Visited,
+                tab: None,
+            })
+            .collect()
     }
 }
