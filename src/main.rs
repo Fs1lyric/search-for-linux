@@ -10,6 +10,7 @@ mod auto_scroll;
 mod blocked_popups;
 mod bookmarks;
 mod bookmarks_file;
+mod bookmarks_panel;
 mod browser;
 mod browser_pin_folders;
 mod browser_tab_edit;

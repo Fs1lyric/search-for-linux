@@ -115,7 +115,10 @@ impl InternalPage {
     /// pages ported as upstream draws them (the rest are still HTML, see
     /// PLAN.md's rework list).
     pub fn native(&self) -> bool {
-        matches!(self.kind, Kind::Archive | Kind::History | Kind::Downloads)
+        matches!(
+            self.kind,
+            Kind::Archive | Kind::History | Kind::Downloads | Kind::Bookmarks
+        )
     }
 }
 
@@ -126,6 +129,7 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
         Kind::Archive => crate::archive::panel(browser),
         Kind::History => crate::recall::history_panel(browser),
         Kind::Downloads => crate::recall::downloads_panel(false, None),
+        Kind::Bookmarks => crate::bookmarks_panel::panel(browser),
         _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
     }
 }
