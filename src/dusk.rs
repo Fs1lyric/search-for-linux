@@ -15,6 +15,20 @@ pub const LET_GO: &str = "window.__officeDusk && window.__officeDusk.update({ on
 thread_local! {
     /// What each site turned out to be when looked at: dark already, or not.
     static SEEN: RefCell<HashMap<String, bool>> = RefCell::new(HashMap::new());
+    /// ⌥⇧⌘D: every page as its site made it, until pressed again or Search
+    /// quits (Dusk.paused). Never written down, as upstream's isn't.
+    static PAUSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Whether the darkening is paused for this run.
+pub fn paused() -> bool {
+    PAUSED.with(|p| p.get())
+}
+
+/// Pauses the darkening, or lets it back on; says which it now is.
+pub fn pause(on: bool) -> bool {
+    PAUSED.with(|p| p.set(on));
+    on
 }
 
 pub fn sites() -> HashMap<String, bool> {
@@ -41,7 +55,7 @@ fn seen(host: &str) -> Option<bool> {
 
 pub fn wanted(host: Option<&str>) -> bool {
     let Some(host) = host else { return false };
-    if !active() || !frame_is_dark() {
+    if paused() || !active() || !frame_is_dark() {
         return false;
     }
     match sites().get(host) {

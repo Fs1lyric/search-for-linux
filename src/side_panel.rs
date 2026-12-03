@@ -273,6 +273,11 @@ impl Browser {
         self.tell(Event::SidePanel);
     }
 
+    /// Whether a side panel is up at all (Browser.sidePanel != nil).
+    pub fn side_panel_showing(&self) -> bool {
+        self.side_panel.borrow().is_some()
+    }
+
     /// Closed: the page is let go, as Chrome does.
     pub fn close_side_panel(&self) {
         drop_page(self);

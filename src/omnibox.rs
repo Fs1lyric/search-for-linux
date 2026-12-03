@@ -154,12 +154,24 @@ impl Omnibox {
         let keys = gtk::EventControllerKey::new();
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
-        keys.connect_key_pressed(move |_, key, _, _| {
+        keys.connect_key_pressed(move |_, key, _, held| {
             let Some(o) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
             o.deleting
                 .set(matches!(key, gdk::Key::BackSpace | gdk::Key::Delete));
+            // Shift+Return: the second engine, when Settings › Search gives
+            // one (Browser.submitToShiftEngine). Nothing picked in the list,
+            // which Return there goes to as before.
+            if matches!(key, gdk::Key::Return | gdk::Key::KP_Enter)
+                && held.contains(gdk::ModifierType::SHIFT_MASK)
+                && o.picked.get() < 0
+            {
+                let text = o.entry.text().to_string();
+                if !text.trim().is_empty() && o.browser.submit_to_shift_engine(&text) {
+                    return glib::Propagation::Stop;
+                }
+            }
             match key {
                 gdk::Key::Escape => {
                     // Esc with a site in the field: the site goes, the
@@ -599,8 +611,12 @@ pub fn place_offers(
             }
         }
         let seen: Vec<String> = offers.iter().map(|o| history::identity(&o.url)).collect();
+        // A results page from history reads as the search it was
+        // (Browser.readAsSearches), before the list is cut to size.
+        let from_history =
+            browser.read_as_searches(history::with(|h| h.suggestions(typed, 6)), typed);
         offers.extend(
-            history::with(|h| h.suggestions(typed, 6))
+            from_history
                 .into_iter()
                 .filter(|s| !seen.contains(&history::identity(&s.url)))
                 .take(6 - offers.len().min(6)),

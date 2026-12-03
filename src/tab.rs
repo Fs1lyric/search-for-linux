@@ -761,6 +761,21 @@ impl Tab {
     }
 
     /// ⇧⌘D: this site darkened or not, from now on.
+    /// The page follows the darkening as it now stands (Browser.redusk):
+    /// used when ⌥⇧⌘D pauses it for every page at once.
+    pub fn redusk(&self) {
+        let Some(host) = crate::curtain::host(self.address().as_deref()) else {
+            return;
+        };
+        if crate::dusk::wanted(Some(&host)) {
+            if let Some(d) = crate::dusk::script(Some(&host)) {
+                self.in_search(&d);
+            }
+        } else {
+            self.in_search(crate::dusk::LET_GO);
+        }
+    }
+
     pub fn toggle_dusk(&self) {
         let Some(host) = crate::curtain::host(self.address().as_deref()) else {
             return;

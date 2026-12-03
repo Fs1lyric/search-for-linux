@@ -648,12 +648,12 @@ fn actions(w: &Rc<Window>) {
     add(win, "open-address", move || b1.edit_address());
     let b1 = b.clone();
     add(win, "close-tab", move || {
-        if b1.editing.get() {
-            b1.end_editing();
-        } else if let Some(t) = b1.active() {
-            b1.close(&t.id);
-        }
+        let peek = PEEK.with(|p| p.borrow().clone());
+        b1.close_front(peek.as_ref());
     });
+    // ⌥⇧⌘D: the darkening paused for every page until it is pressed again.
+    let b1 = b.clone();
+    add(win, "dusk-pause", move || b1.pause_dusk());
     let b1 = b.clone();
     add(win, "reopen", move || b1.reopen());
     let p = page.clone();
