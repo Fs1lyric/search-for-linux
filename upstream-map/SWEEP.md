@@ -31,9 +31,14 @@ DONE: `placeForNew`, `placeForFront`, `placeForLink`, `noteLink`, `frontLinksBes
 LinkRun they share — one `new_place` stood for all three before, so links opened behind a page
 landed in click order only by accident and a pair counted as two places. `open()` now routes
 through them.
+Also done: `putsAway` + `putAway` (⌘W on a page open in a group puts it away — the page let go,
+the row left in the group, Tab.putAwayAt so going back and pressing again closes it) and
+`keepEmpty`/`closeEmptyWindow` (Settings › Tabs › Keep the window when its last tab closes, whose
+pref was read by nothing before).
 STILL OPEN: `placeBlank`, `frontBlank`, `warmBlank` (this tree's empty tab is the field over an
-empty row, see home_grid — check whether they mean anything here before porting), `replaceNewTab`,
-`keepEmpty`, `putsAway`, `closePanel`, `comeBackIfShut`.
+empty row, see home_grid — decide whether they mean anything here), `replaceNewTab` (B13:
+extensionConfiguration), `closePanel` (News and the iPhone sheet, neither ported),
+`comeBackIfShut` (a window shut to the dock: one window here).
 
 ### A3 — the switcher and the field's lists
 `tabBefore`, `switchTabs`, `clickTabSwitcher`, `commitTabSwitch`, `searchTabsKey`, `pickTop`,

@@ -52,6 +52,10 @@ pub struct Tab {
     pub pin_folder: RefCell<Option<String>>,
     /// A pin's own page, the one it was pinned at.
     pub home: RefCell<Option<String>>,
+    /// Where a grouped tab was when ⌘W put it away (Tab.putAwayAt): going
+    /// back to that page and pressing ⌘W again closes it, rather than
+    /// putting it away a second time.
+    pub put_away_at: RefCell<Option<String>>,
     /// A pin's own title (Tab.pinTitle), kept in pins.json: what it says
     /// wherever the pin goes, while the page it is showing has no title of
     /// its own worth saying.
@@ -128,6 +132,7 @@ impl Tab {
             everywhere: Cell::new(false),
             pin_folder: RefCell::new(None),
             home: RefCell::new(None),
+            put_away_at: RefCell::new(None),
             pin_title: RefCell::new(None),
             listed: Cell::new(None),
             name: RefCell::new(None),

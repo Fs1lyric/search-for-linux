@@ -751,6 +751,12 @@ impl Browser {
         self.tell(Event::Switcher);
         let Some(i) = self.index(id) else { return };
         let tab = self.tabs.borrow()[i].clone();
+        // A page open in a group is put away rather than closed: its row
+        // stays in the group, as a pin stays in the column
+        // (Browser.putsAway).
+        if self.puts_away(&tab) {
+            return self.put_away_tab(&tab);
+        }
         if tab.pin.borrow().is_some() {
             let home = tab.home.borrow().clone();
             tab.rest(home.as_deref());
@@ -3689,6 +3695,116 @@ mod sweep_a2_tests {
                 p.set_new_tab_place(was.0);
                 p.set_new_tab_after_last(was.1);
             });
+        });
+    }
+}
+
+impl Browser {
+    /// Whether Close Tab puts this tab away rather than closing it
+    /// (Browser.putsAway): a page open in a group, with groups on. Not an
+    /// empty tab, which has nothing to come back to, nor one already put
+    /// away or asleep: that one goes. Nor one put away, gone back to, and
+    /// still at that page — ⌘W reaches only the tab on screen, so it would
+    /// put that tab away each time and a grouped tab could be closed only
+    /// out of its group.
+    pub fn puts_away(&self, tab: &TabRef) -> bool {
+        crate::browser_tab_groups::uses_tab_groups()
+            && self.group_of(tab).is_some()
+            && !tab.asleep()
+            && !tab.is_blank()
+            && tab.address().is_some()
+            && !tab
+                .put_away_at
+                .borrow()
+                .as_deref()
+                .zip(tab.address())
+                .is_some_and(|(was, now)| crate::tab::same_page(was, &now))
+    }
+
+    /// A grouped tab's page let go where it stands, as a pin is put down
+    /// (Browser.putAway): out of its pair, if it was in one, the row left
+    /// in the group, and you on whatever you were looking at before. It
+    /// comes back at the address it had.
+    pub fn put_away_tab(&self, tab: &TabRef) {
+        if self.index(&tab.id).is_none() {
+            return;
+        }
+        self.leave_split(&tab.id);
+        let address = tab.address();
+        *tab.put_away_at.borrow_mut() = address.clone();
+        tab.rest(address.as_deref());
+        if self.active_id.borrow().as_deref() == Some(tab.id.as_str()) {
+            let at = self.index(&tab.id).unwrap_or(0);
+            self.front_after_closing(at, tab);
+        }
+        self.tell(Event::Tabs);
+        self.save_now();
+    }
+
+    /// The window's last tab, an empty one, closed: with Settings › Tabs ›
+    /// Keep the window when its last tab closes on, the tab stays and the
+    /// field comes up, as in Arc (Browser.keepEmpty / closeEmptyWindow).
+    /// Whether the window should go.
+    pub fn close_empty_window(&self, tab: &TabRef) -> bool {
+        if !prefs::with(|p| p.keep_window_after_last()) {
+            return true;
+        }
+        // Upstream also empties the tab's own draft; the field's text is
+        // this tree's draft for an empty tab (see omnibox.rs).
+        let _ = tab;
+        self.typed.borrow_mut().clear();
+        self.editing.set(false);
+        self.tell(Event::Field);
+        false
+    }
+}
+
+#[cfg(test)]
+mod sweep_a2b_tests {
+    use super::Browser;
+
+    #[test]
+    fn close_puts_a_grouped_page_away_and_closes_it_the_second_time() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-puts-away");
+            let tab = crate::tab::Tab::new(false, "test-puts-away");
+            tab.pretend_loaded("https://grouped.test/page", "Grouped");
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.select(&tab.id);
+            b.add_tab_group(&tab);
+            assert!(b.group_of(&tab).is_some(), "the tab is in a group");
+            assert!(b.puts_away(&tab));
+            b.close(&tab.id);
+            assert_eq!(b.tabs.borrow().len(), 1, "the row stays in the group");
+            assert!(tab.asleep(), "its page was let go");
+            assert_eq!(
+                tab.put_away_at.borrow().as_deref(),
+                Some("https://grouped.test/page")
+            );
+            // Back at that page, ⌘W closes it rather than putting it away
+            // again.
+            tab.pretend_loaded("https://grouped.test/page", "Grouped");
+            assert!(!b.puts_away(&tab));
+            b.close(&tab.id);
+            assert!(b.tabs.borrow().is_empty());
+        });
+    }
+
+    #[test]
+    fn the_window_stays_for_its_last_empty_tab_when_the_setting_says_so() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = crate::prefs::with(|p| p.keep_window_after_last());
+            let b = Browser::new("test-keep-window");
+            let tab = crate::tab::Tab::new(false, "test-keep-window");
+            b.adopt(&tab);
+            crate::prefs::with(|p| p.set_keep_window_after_last(false));
+            assert!(b.close_empty_window(&tab), "the window goes");
+            crate::prefs::with(|p| p.set_keep_window_after_last(true));
+            b.editing.set(true);
+            assert!(!b.close_empty_window(&tab), "the window stays");
+            assert!(!b.editing.get());
+            crate::prefs::with(|p| p.set_keep_window_after_last(was));
         });
     }
 }
