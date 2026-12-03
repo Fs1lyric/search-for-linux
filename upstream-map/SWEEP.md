@@ -40,10 +40,17 @@ empty row, see home_grid — decide whether they mean anything here), `replaceNe
 extensionConfiguration), `closePanel` (News and the iPhone sheet, neither ported),
 `comeBackIfShut` (a window shut to the dock: one window here).
 
-### A3 — the switcher and the field's lists
-`tabBefore`, `switchTabs`, `clickTabSwitcher`, `commitTabSwitch`, `searchTabsKey`, `pickTop`,
-`offerTabs`, `suggestionURL`, `searchedBefore`, `switcherFallback`, `recentPlaces`, `openPages`,
-`stopCompleting`, `goFromField`, `askFocus`, `fieldFocused`, `summon`, `stepSummon`, `landSummon`.
+### A3 — the switcher and the field's lists — part done 2026-12-03
+DONE: `switcherRow` (⌃Tab now leaves out a pin put down and a grouped tab put away, and follows
+Settings › Tabs › ⌃Tab leaves out pinned tabs, whose pref nothing read before), the switcher's
+`current` being a pair's left page, `tabBefore`, `commitTabSwitch` (a moon picked brings its
+small window forward instead of selecting a tab), `openPages` and `recentPlaces` — an empty
+field now offers what is open, newest first, with three places from history under it, where it
+offered nothing at all.
+STILL OPEN: `clickTabSwitcher` (a card clicked: commit_tab_switch(Some(id)) is there, nothing
+calls it from the grid yet), `searchTabsKey`, `pickTop`, `offerTabs`, `suggestionURL`,
+`searchedBefore`, `switcherFallback`, `stopCompleting`, `goFromField`, `askFocus`,
+`fieldFocused`, `summon`, `stepSummon`, `landSummon`.
 
 ### A4 — opening pages
 `openAll`, `pickBookmark`, `openShy`, `openInTabGroup`, `openClicked`, `dropEmpty`, `popupTab`,
