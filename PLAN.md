@@ -92,6 +92,14 @@ Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
 Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
+**Put off to the end, by the user (2026-12-03): B11 import and B13 extensions, in that order, B13
+last.** Neither is touched until everything else is through. So what is left, after the
+Browser.swift/Tab.swift sweep (upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch,
+then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, B10's Passwords and MeCard
+(Passkeys goes to DROPPED.md — WebKitGTK has no WKWebAuthn), and B12's pages (Welcome, WhatsNew,
+ThemesPage, HomeWalls, HomeStickers, HomeTheme, Inspector, OptIn, HotKey, ShortcutsPage). B02's
+Twins waits on more than one window, B14 and B15 are dropped.
+
 ## How it's checked
 
 - `cargo test` (ported upstream tests), `cargo clippy -- -D warnings`, `cargo fmt --check`.

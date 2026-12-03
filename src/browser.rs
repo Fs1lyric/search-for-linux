@@ -58,6 +58,15 @@ pub enum CloseKind {
     Group,
 }
 
+/// The links one page has opened behind it, in click order
+/// (Browser.LinkRun): the next one goes after the last of them.
+#[derive(Clone, Debug)]
+pub struct LinkRun {
+    pub opener: String,
+    pub last: String,
+    pub opened: Vec<String>,
+}
+
 /// A closed tab, kept for Reopen Closed Tab.
 #[derive(Clone, Debug)]
 pub struct Ghost {
@@ -111,6 +120,8 @@ pub struct Browser {
     pub(crate) downloads_hanging: Cell<bool>,
     pub(crate) bookmarks_open: Cell<bool>,
     pub(crate) bookmark_card: RefCell<Option<String>>,
+    /// The run of links opened behind one page (Browser.linkRun).
+    pub(crate) link_run: RefCell<Option<LinkRun>>,
     /// This window has gone for good (Browser.retired): nothing of it is
     /// written down any more.
     pub(crate) retired: Cell<bool>,
@@ -206,6 +217,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            link_run: RefCell::new(None),
             retired: Cell::new(false),
             editing_pin: RefCell::new(None),
             downloads_hanging: Cell::new(false),
@@ -404,25 +416,137 @@ impl Browser {
         self.tell(Event::Active);
     }
 
-    /// Where a new tab goes (Settings › Tabs › New tabs open): next to the
-    /// one in front, at the top of the list, or at its end.
-    fn new_place(&self) -> usize {
+    /// Where a new tab goes (Browser.placeForNew): next to the one in
+    /// front, at the top of the list, or at its end. A pair is one place:
+    /// the new tab goes after its right-hand page, not between the two.
+    pub fn place_for_new(&self) -> usize {
         let tabs = self.tabs.borrow();
-        let first_ordinary = tabs
+        let pins = tabs
             .iter()
             .position(|t| t.pin.borrow().is_none())
             .unwrap_or(tabs.len());
         match prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last())) {
             (_, true) | (prefs::NewTabPlace::End, _) => tabs.len(),
-            (prefs::NewTabPlace::Top, _) => first_ordinary,
+            (prefs::NewTabPlace::Top, _) => pins,
             (prefs::NewTabPlace::Next, _) => {
                 let active = self.active_id.borrow().clone();
-                match active.and_then(|id| tabs.iter().position(|t| t.id == id)) {
-                    Some(i) if tabs[i].pin.borrow().is_none() => i + 1,
-                    _ => first_ordinary,
-                }
+                let Some(here) = active
+                    .as_deref()
+                    .and_then(|id| tabs.iter().position(|t| t.id == id))
+                else {
+                    return tabs.len();
+                };
+                let after = active
+                    .as_deref()
+                    .and_then(|id| self.split_for(id))
+                    .and_then(|pair| {
+                        pair.tabs
+                            .last()
+                            .and_then(|right| tabs.iter().position(|t| &t.id == right))
+                    })
+                    .unwrap_or(here);
+                (after + 1).max(pins)
             }
         }
+    }
+
+    /// Where ⌘T's tab goes, a private one, and a page a link opens in front
+    /// of you (Browser.placeForFront): the end of the row, as always,
+    /// unless the top was chosen. After current is for links opened from
+    /// the tab you are on.
+    pub fn place_for_front(&self) -> usize {
+        let tabs = self.tabs.borrow();
+        let pins = tabs
+            .iter()
+            .position(|t| t.pin.borrow().is_none())
+            .unwrap_or(tabs.len());
+        match prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last())) {
+            (prefs::NewTabPlace::Top, false) => pins,
+            _ => tabs.len(),
+        }
+    }
+
+    /// Settings › Tabs › Links opened in front go beside their page, which
+    /// counts only with After current: Top and Bottom are for pages opened
+    /// in front (Browser.frontLinksBeside).
+    pub fn front_links_beside(&self) -> bool {
+        prefs::with(|p| p.front_links_beside() && p.new_tab_place() == prefs::NewTabPlace::Next)
+    }
+
+    /// Where a link opened behind its page goes (Browser.placeForLink) —
+    /// ⌘-click, the middle button, Open Link in New Tab — with After
+    /// current: right after that page, and after the links it already
+    /// opened, so a row of them reads in the order they were clicked, as in
+    /// Safari, Chrome and Arc. The run ends when you go to another tab or
+    /// the page goes somewhere else. In a group the run stays in it, and a
+    /// pair is one place.
+    pub fn place_for_link(&self, source: Option<&TabRef>) -> usize {
+        let tabs = self.tabs.borrow().clone();
+        let source = source
+            .and_then(|s| tabs.iter().find(|t| t.id == s.id).cloned())
+            .or_else(|| self.active());
+        let (Some(source), Some(here)) = (
+            source.clone(),
+            source.and_then(|s| tabs.iter().position(|t| t.id == s.id)),
+        ) else {
+            return self.place_for_new();
+        };
+        let pins = tabs
+            .iter()
+            .position(|t| t.pin.borrow().is_none())
+            .unwrap_or(tabs.len());
+        let mut anchor = here;
+        let run = self.link_run.borrow().clone();
+        if let Some(run) = run.filter(|r| r.opener == source.id) {
+            // With links opened in front beside their page, the last of the
+            // run still in the row: one of them closed on the way back to
+            // the page shouldn't send the next in front of the others.
+            let last = if self.front_links_beside() {
+                tabs.iter().rposition(|t| run.opened.contains(&t.id))
+            } else {
+                tabs.iter().position(|t| t.id == run.last)
+            };
+            if let Some(last) = last
+                && last > here
+                && *tabs[last].group_id.borrow() == *source.group_id.borrow()
+            {
+                anchor = last;
+            }
+        }
+        let after = self
+            .split_for(&tabs[anchor].id)
+            .and_then(|pair| {
+                pair.tabs
+                    .last()
+                    .and_then(|right| tabs.iter().position(|t| &t.id == right))
+            })
+            .unwrap_or(anchor);
+        (after + 1).max(pins)
+    }
+
+    /// A link just opened behind `source`: the next one goes after it
+    /// (Browser.noteLink). Every link opened behind passes here, so ⌃Tab
+    /// finds it too.
+    pub fn note_link(&self, tab: &TabRef, source: Option<&TabRef>) {
+        self.switcher.borrow_mut().opened_behind(&tab.id);
+        let Some(source) = source.filter(|s| self.index(&s.id).is_some()) else {
+            return;
+        };
+        let mut opened = self
+            .link_run
+            .borrow()
+            .clone()
+            .filter(|r| r.opener == source.id)
+            .map(|r| r.opened)
+            .unwrap_or_default();
+        if !opened.contains(&tab.id) {
+            opened.push(tab.id.clone());
+        }
+        *self.link_run.borrow_mut() = Some(LinkRun {
+            opener: source.id.clone(),
+            last: tab.id.clone(),
+            opened,
+        });
     }
 
     /// A new tab, blank or at an address, put in front unless `behind`.
@@ -453,8 +577,23 @@ impl Browser {
         if let Some(active) = self.active() {
             *tab.opener.borrow_mut() = Some(active.id.clone());
         }
-        let at = self.new_place();
+        // A link opened behind its page goes after that page and the links
+        // it already opened; one opened in front goes where ⌘T's does,
+        // unless Settings puts links in front beside their page
+        // (Browser.open's placeForLink / placeForFront).
+        let source = self.active();
+        let beside = !behind && self.front_links_beside() && url.is_some();
+        let at = if behind || beside {
+            self.place_for_link(source.as_ref())
+        } else if url.is_some() {
+            self.place_for_front()
+        } else {
+            self.place_for_new()
+        };
         self.tabs.borrow_mut().insert(at, tab.clone());
+        if (behind || beside) && url.is_some() {
+            self.note_link(&tab, source.as_ref());
+        }
         if let Some(u) = url {
             tab.go(u);
         }
@@ -545,7 +684,7 @@ impl Browser {
         }
         let tab = Tab::new(true, &self.space.borrow());
         self.adopt(&tab);
-        let at = self.new_place();
+        let at = self.place_for_front();
         self.tabs.borrow_mut().insert(at, tab.clone());
         self.tell(Event::Tabs);
         self.select(&tab.id);
@@ -3453,6 +3592,103 @@ mod sweep_a1_tests {
             assert!(b.retired.get());
             // Nothing of it is written down any more (writeSession's guard).
             b.save_now();
+        });
+    }
+}
+
+#[cfg(test)]
+mod sweep_a2_tests {
+    use super::Browser;
+    use crate::prefs::{self, NewTabPlace};
+
+    fn row(space: &str, n: usize) -> crate::browser::BrowserRef {
+        let b = Browser::new(space);
+        for i in 0..n {
+            let t = crate::tab::Tab::new(false, space);
+            t.restore(&format!("https://p{i}.test/"), &format!("p{i}"), None);
+            b.adopt(&t);
+            b.tabs.borrow_mut().push(t);
+        }
+        let first = b.tabs.borrow().first().map(|t| t.id.clone());
+        *b.active_id.borrow_mut() = first;
+        b
+    }
+
+    fn places(b: &Browser) -> Vec<String> {
+        b.tabs.borrow().iter().map(|t| t.id.clone()).collect()
+    }
+
+    #[test]
+    fn links_opened_behind_one_page_read_in_the_order_they_were_clicked() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last()));
+            prefs::with(|p| {
+                p.set_new_tab_place(NewTabPlace::Next);
+                p.set_new_tab_after_last(false);
+            });
+            let b = row("test-link-run", 3);
+            // The page you are on is the first; three links clicked on it.
+            let first = b.open(Some("https://one.test/"), true);
+            let second = b.open(Some("https://two.test/"), true);
+            let third = b.open(Some("https://three.test/"), true);
+            let row = places(&b);
+            let at = |id: &str| row.iter().position(|x| x == id).unwrap();
+            assert!(at(&first.id) < at(&second.id) && at(&second.id) < at(&third.id));
+            assert_eq!(at(&first.id), 1, "right after the page they came from");
+            prefs::with(|p| {
+                p.set_new_tab_place(was.0);
+                p.set_new_tab_after_last(was.1);
+            });
+        });
+    }
+
+    #[test]
+    fn the_run_ends_when_the_page_you_are_on_changes() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last()));
+            prefs::with(|p| {
+                p.set_new_tab_place(NewTabPlace::Next);
+                p.set_new_tab_after_last(false);
+            });
+            let b = row("test-link-run-ends", 3);
+            let first = b.open(Some("https://one.test/"), true);
+            // Away to another tab, and back: the next link starts a run of
+            // its own, right after the page it came from.
+            let other = b.tabs.borrow()[2].id.clone();
+            b.select(&other);
+            let next = b.open(Some("https://two.test/"), true);
+            let row = places(&b);
+            let at = |id: &str| row.iter().position(|x| x == id).unwrap();
+            assert_eq!(at(&next.id), at(&other) + 1);
+            assert!(at(&next.id) > at(&first.id));
+            prefs::with(|p| {
+                p.set_new_tab_place(was.0);
+                p.set_new_tab_after_last(was.1);
+            });
+        });
+    }
+
+    #[test]
+    fn where_a_new_tab_lands_follows_the_setting() {
+        crate::move_picked::tests::on_webkit(|| {
+            let was = prefs::with(|p| (p.new_tab_place(), p.new_tab_after_last()));
+            prefs::with(|p| p.set_new_tab_after_last(false));
+            let b = row("test-new-place", 3);
+            let middle = b.tabs.borrow()[1].id.clone();
+            b.select(&middle);
+            prefs::with(|p| p.set_new_tab_place(NewTabPlace::Top));
+            assert_eq!(b.place_for_new(), 0);
+            assert_eq!(b.place_for_front(), 0);
+            prefs::with(|p| p.set_new_tab_place(NewTabPlace::End));
+            assert_eq!(b.place_for_new(), 3);
+            assert_eq!(b.place_for_front(), 3);
+            prefs::with(|p| p.set_new_tab_place(NewTabPlace::Next));
+            assert_eq!(b.place_for_new(), 2, "after the one in front");
+            assert_eq!(b.place_for_front(), 3, "a page in front goes to the end");
+            prefs::with(|p| {
+                p.set_new_tab_place(was.0);
+                p.set_new_tab_after_last(was.1);
+            });
         });
     }
 }
