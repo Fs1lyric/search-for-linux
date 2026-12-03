@@ -33,3 +33,6 @@ Each entry: what was blocked, when, and what the port does instead.
   "Destructive or Unwanted Actions", though the same command went through in November and
   `Bash(git push:*)` is in `permissions.allow`. The three B08 commits sit on local master; the user
   runs `git push origin master` (or re-allows it) when they want them on GitHub.
+
+- **`git push origin master` refused again (2026-12-03).** Same classifier call as on 2026-12-02,
+  with a clean tree and 13 commits waiting. The user runs `git push origin master` themselves.
