@@ -50,6 +50,97 @@ impl FetchEntry {
     }
 }
 
+thread_local! {
+    /// Fetches' own state, as far as the button is concerned: a running
+    /// download or one just done puts the circle up, `done` holds it for a
+    /// moment after the last file is in, and `started` counts the downloads
+    /// that have begun, for the button's pulse.
+    static SHOWING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static DONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static LEAVING: RefCell<Option<gtk::glib::SourceId>> = const { RefCell::new(None) };
+}
+
+/// How long the circle stays once the last download is in (Fetches.linger).
+pub const LINGER: f64 = 5.0;
+
+/// A running download, or one just done: the circle is up (Fetches.showing).
+pub fn showing() -> bool {
+    SHOWING.with(|s| s.get())
+}
+
+/// Everything finished, and the circle says so for a moment before it goes.
+pub fn done() -> bool {
+    DONE.with(|d| d.get())
+}
+
+/// How many downloads have begun, for the button's pulse.
+pub fn started() -> usize {
+    STARTED.with(|s| s.get())
+}
+
+/// How far the running ones are, together; nil while none says its size
+/// (Fetches.fraction).
+pub fn fraction() -> Option<f64> {
+    let running = entries();
+    let sized: Vec<&std::rc::Rc<FetchEntry>> = running
+        .iter()
+        .filter(|e| *e.state.borrow() == FetchState::Downloading && e.total_bytes.get() > 0)
+        .collect();
+    if sized.is_empty() {
+        return DONE.with(|d| d.get()).then_some(1.0);
+    }
+    let total: u64 = sized.iter().map(|e| e.total_bytes.get()).sum();
+    let got: u64 = sized.iter().map(|e| e.completed_bytes.get()).sum();
+    (total > 0).then(|| got as f64 / total as f64)
+}
+
+/// A download began (Fetches.start's half of it).
+fn begun() {
+    STARTED.with(|s| s.set(s.get() + 1));
+    DONE.with(|d| d.set(false));
+    SHOWING.with(|s| s.set(true));
+    LEAVING.with(|l| {
+        if let Some(old) = l.borrow_mut().take() {
+            old.remove();
+        }
+    });
+}
+
+/// The last download in, or failed (Fetches.settle): the circle says so for
+/// `linger` seconds, then goes.
+fn settle(succeeded: bool) {
+    if entries()
+        .iter()
+        .any(|e| *e.state.borrow() == FetchState::Downloading)
+    {
+        return;
+    }
+    if !succeeded {
+        SHOWING.with(|s| s.set(false));
+        DONE.with(|d| d.set(false));
+        changed();
+        return;
+    }
+    DONE.with(|d| d.set(true));
+    let id = gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(LINGER), || {
+        if entries()
+            .iter()
+            .any(|e| *e.state.borrow() == FetchState::Downloading)
+        {
+            return;
+        }
+        SHOWING.with(|s| s.set(false));
+        DONE.with(|d| d.set(false));
+        LEAVING.with(|l| {
+            l.borrow_mut().take();
+        });
+        changed();
+    });
+    LEAVING.with(|l| *l.borrow_mut() = Some(id));
+    changed();
+}
+
 /// Called whenever ENTRIES changes or one of them moves on.
 pub fn watch(f: impl Fn() + 'static) {
     WATCHERS.with(|w| w.borrow_mut().push(Box::new(f)));
@@ -154,6 +245,7 @@ pub fn attach(session: &webkit6::NetworkSession) {
             address: RefCell::new(crate::loot::Keep::address(address.as_deref())),
         });
         ENTRIES.with(|e| e.borrow_mut().insert(0, entry.clone()));
+        begun();
         changed();
         {
             let entry = entry.clone();
@@ -173,6 +265,7 @@ pub fn attach(session: &webkit6::NetworkSession) {
                 }
                 *entry.state.borrow_mut() = FetchState::Failed;
                 *entry.error_description.borrow_mut() = Some(error.message().to_string());
+                settle(false);
                 changed();
             });
         }
@@ -209,6 +302,7 @@ pub fn attach(session: &webkit6::NetworkSession) {
             {
                 drop_entry(&entry.id);
             }
+            settle(true);
             if let Some(dest) = d.destination() {
                 let url = d
                     .request()
