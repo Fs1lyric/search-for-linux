@@ -583,7 +583,7 @@ pub fn all() -> &'static [Command] {
                 "Pause Darkening",
                 S::View,
                 Some(KeyCombo::cmd("d").shift().option()),
-                NotYet,
+                Action("dusk-pause"),
             ),
             c("view.summarize", "Summarize Page", S::View, None, NotYet),
             c("view.ask", "Ask About This Page…", S::View, None, NotYet),

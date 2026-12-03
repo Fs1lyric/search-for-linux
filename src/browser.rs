@@ -1599,6 +1599,34 @@ impl Browser {
             .collect()
     }
 
+    /// Shift+Return in the field (Browser.submitToShiftEngine): what was
+    /// typed searched with the second engine, when Settings › Search gives
+    /// one. Says whether it took the Return.
+    pub fn submit_to_shift_engine(&self, text: &str) -> bool {
+        let Some(engine) = prefs::with(|p| p.shift_engine_raw()) else {
+            return false;
+        };
+        let custom = prefs::with(|p| p.shift_custom());
+        let Some(which) = Engine::from_raw(&engine) else {
+            return false;
+        };
+        let template = which.template(&custom);
+        let Some(url) = engine::url(text, &template) else {
+            return true;
+        };
+        *self.site_chip.borrow_mut() = None;
+        let tab = self
+            .active()
+            .or_else(|| self.tabs.borrow().first().cloned());
+        if let Some(t) = tab {
+            t.go(&url);
+        }
+        self.editing.set(false);
+        self.typed.borrow_mut().clear();
+        self.tell(Event::Field);
+        true
+    }
+
     pub fn keywords(&self) -> Vec<Keyword> {
         prefs::with(|p| p.store().get("search.keywords").unwrap_or_default())
     }
@@ -2107,6 +2135,186 @@ mod closing_tests {
             let below: Vec<String> = b.tabs_below(&tab).iter().map(|t| t.id.clone()).collect();
             assert!(!below.contains(&right), "the other half of the split stays");
             assert_eq!(below.len(), 1, "only the tab after the pair goes");
+        });
+    }
+}
+
+impl Browser {
+    /// ⌥⇧⌘D (Browser.pauseDusk): every page as its site made it, until
+    /// pressed again or Search quits. For showing someone a site the way
+    /// they see it.
+    pub fn pause_dusk(self: &Rc<Self>) {
+        if !crate::prefs::with(|p| p.darkens_pages()) {
+            return;
+        }
+        let paused = crate::dusk::pause(!crate::dusk::paused());
+        for tab in self.tabs.borrow().iter() {
+            tab.redusk();
+        }
+        self.announce(if paused {
+            "Pages as their sites made them, until ⌥⇧⌘D"
+        } else {
+            "Light pages darkened again"
+        });
+    }
+
+    /// ⌘W (Browser.closeFront): what is in front goes — the field raised
+    /// over a page, then a peek, then a side panel, then the tab. Escape
+    /// puts things away in the same order, so the two keys agree on what is
+    /// in front.
+    pub fn close_front(self: &Rc<Self>, peek: Option<&Rc<crate::peek::Peek>>) {
+        // The field ⌘L or ⌘K raised over a page: it looks the same whichever
+        // key raised it, and ⌘W closed the page under it unless ⌘T had. A
+        // blank tab's field is the tab itself, and goes with it as before.
+        if self.editing.get() && self.active().is_some_and(|t| !t.is_blank()) {
+            self.end_editing();
+            return;
+        }
+        if let Some(peek) = peek.filter(|p| p.showing()) {
+            peek.close();
+            return;
+        }
+        if self.side_panel_showing() {
+            self.close_side_panel();
+            return;
+        }
+        if let Some(tab) = self.active() {
+            self.close(&tab.id);
+        }
+    }
+}
+
+impl Browser {
+    /// A page from history that is a search's results reads as the search it
+    /// was (Browser.readAsSearches): "naruto vs one piece" on Reddit, instead
+    /// of reddit.com/search/?q=naruto%20vs%20one%20piece. It still goes to
+    /// that page. One that is the search the field is already offering —
+    /// your engine for exactly what was typed — isn't shown twice, and
+    /// "naruto+vs" and "naruto%20vs" are two pages but one search.
+    pub fn read_as_searches(
+        &self,
+        list: Vec<crate::history::Suggestion>,
+        typed: &str,
+    ) -> Vec<crate::history::Suggestion> {
+        use crate::history::Kind;
+        if !list.iter().any(|s| s.kind == Kind::Visited) {
+            return list;
+        }
+        let custom = prefs::with(|p| p.custom_engine());
+        let engine = self.engine().template(&custom);
+        let mut sites = vec![crate::site_search::SearchSite {
+            name: self.engine().title().to_string(),
+            host: engine::bare_host(&engine).unwrap_or_default(),
+            template: engine.clone(),
+            aliases: Vec::new(),
+        }];
+        sites.extend(self.keywords().iter().filter_map(|k| {
+            crate::engine::accepts(&k.template).then(|| crate::site_search::SearchSite {
+                name: k.name().to_string(),
+                host: k.name().to_string(),
+                template: k.template.clone(),
+                aliases: Vec::new(),
+            })
+        }));
+        sites.extend(crate::site_search::built_in());
+        sites.extend(crate::site_search::learned());
+        let asked = typed.trim().to_lowercase();
+        let mut seen: Vec<String> = Vec::new();
+        list.into_iter()
+            .filter_map(|place| {
+                if place.kind != Kind::Visited {
+                    return Some(place);
+                }
+                let found = sites.iter().find_map(|site| {
+                    crate::site_search::words(&place.url, site).map(|w| (site, w))
+                });
+                let Some((site, words)) = found else {
+                    return Some(place);
+                };
+                if site.template == engine && words.to_lowercase() == asked {
+                    return None;
+                }
+                let key = format!("{} {}", site.host, words.to_lowercase());
+                if seen.contains(&key) {
+                    return None;
+                }
+                seen.push(key);
+                Some(crate::history::Suggestion {
+                    key: words,
+                    title: site.name.clone(),
+                    url: place.url,
+                    kind: Kind::Searched,
+                    tab: None,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::Browser;
+    use crate::history::{Kind, Suggestion};
+
+    fn visited(url: &str) -> Suggestion {
+        Suggestion {
+            key: url.to_string(),
+            title: "a page".into(),
+            url: url.to_string(),
+            kind: Kind::Visited,
+            tab: None,
+        }
+    }
+
+    #[test]
+    fn a_results_page_from_history_reads_as_the_search_it_was() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-read-as-searches");
+            let read = b.read_as_searches(
+                vec![
+                    visited("https://www.reddit.com/search/?q=naruto%20vs%20one%20piece"),
+                    visited("https://example.test/plain"),
+                ],
+                "nar",
+            );
+            assert_eq!(read.len(), 2);
+            assert_eq!(read[0].kind, Kind::Searched);
+            assert_eq!(read[0].key, "naruto vs one piece");
+            assert_eq!(read[0].title, "Reddit");
+            assert_eq!(
+                read[0].url,
+                "https://www.reddit.com/search/?q=naruto%20vs%20one%20piece"
+            );
+            assert_eq!(read[1].kind, Kind::Visited, "a plain page is left alone");
+        });
+    }
+
+    #[test]
+    fn one_search_twice_over_is_listed_once() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-read-as-searches-twice");
+            let read = b.read_as_searches(
+                vec![
+                    visited("https://www.reddit.com/search/?q=naruto+vs"),
+                    visited("https://www.reddit.com/search/?q=naruto%20vs"),
+                ],
+                "nar",
+            );
+            assert_eq!(read.len(), 1);
+        });
+    }
+
+    #[test]
+    fn the_search_the_field_already_offers_is_not_shown_twice() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-read-as-searches-engine");
+            let engine = b.engine().template("");
+            let url = crate::engine::url("cats", &engine).expect("a search");
+            let read = b.read_as_searches(vec![visited(&url)], " Cats ");
+            assert!(
+                read.is_empty(),
+                "the engine's own search for what was typed"
+            );
         });
     }
 }
