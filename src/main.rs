@@ -96,6 +96,7 @@ mod screenshots;
 mod scrollbars;
 mod session;
 mod settings;
+mod settings_panel;
 mod shield;
 mod shortcuts;
 mod side;
