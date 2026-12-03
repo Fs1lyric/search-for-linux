@@ -12,6 +12,9 @@ jobs:
     # Arch: the only distro shipping WebKitGTK 6.0 with GTK 4.20+ today, and
     # what this is developed against. Ubuntu's own GTK (4.14) is too old.
     container: archlinux:latest
+    env:
+      # WebKit's sandbox wants bwrap + a dbus proxy it can't get in a container.
+      WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS: "1"
     steps:
       - name: Install the toolchain and WebKitGTK
         run: |
@@ -19,7 +22,8 @@ jobs:
           pacman -S --noconfirm --needed \
             base-devel git rust pkgconf \
             webkitgtk-6.0 gtk4 libsecret libsoup3 \
-            xorg-server-xvfb xdotool dbus imagemagick python
+            xorg-server-xvfb xdotool dbus imagemagick python \
+            bubblewrap xdg-dbus-proxy
 
       - uses: actions/checkout@v4
 
