@@ -39,12 +39,53 @@ pub enum Event {
     Announcement,
 }
 
+/// What one bulk close was (Browser.CloseKind), for what the History menu
+/// calls it.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum CloseKind {
+    /// Clear: the row emptied, an empty tab left in its place.
+    #[default]
+    Clear,
+    /// Close Other Tabs, Close Tabs Below, the picked ones, a split.
+    Tabs,
+    /// Close Group.
+    Group,
+}
+
 /// A closed tab, kept for Reopen Closed Tab.
 #[derive(Clone, Debug)]
 pub struct Ghost {
     pub entry: session::Entry,
     pub index: usize,
     pub at: f64,
+    /// The tab it was.
+    pub id: String,
+    /// Closed as part of one act: every ghost of that act comes back on one
+    /// ⇧⌘T (Browser.closingTogether).
+    pub batch: Option<String>,
+    pub kind: CloseKind,
+    /// The one that was in front when the act began: in front again after.
+    pub front: bool,
+    /// The page it was split with, and which side it was on.
+    pub partner: Option<String>,
+    pub on_left: bool,
+}
+
+impl Ghost {
+    /// A ghost of no batch, as a single close leaves it.
+    fn alone(entry: session::Entry, index: usize, id: String) -> Ghost {
+        Ghost {
+            entry,
+            index,
+            at: session::now(),
+            id,
+            batch: None,
+            kind: CloseKind::Clear,
+            front: false,
+            partner: None,
+            on_left: false,
+        }
+    }
 }
 
 pub type BrowserRef = Rc<Browser>;
@@ -54,6 +95,8 @@ pub struct Browser {
     pub tabs: RefCell<Vec<TabRef>>,
     pub(crate) active_id: RefCell<Option<String>>,
     pub ghosts: RefCell<Vec<Ghost>>,
+    /// A bulk close under way: its id and what it is (Browser.batching).
+    pub(crate) batching: RefCell<Option<(String, CloseKind)>>,
     /// The field is up: over the page (⌘L) or for a new tab (⌘T).
     pub editing: Cell<bool>,
     /// ⌘ (Ctrl) held down, for the tabs' shortcut numbers.
@@ -141,6 +184,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            batching: RefCell::new(None),
             editing: Cell::new(false),
             command_held: Cell::new(false),
             switcher: RefCell::new(Default::default()),
@@ -550,11 +594,23 @@ impl Browser {
             return;
         }
         if !tab.is_blank() {
-            self.ghosts.borrow_mut().push(Ghost {
-                entry: tab.entry(),
-                index: i,
-                at: session::now(),
-            });
+            let batching = self.batching.borrow().clone();
+            let pair = self
+                .splits
+                .borrow()
+                .iter()
+                .find(|p| p.contains(id))
+                .cloned();
+            let mut ghost = Ghost::alone(tab.entry(), i, id.to_string());
+            if let Some((batch, kind)) = batching {
+                ghost.batch = Some(batch);
+                ghost.kind = kind;
+            }
+            if let Some(pair) = pair {
+                ghost.partner = pair.tabs.iter().find(|m| *m != id).cloned();
+                ghost.on_left = pair.tabs.first().map(String::as_str) == Some(id);
+            }
+            self.ghosts.borrow_mut().push(ghost);
             let mut g = self.ghosts.borrow_mut();
             let n = g.len();
             if n > 50 {
@@ -616,11 +672,9 @@ impl Browser {
     /// there.
     pub fn remember_lifted(&self, tab: &TabRef) {
         let index = self.tabs.borrow().len();
-        self.ghosts.borrow_mut().push(Ghost {
-            entry: tab.entry(),
-            index,
-            at: session::now(),
-        });
+        self.ghosts
+            .borrow_mut()
+            .push(Ghost::alone(tab.entry(), index, tab.id.clone()));
     }
 
     /// Browser.dropLifted: a lifted tab's small window was closed, or the
@@ -706,17 +760,178 @@ impl Browser {
         }
     }
 
-    /// ⇧⌘T: the last tab closed, back where it was.
-    pub fn reopen(&self) {
-        let Some(g) = self.ghosts.borrow_mut().pop() else {
-            return;
+    /// Tabs closed as one act (Browser.closingTogether): remembered
+    /// together, so that one ⇧⌘T brings every one of them back, and the one
+    /// you were on, if it went too, in front.
+    pub fn closing_together(&self, kind: CloseKind, close: impl FnOnce()) {
+        let batch = crate::ids::uuid();
+        let was = self.active_id.borrow().clone();
+        *self.batching.borrow_mut() = Some((batch.clone(), kind));
+        close();
+        *self.batching.borrow_mut() = None;
+        if let Some(was) = was {
+            let mut g = self.ghosts.borrow_mut();
+            if let Some(at) = g
+                .iter()
+                .rposition(|x| x.batch.as_deref() == Some(batch.as_str()) && x.id == was)
+            {
+                g[at].front = true;
+            }
+        }
+    }
+
+    /// Each bulk close has one place in the list, however many tabs it held
+    /// (Browser.recentlyClosed): newest first.
+    pub fn recently_closed(&self) -> Vec<Ghost> {
+        let mut batches: Vec<String> = Vec::new();
+        self.ghosts
+            .borrow()
+            .iter()
+            .rev()
+            .filter(|g| match &g.batch {
+                None => true,
+                Some(b) => {
+                    let first = !batches.iter().any(|x| x == b);
+                    if first {
+                        batches.push(b.clone());
+                    }
+                    first
+                }
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// What the History menu calls a ghost (Browser.closedTitle).
+    pub fn closed_title(&self, ghost: &Ghost) -> String {
+        let Some(batch) = ghost.batch.as_deref() else {
+            return ghost.entry.title.clone();
         };
+        let count = self
+            .ghosts
+            .borrow()
+            .iter()
+            .filter(|g| g.batch.as_deref() == Some(batch))
+            .count();
+        match ghost.kind {
+            CloseKind::Group => "Closed Group".into(),
+            CloseKind::Clear if count == 1 => "Cleared Tab".into(),
+            CloseKind::Clear => format!("{count} Cleared Tabs"),
+            CloseKind::Tabs if count == 1 => "Closed Tab".into(),
+            CloseKind::Tabs => format!("{count} Closed Tabs"),
+        }
+    }
+
+    /// What ⇧⌘T brings back, for the menu to say (Browser.reopenTitle).
+    pub fn reopen_title(&self) -> String {
+        let last = self.ghosts.borrow().last().cloned();
+        match last {
+            Some(g) if g.batch.is_some() => format!("Reopen {}", self.closed_title(&g)),
+            _ => "Reopen Closed Tab".into(),
+        }
+    }
+
+    /// ⇧⌘T: the last tab closed, back where it was — or, if it went with
+    /// others in one act, all of them (Browser.reopen).
+    pub fn reopen(&self) {
+        let last = self.ghosts.borrow().last().cloned();
+        let Some(g) = last else { return };
+        if let Some(batch) = g.batch.clone() {
+            self.reopen_batch(&batch);
+            return;
+        }
+        self.ghosts.borrow_mut().pop();
         let tab = Tab::from_entry(&g.entry, &self.space.borrow());
         self.adopt(&tab);
-        let at = g.index.min(self.tabs.borrow().len());
+        let at = self.safe_insertion_index(g.index);
         self.tabs.borrow_mut().insert(at, tab.clone());
         self.tell(Event::Tabs);
         self.select(&tab.id);
+    }
+
+    /// Everything one bulk close closed, back as it was (Browser.reopen(batch:)):
+    /// each tab at its place, the newest closed first, so each goes into the
+    /// row as it stood just before that tab left it, and the one you were on
+    /// in front. A pair closed together is a pair again, made as it stands
+    /// rather than through pair(), which would wake both pages.
+    pub fn reopen_batch(&self, batch: &str) {
+        let members: Vec<Ghost> = self
+            .ghosts
+            .borrow()
+            .iter()
+            .filter(|g| g.batch.as_deref() == Some(batch))
+            .cloned()
+            .collect();
+        self.ghosts
+            .borrow_mut()
+            .retain(|g| g.batch.as_deref() != Some(batch));
+        let mut back: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut front: Option<String> = None;
+        for ghost in members.iter().rev() {
+            let tab = Tab::from_entry(&ghost.entry, &self.space.borrow());
+            self.adopt(&tab);
+            let at = self.safe_insertion_index(ghost.index);
+            self.tabs.borrow_mut().insert(at, tab.clone());
+            back.insert(ghost.id.clone(), tab.id.clone());
+            if ghost.front {
+                front = Some(tab.id.clone());
+            }
+            if let Some(partner) = ghost.partner.as_ref().and_then(|p| back.get(p)).cloned() {
+                self.repair(&tab.id, &partner, ghost.on_left);
+            }
+        }
+        self.tell(Event::Tabs);
+        if let Some(front) = front {
+            self.select(&front);
+        }
+        self.save_soon();
+    }
+
+    /// Two tabs coming back from one close made a pair again, as they stand
+    /// (no focus taken, no page woken).
+    fn repair(&self, id: &str, partner: &str, on_left: bool) {
+        let mut splits = self.splits.borrow_mut();
+        if let Some(at) = splits.iter().position(|p| p.contains(partner)) {
+            let pair = &mut splits[at];
+            if pair.tabs.len() >= crate::split::MOST || pair.contains(id) {
+                return;
+            }
+            let beside = pair.tabs.iter().position(|m| m == partner).unwrap_or(0);
+            let place = if on_left { beside } else { beside + 1 };
+            pair.tabs.insert(place, id.to_string());
+            pair.sizes = session::even(pair.tabs.len());
+            return;
+        }
+        let tabs = if on_left {
+            vec![id.to_string(), partner.to_string()]
+        } else {
+            vec![partner.to_string(), id.to_string()]
+        };
+        splits.push(crate::split::TabSplit::new(tabs, Some(id.to_string())));
+    }
+
+    /// Where a tab coming back goes, never inside a split but after it
+    /// (Browser.safeInsertionIndex).
+    fn safe_insertion_index(&self, proposed: usize) -> usize {
+        let tabs = self.tabs.borrow();
+        let index = proposed.min(tabs.len());
+        if index >= tabs.len() {
+            return index;
+        }
+        let here = tabs[index].id.clone();
+        let splits = self.splits.borrow();
+        let Some(pair) = splits.iter().find(|p| p.contains(&here)) else {
+            return index;
+        };
+        if pair.tabs.first().map(String::as_str) == Some(here.as_str()) {
+            return index;
+        }
+        // Inside a split: after its last page.
+        pair.tabs
+            .last()
+            .and_then(|last| tabs.iter().position(|t| &t.id == last))
+            .map(|i| i + 1)
+            .unwrap_or(index + 1)
     }
 
     /// Pins a tab, wearing its site's letter, at its present page; or takes
@@ -1758,5 +1973,140 @@ impl Browser {
     pub fn clear_browsing_data(self: &Rc<Self>) {
         crate::recall::clearing_next();
         self.open(Some("search://history"), false);
+    }
+}
+
+impl Browser {
+    /// The tabs under this one in the row (Browser.tabsBelow), for Close
+    /// Tabs Below. The row already follows the groups' order, including
+    /// folded members. Both pages of a clicked split stay; pins keep their
+    /// places too.
+    pub fn tabs_below(&self, tab: &TabRef) -> Vec<TabRef> {
+        let tabs = self.tabs.borrow();
+        let Some(index) = tabs.iter().position(|t| t.id == tab.id) else {
+            return Vec::new();
+        };
+        let members = self
+            .splits
+            .borrow()
+            .iter()
+            .find(|p| p.contains(&tab.id))
+            .map(|p| p.tabs.clone())
+            .unwrap_or_default();
+        let end = members
+            .iter()
+            .filter_map(|id| tabs.iter().position(|t| &t.id == id))
+            .max()
+            .map(|last| last.max(index))
+            .unwrap_or(index);
+        tabs.iter()
+            .skip(end + 1)
+            .filter(|t| t.pin.borrow().is_none())
+            .cloned()
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod closing_tests {
+    use super::{Browser, CloseKind};
+
+    fn row(space: &str, n: usize) -> crate::browser::BrowserRef {
+        let b = Browser::new(space);
+        for i in 0..n {
+            let t = crate::tab::Tab::new(false, space);
+            t.restore(&format!("https://a{i}.test/"), &format!("a{i}"), None);
+            b.tabs.borrow_mut().push(t);
+        }
+        let first = b.tabs.borrow()[0].id.clone();
+        *b.active_id.borrow_mut() = Some(first);
+        b
+    }
+
+    #[test]
+    fn tabs_closed_together_all_come_back_on_one_reopen() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-closing-batch", 4);
+            let going: Vec<String> = b.tabs.borrow()[1..].iter().map(|t| t.id.clone()).collect();
+            b.closing_together(CloseKind::Tabs, || {
+                for id in &going {
+                    b.close(id);
+                }
+            });
+            assert_eq!(b.tabs.borrow().len(), 1);
+            assert_eq!(b.ghosts.borrow().len(), 3);
+            // One place in the list, not three.
+            assert_eq!(b.recently_closed().len(), 1);
+            assert_eq!(b.reopen_title(), "Reopen 3 Closed Tabs");
+            b.reopen();
+            assert_eq!(b.tabs.borrow().len(), 4);
+            assert!(b.ghosts.borrow().is_empty());
+            let addresses: Vec<String> = b
+                .tabs
+                .borrow()
+                .iter()
+                .filter_map(|t| t.rest_address())
+                .collect();
+            assert_eq!(
+                addresses,
+                [
+                    "https://a0.test/",
+                    "https://a1.test/",
+                    "https://a2.test/",
+                    "https://a3.test/"
+                ]
+            );
+        });
+    }
+
+    #[test]
+    fn the_one_in_front_when_it_began_is_in_front_again() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-closing-front", 3);
+            let was = b.tabs.borrow()[1].id.clone();
+            *b.active_id.borrow_mut() = Some(was.clone());
+            let going: Vec<String> = b.tabs.borrow().iter().map(|t| t.id.clone()).collect();
+            b.closing_together(CloseKind::Tabs, || {
+                for id in &going {
+                    b.close(id);
+                }
+            });
+            let front = b.ghosts.borrow().iter().filter(|g| g.front).count();
+            assert_eq!(front, 1);
+            b.reopen();
+            let active = b.active_id.borrow().clone().expect("one in front");
+            let at = b.index(&active).expect("in the row");
+            assert_eq!(at, 1, "the second tab is in front again");
+        });
+    }
+
+    #[test]
+    fn a_tab_closed_on_its_own_still_comes_back_alone() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-closing-alone", 3);
+            let (one, two) = (b.tabs.borrow()[1].id.clone(), b.tabs.borrow()[2].id.clone());
+            b.close(&one);
+            b.close(&two);
+            assert_eq!(b.reopen_title(), "Reopen Closed Tab");
+            b.reopen();
+            assert_eq!(b.tabs.borrow().len(), 2);
+            assert_eq!(b.ghosts.borrow().len(), 1);
+        });
+    }
+
+    #[test]
+    fn close_tabs_below_leaves_the_pins_and_both_halves_of_a_split() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-closing-below", 4);
+            let (left, right) = (b.tabs.borrow()[1].id.clone(), b.tabs.borrow()[2].id.clone());
+            b.splits.borrow_mut().push(crate::split::TabSplit::new(
+                vec![left.clone(), right.clone()],
+                Some(left.clone()),
+            ));
+            let tab = b.tab(&left).expect("the left half");
+            let below: Vec<String> = b.tabs_below(&tab).iter().map(|t| t.id.clone()).collect();
+            assert!(!below.contains(&right), "the other half of the split stays");
+            assert_eq!(below.len(), 1, "only the tab after the pair goes");
+        });
     }
 }
