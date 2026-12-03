@@ -17,10 +17,14 @@ Tick a line when its function is ported **or** written into DROPPED.md with a re
 
 ## A. Portable, and the order to take them
 
-### A1 — the session's own writers
+### A1 — the session's own writers — DONE 2026-12-03
 `writeSession`, `writeSessionSoon`, `rememberSession`, `flushSession`, `readRow`, `writeRow`,
-`loadRow`, `restoreRow`, `showRow`, `keepBlocks`, `isUntouched`, `samePin`, `pinnedPairs`,
-`settlePinTitle` (wants Tab.pinTitle, which this tree has no counterpart for), `closeAll`.
+`loadRow`, `restoreRow`, `showRow`, `keepBlocks` were already here under other names
+(`save_now`, `save_soon`, `shape`, `write_pins`, `restore_row`'s body in `open_space`), which is
+what the crude name match missed. Ported now: `settlePinTitle` with Tab.pinTitle (kept in
+pins.json under `titled`, and said by Tab.label at the pinned page), `samePin`, `isUntouched`,
+`pinnedPairs` (wired into the session restore, so a pair pinned in one window is a pair here),
+`closeAll` with Browser.retired, which stops the session being written after the window goes.
 
 ### A2 — where a new tab lands
 `placeForNew`, `placeForFront`, `placeForLink`, `noteLink`, `placeBlank`, `frontBlank`,

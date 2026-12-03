@@ -111,6 +111,9 @@ pub struct Browser {
     pub(crate) downloads_hanging: Cell<bool>,
     pub(crate) bookmarks_open: Cell<bool>,
     pub(crate) bookmark_card: RefCell<Option<String>>,
+    /// This window has gone for good (Browser.retired): nothing of it is
+    /// written down any more.
+    pub(crate) retired: Cell<bool>,
     /// The tab doing the picking, which is not always the one in front
     /// (Browser.picking; veiling is whether there is one).
     pub(crate) picking: RefCell<Option<String>>,
@@ -203,6 +206,7 @@ impl Browser {
             tabs: RefCell::new(Vec::new()),
             active_id: RefCell::new(None),
             ghosts: RefCell::new(Vec::new()),
+            retired: Cell::new(false),
             editing_pin: RefCell::new(None),
             downloads_hanging: Cell::new(false),
             bookmarks_open: Cell::new(false),
@@ -1010,6 +1014,30 @@ impl Browser {
         crate::prefs::with(|p| p.uses_spaces())
     }
 
+    /// A pin's own title (Browser.settlePinTitle), taken from its page only
+    /// while it has none worth keeping: none yet, or the host that stood in
+    /// for the page's title, and the pin is showing the page it was pinned
+    /// at. Anything else it has — a name brought in from Arc or Zen, the
+    /// page's title when pinned — stays, wherever the pin goes.
+    pub fn settle_pin_title(tab: &TabRef) {
+        let had = tab.pin_title.borrow().clone().unwrap_or_default();
+        let home = tab.home.borrow().clone();
+        let host = home
+            .as_deref()
+            .and_then(|h| crate::curtain::host(Some(h)))
+            .unwrap_or_default();
+        if !(had.is_empty() || had == host || Some(had.as_str()) == home.as_deref()) {
+            return;
+        }
+        let (Some(home), Some(here)) = (home, tab.address()) else {
+            return;
+        };
+        if tab.asleep() || tab.title().is_empty() || !crate::tab::same_page(&home, &here) {
+            return;
+        }
+        *tab.pin_title.borrow_mut() = Some(tab.title());
+    }
+
     /// The pins as the row has them (Browser.pinDefs).
     pub fn pin_defs(&self) -> Vec<crate::pins::PinDef> {
         self.tabs
@@ -1020,6 +1048,7 @@ impl Browser {
                 if t.pin_id.borrow().is_none() {
                     *t.pin_id.borrow_mut() = Some(crate::ids::uuid());
                 }
+                Browser::settle_pin_title(t);
                 crate::pins::PinDef {
                     id: t.pin_id.borrow().clone().unwrap_or_default(),
                     letter: t.pin.borrow().clone().unwrap_or_default(),
@@ -1029,12 +1058,19 @@ impl Browser {
                         .clone()
                         .or_else(|| t.address())
                         .unwrap_or_default(),
-                    title: t.title(),
+                    title: t
+                        .pin_title
+                        .borrow()
+                        .clone()
+                        .filter(|p| !p.is_empty())
+                        .unwrap_or_else(|| t.title()),
                     name: t.name.borrow().clone(),
                     listed: t.listed.get().filter(|l| *l),
                     folder: t.pin_folder.borrow().clone(),
-                    pair: None,
-                    titled: None,
+                    // A pair pinned together is a pair in every window
+                    // (Browser.pinDefs).
+                    pair: self.pinned_pair(t).map(|p| p.id.clone()),
+                    titled: t.pin_title.borrow().is_some().then_some(true),
                 }
             })
             .collect()
@@ -1109,6 +1145,12 @@ impl Browser {
             tab.listed.set(def.listed.filter(|l| *l));
             *tab.home.borrow_mut() = Some(def.home.clone());
             *tab.pin_folder.borrow_mut() = def.folder.clone();
+            // Its own title, kept wherever the pin goes (PinDef.titled).
+            *tab.pin_title.borrow_mut() = def
+                .titled
+                .unwrap_or(false)
+                .then(|| def.title.clone())
+                .filter(|t| !t.is_empty());
             out.push(tab);
         }
         for gone in pinned {
@@ -1749,6 +1791,14 @@ impl Browser {
             .collect();
         let ids: Vec<String> = saved_tabs.iter().map(|t| t.id.clone()).collect();
         self.restore_splits(&saved.splits, &ids);
+        // A pair pinned together in another window is a pair here too
+        // (Browser.pinnedPairs), beside the splits the session already has.
+        let row = self.tabs.borrow().clone();
+        let had = self.splits.borrow().clone();
+        let pairs = self.pinned_pairs(&row, &space, &had);
+        if !pairs.is_empty() {
+            self.splits.borrow_mut().extend(pairs);
+        }
         self.restore_groups(saved.groups.as_deref().unwrap_or_default());
         let front = if saved.tabs.is_empty() || saved.active < 0 {
             None
@@ -1805,12 +1855,18 @@ impl Browser {
     }
 
     pub fn save_now(&self) {
+        if self.retired.get() {
+            return;
+        }
         self.write_pins();
         session::write(true, &self.space.borrow(), &self.shape());
     }
 
     /// Saved a moment after the last change, not at every one.
     pub fn save_soon(&self) {
+        if self.retired.get() {
+            return;
+        }
         if self.saving.replace(true) {
             return;
         }
@@ -3169,6 +3225,234 @@ mod pin_letter_tests {
             b.end_pin_edit();
             assert!(b.editing_pin().is_none());
             b.end_pin_edit();
+        });
+    }
+}
+
+impl Browser {
+    /// Whether a pin stands at a page (Browser.samePin): the same site, and
+    /// one folder inside the other — a pin for /docs/ is the pin for
+    /// /docs/guide, and /me is never taken for the start of /media.
+    pub fn same_pin(pin: &crate::pins::PinDef, url: &str) -> bool {
+        let (Some(mine), Some(theirs)) = (pin_site(url), pin_site(&pin.home)) else {
+            return pin.home == url;
+        };
+        if mine != theirs {
+            return false;
+        }
+        let (a, b) = (pin_folder(url), pin_folder(&pin.home));
+        a.starts_with(&b) || b.starts_with(&a)
+    }
+
+    /// A space nothing was put in (Browser.isUntouched): no pins, no
+    /// folders, and no tab but an empty one.
+    pub fn is_untouched(&self, space: &str) -> bool {
+        if !crate::pins::defs(space).is_empty() || !crate::pin_folders::folders(space).is_empty() {
+            return false;
+        }
+        if space == *self.space.borrow() {
+            return self
+                .tabs
+                .borrow()
+                .iter()
+                .all(|t| t.pin.borrow().is_none() && t.is_blank());
+        }
+        if let Some((row, _)) = self.parked.borrow().get(space) {
+            return row.iter().all(|t| t.pin.borrow().is_none() && t.is_blank());
+        }
+        crate::session::read(space)
+            .tabs
+            .iter()
+            .all(|e| e.pin.is_none() && (e.url.is_empty() || e.url == "about:blank"))
+    }
+
+    /// The pairs pinned together as pins.json has them (Browser.pinnedPairs),
+    /// for a row whose pins were just matched to it: one for each set of
+    /// pins sharing a pair that don't already stand together, and still
+    /// hold. So a pair pinned in one window is a pair in the others too.
+    pub fn pinned_pairs(
+        &self,
+        row: &[TabRef],
+        space: &str,
+        besides: &[crate::split::TabSplit],
+    ) -> Vec<crate::split::TabSplit> {
+        let showing = self.shows_shared_pins();
+        let own = crate::pins::defs(space);
+        let shared = if showing {
+            crate::pins::shared(&self.profile)
+        } else {
+            vec![]
+        };
+        let defs = crate::pins::row(&own, &shared, showing);
+        let taken: Vec<&String> = besides.iter().flat_map(|p| p.tabs.iter()).collect();
+        let mut made = vec![];
+        let mut seen: Vec<String> = vec![];
+        for def in &defs {
+            let Some(pair) = def.pair.clone() else {
+                continue;
+            };
+            if seen.contains(&pair) {
+                continue;
+            }
+            seen.push(pair.clone());
+            let members: Vec<&TabRef> = defs
+                .iter()
+                .filter(|d| d.pair.as_ref() == Some(&pair))
+                .filter_map(|d| {
+                    row.iter()
+                        .find(|t| t.pin_id.borrow().as_deref() == Some(d.id.as_str()))
+                })
+                .collect();
+            if members.len() < 2 || members.iter().any(|t| taken.contains(&&t.id)) {
+                continue;
+            }
+            let ids: Vec<String> = members.iter().map(|t| t.id.clone()).collect();
+            let mut split = crate::split::TabSplit::new(ids, None);
+            split.id = pair;
+            made.push(split);
+        }
+        made
+    }
+
+    /// This window going for good, with others open (Browser.closeAll):
+    /// everything it holds let go of, so no page of it keeps running.
+    pub fn close_all(&self) {
+        self.retired.set(true);
+        // Upstream also cancels the questions a page is waiting on
+        // (cancelDisplay, cancelCapture): those are still to be ported
+        // (SWEEP.md's A5). Its minute timer needs no stopping here — it
+        // holds the browser weakly and stops when this one goes.
+        self.close_side_panel();
+        for tab in self.tabs.borrow().iter().chain(
+            self.parked
+                .borrow()
+                .values()
+                .flat_map(|(row, _)| row.iter()),
+        ) {
+            if let Some(v) = tab.built() {
+                v.terminate_web_process();
+            }
+        }
+        self.parked.borrow_mut().clear();
+        self.splits.borrow_mut().clear();
+        self.tabs.borrow_mut().clear();
+        self.tell(Event::Tabs);
+    }
+}
+
+/// samePin's site: the host without "www.", with its port (Browser.site(of:)).
+fn pin_site(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+    let name = host.strip_prefix("www.").unwrap_or(&host).to_string();
+    Some(match parsed.port() {
+        Some(port) => format!("{name}:{port}"),
+        None => name,
+    })
+}
+
+/// samePin's folder: the path, ending in a slash, so that /me is never
+/// taken for the start of /media (Browser.folder(of:)).
+fn pin_folder(url: &str) -> String {
+    let path = url::Url::parse(url)
+        .map(|u| u.path().to_lowercase())
+        .unwrap_or_default();
+    if path.ends_with('/') {
+        path
+    } else {
+        format!("{path}/")
+    }
+}
+
+#[cfg(test)]
+mod sweep_a1_tests {
+    use super::Browser;
+    use crate::pins::PinDef;
+
+    fn pin(home: &str) -> PinDef {
+        PinDef {
+            id: crate::ids::uuid(),
+            letter: "P".into(),
+            home: home.into(),
+            title: "P".into(),
+            name: None,
+            listed: None,
+            folder: None,
+            pair: None,
+            titled: None,
+        }
+    }
+
+    #[test]
+    fn a_pin_stands_at_a_page_of_its_own_folder_and_no_other() {
+        let p = pin("https://www.example.test/docs/");
+        assert!(Browser::same_pin(&p, "https://example.test/docs/guide"));
+        assert!(
+            Browser::same_pin(&p, "https://example.test/"),
+            "a folder above"
+        );
+        assert!(!Browser::same_pin(&p, "https://other.test/docs/"));
+        // /me is never taken for the start of /media.
+        let me = pin("https://example.test/me");
+        assert!(!Browser::same_pin(&me, "https://example.test/media"));
+        assert!(Browser::same_pin(&me, "https://example.test/me/posts"));
+        // A port is part of the site.
+        let port = pin("https://example.test:8080/");
+        assert!(!Browser::same_pin(&port, "https://example.test/"));
+    }
+
+    #[test]
+    fn a_pins_own_title_is_taken_from_its_page_only_while_it_has_none() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-pin-title");
+            let tab = crate::tab::Tab::new(false, "test-pin-title");
+            tab.restore("https://pinned.test/home", "", None);
+            b.adopt(&tab);
+            *tab.pin.borrow_mut() = Some("P".into());
+            *tab.home.borrow_mut() = Some("https://pinned.test/home".into());
+            // Asleep, with no title: nothing to take.
+            Browser::settle_pin_title(&tab);
+            assert!(tab.pin_title.borrow().is_none());
+            // Awake at its own page, with a title: that is its name now.
+            tab.pretend_loaded("https://pinned.test/home", "Pinned Home");
+            Browser::settle_pin_title(&tab);
+            assert_eq!(tab.pin_title.borrow().as_deref(), Some("Pinned Home"));
+            // A title it already has is kept, wherever the pin goes.
+            tab.pretend_loaded("https://pinned.test/home", "Somewhere else");
+            Browser::settle_pin_title(&tab);
+            assert_eq!(tab.pin_title.borrow().as_deref(), Some("Pinned Home"));
+        });
+    }
+
+    #[test]
+    fn a_space_with_nothing_in_it_is_untouched() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-untouched");
+            assert!(b.is_untouched("test-untouched"), "an empty row");
+            let tab = crate::tab::Tab::new(false, "test-untouched");
+            tab.restore("https://something.test/", "Something", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab);
+            assert!(!b.is_untouched("test-untouched"));
+        });
+    }
+
+    #[test]
+    fn a_window_gone_for_good_writes_nothing_more() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-close-all");
+            let tab = crate::tab::Tab::new(false, "test-close-all");
+            tab.restore("https://going.test/", "Going", None);
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab);
+            b.close_all();
+            assert!(b.tabs.borrow().is_empty());
+            assert!(b.retired.get());
+            // Nothing of it is written down any more (writeSession's guard).
+            b.save_now();
         });
     }
 }
