@@ -102,6 +102,17 @@ window.search.edge { background: @search_ground; }
 .site-offer { padding: 9px 12px; border-radius: 9px; }
 .site-offer:hover { background: @search_hover; }
 .offer-key { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; min-height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.password-site { padding: 10px 14px; }
+.password-site:hover { background: @search_hover; }
+.password-site.open { background: alpha(@search_wash, 0.6); }
+.password-host { font-size: 13px; color: @search_ink; }
+.password-account { padding: 7px 10px; border-radius: 8px; }
+.password-account:hover { background: @search_hover; }
+.password-user { font-size: 12px; color: @search_ink; }
+.password-user.faint { color: alpha(@search_muted, 0.7); }
+.password-secret { font-family: monospace; font-size: 10px; color: @search_muted; }
+.password-secret.clear { font-size: 12.5px; color: @search_ink; }
+.password-field { font-size: 12.5px; border-radius: 9px; background: @search_wash; box-shadow: none; border: none; min-height: 28px; }
 .bookmark-row { padding: 5px 6px; border-radius: 7px; }
 .bookmark-row:hover { background: @search_hover; }
 .bookmark-name { font-size: 12.5px; color: @search_ink; }

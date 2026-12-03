@@ -117,7 +117,7 @@ impl InternalPage {
     pub fn native(&self) -> bool {
         matches!(
             self.kind,
-            Kind::Archive | Kind::History | Kind::Downloads | Kind::Bookmarks
+            Kind::Archive | Kind::History | Kind::Downloads | Kind::Bookmarks | Kind::Passwords
         )
     }
 }
@@ -130,6 +130,7 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
         Kind::History => crate::recall::history_panel(browser),
         Kind::Downloads => crate::recall::downloads_panel(false, None),
         Kind::Bookmarks => crate::bookmarks_panel::panel(browser),
+        Kind::Passwords => crate::passwords_panel::panel(browser),
         _ => gtk::Box::new(gtk::Orientation::Vertical, 0).upcast(),
     }
 }
