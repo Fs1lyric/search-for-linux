@@ -247,6 +247,18 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 }
             }
         }
+        // `save:PATH` / `pdf:PATH`: Save Page As… and Export as PDF…
+        // without their dialog, for a headless check.
+        "save" => {
+            if let Some(t) = w.browser.active() {
+                w.browser.save_page_to(&t, std::path::PathBuf::from(&arg));
+            }
+        }
+        "pdf" => {
+            if let Some(t) = w.browser.active() {
+                w.browser.export_pdf_to(&t, std::path::PathBuf::from(&arg));
+            }
+        }
         // `link:URL`: an address handed over as another app would.
         "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.

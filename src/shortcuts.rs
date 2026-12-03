@@ -412,7 +412,13 @@ pub fn all() -> &'static [Command] {
                 k("l"),
                 Action("open-address"),
             ),
-            c("file.openFile", "Open File…", S::File, k("o"), NotYet),
+            c(
+                "file.openFile",
+                "Open File…",
+                S::File,
+                k("o"),
+                Action("open-file"),
+            ),
             c(
                 "file.closeTab",
                 "Close Tab",
@@ -442,8 +448,20 @@ pub fn all() -> &'static [Command] {
                 Action("export-spaces"),
             ),
             c("file.share", "Share…", S::File, None, NotYet),
-            c("file.savePage", "Save Page As…", S::File, None, NotYet),
-            c("file.exportPDF", "Export as PDF…", S::File, None, NotYet),
+            c(
+                "file.savePage",
+                "Save Page As…",
+                S::File,
+                None,
+                Action("save-page"),
+            ),
+            c(
+                "file.exportPDF",
+                "Export as PDF…",
+                S::File,
+                None,
+                Action("export-pdf"),
+            ),
             c("file.print", "Print…", S::File, k("p"), Action("print")),
             // A coding agent connected (AgentControl): Stop from the keyboard.
             c(
@@ -458,7 +476,7 @@ pub fn all() -> &'static [Command] {
                 "Paste and Match Style",
                 S::Edit,
                 Some(KeyCombo::cmd("v").shift().option()),
-                NotYet,
+                Action("paste-match-style"),
             ),
             c(
                 "edit.find",
@@ -704,7 +722,13 @@ pub fn all() -> &'static [Command] {
                 None,
                 Action("focus-other-pane"),
             ),
-            c("tabs.swapSplit", "Swap Pages", S::Tabs, None, NotYet),
+            c(
+                "tabs.swapSplit",
+                "Swap Pages",
+                S::Tabs,
+                None,
+                Action("split-swap"),
+            ),
             c(
                 "tabs.separateSplit",
                 "Separate Split Tabs",
@@ -811,7 +835,7 @@ pub fn all() -> &'static [Command] {
                 "Clear Browsing Data…",
                 S::History,
                 Some(KeyCombo::cmd("delete").shift()),
-                NotYet,
+                Action("clear-data"),
             ),
             c(
                 "history.clear",

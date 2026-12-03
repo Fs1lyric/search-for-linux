@@ -808,6 +808,24 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add(win, "search-tabs", move || b1.search_tabs());
     let b1 = b.clone();
+    // File › Open File… (⌘O), Save Page As… and Export as PDF…
+    // (Browser.openFile/savePage/exportPDF).
+    let b1 = b.clone();
+    add(win, "open-file", move || b1.open_file());
+    let b1 = b.clone();
+    add(win, "save-page", move || b1.save_page());
+    let b1 = b.clone();
+    add(win, "export-pdf", move || b1.export_pdf());
+    // History › Clear Browsing Data…: the history page on its sweeps.
+    let b1 = b.clone();
+    add(win, "clear-data", move || b1.clear_browsing_data());
+    // Edit › Paste and Match Style: the clipboard as plain text, where you
+    // are typing (Browser.pasteMatchingStyle).
+    let w2 = win.clone();
+    add(win, "paste-match-style", move || {
+        let _ = gtk::prelude::WidgetExt::activate_action(&w2, "clipboard.paste", None);
+    });
+    let b1 = b.clone();
     add(win, "print", move || {
         if let Some(v) = b1.active().and_then(|t| t.built()) {
             webkit6::PrintOperation::new(&v).run_dialog(None::<&gtk::Window>);
