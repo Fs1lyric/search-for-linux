@@ -100,6 +100,44 @@ then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, B10's Passwor
 ThemesPage, HomeWalls, HomeStickers, HomeTheme, Inspector, OptIn, HotKey, ShortcutsPage). B02's
 Twins waits on more than one window, B14 and B15 are dropped.
 
+## Owed, folded in from the parts (2026-12-04)
+
+The five-part split is over: parts 1-5 are all merged into master, their branches and worktrees are
+gone, and `parts/` with `PARTS.md` went with them. What was left in their status files and is still
+owed:
+
+- **From Part 1 (Spaces/panes):** `makingSpace`'s inline card in the strip across the top
+  (`NewSpaceCard(inline:)`) — the port draws the column's card only; Ask.sure before a group moves to
+  a space with other sign-ins and a page has unsaved entries; ProfileList's Settings rows; upstream's
+  SettingsIndex.find half of OneWindowTests.testOffByDefaultAndFindable.
+- **From Part 3 (Shield):** WebKitGTK hands `connect_create` no asking frame, so an iframe's window is
+  matched against the page's own site, not the frame's; `middle`, `behind` and the peek/little/popup-window
+  paths of `createWebViewWith` are still not ported. Both belong to the browser.rs sweep.
+  A real pointer lock stays unchecked: WebKitGTK refuses one under Xvfb (no window manager).
+- **From Part 4 (History):** Recall.swift's HistoryPanel/DownloadsPanel/When live in `recall_panels.rs`,
+  which carries no "Port of" line, so FILES.md still leaves Recall.swift open — port only its other
+  pieces. History's Clear... has one history to clear and `history_scopes()` is empty until
+  Spaces.history gives spaces their own.
+- **From Part 5 (Extensions):** the engine's shape, below, is the design B13's remaining 13 files
+  (4,820 lines) stand on. ExtensionRuleRedirectTests' "/../blocked.html" case is dropped: the url
+  crate, like WebKit, has already made it "/blocked.html".
+
+### The extension engine (WKWebExtension has no WebKitGTK equivalent)
+Upstream's files are the browser's half; WebKit is the engine's half. The engine is new code under
+`src/platform/web_extension/` (Linux-only, rule 2), shaped after WKWebExtension / WKWebExtensionContext /
+WKWebExtensionController so upstream's files translate onto it call for call:
+- `WebExtension`: manifest.json read with `__MSG_…__` from _locales, display name/version, icons, permissions,
+  host permissions, content scripts, background, action, options page, overrides, errors.
+- `Context`: one per loaded extension: base URL chrome-extension://<id>/, granted permissions and match patterns,
+  the background page (a hidden WebView loading a generated page with the worker's script, as WebKit does), its
+  extension pages (tabs, popup, options), storage, ports.
+- `Controller`: the scheme handler for chrome-extension:// (package files, web-accessible checks), content
+  scripts as WebKit UserScripts in a ScriptWorld per extension, put on each tab's UserContentManager, and the
+  message routing between pages, workers and content scripts.
+- `runtime.js` (assets/extension-runtime/): the `browser`/`chrome` objects WebKit would put in an extension's
+  pages, worker and content scripts, calling the controller through a script message handler with reply.
+  `runtime.sendNativeMessage("search", …)` goes to ExtensionShims::answer as upstream's shim expects.
+
 ## How it's checked
 
 - `cargo test` (ported upstream tests), `cargo clippy -- -D warnings`, `cargo fmt --check`.
