@@ -75,6 +75,10 @@ impl Stage {
         pages.set_hexpand(true);
         pages.set_vexpand(true);
         pages.set_transition_type(gtk::StackTransitionType::None);
+        // The painted background behind the blank tab (HomeTheme.swift),
+        // with the page's own widgets over it.
+        let blank_holder = gtk::Overlay::new();
+        blank_holder.set_child(Some(&crate::home_theme::background()));
         let blank = gtk::Box::new(gtk::Orientation::Vertical, 0);
         blank.add_css_class("blank");
         // The Home folder's sites, under where the field stands
@@ -92,7 +96,8 @@ impl Stage {
             gtk::glib::ControlFlow::Continue
         });
         blank.append(&grid);
-        pages.add_named(&blank, Some("blank"));
+        blank_holder.add_overlay(&blank);
+        pages.add_named(&blank_holder, Some("blank"));
         card.append(&pages);
         root.set_child(Some(&card));
 

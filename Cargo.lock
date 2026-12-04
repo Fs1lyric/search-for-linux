@@ -1143,6 +1143,7 @@ name = "search"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "cairo-rs",
  "cbc",
  "gtk4",
  "libc",
