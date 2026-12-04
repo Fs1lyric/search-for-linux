@@ -84,6 +84,9 @@ pub struct Tab {
     pub field: RefCell<Option<(f64, f64, f64, f64)>>,
     /// What that box said of itself: (passwords, name, wide) (accounts.rs).
     pub field_says: Cell<(bool, bool, bool)>,
+    /// A box that takes something on your own card instead (Tab.Fill.contact):
+    /// its kind, as autocomplete names it, and the page's number for it.
+    pub field_contact: RefCell<Option<(String, i64)>>,
     pub reader: Cell<bool>,
     /// A twin asked for and not yet answered (Tab.seekingTwin).
     seeking_twin: Cell<bool>,
@@ -151,6 +154,7 @@ impl Tab {
             credentials: RefCell::new(None),
             field: RefCell::new(None),
             field_says: Cell::new((true, false, true)),
+            field_contact: RefCell::new(None),
             reader: Cell::new(false),
             seeking_twin: Cell::new(false),
             picking: Cell::new(false),
@@ -659,6 +663,19 @@ impl Tab {
                 &[],
             ));
         }
+        // Fill in your contact details is on: the form script looks at boxes
+        // for your card. Off, it doesn't, and costs the pages nothing
+        // (FormRelay.contactsOn).
+        if crate::prefs::with(|p| p.fills_contacts()) {
+            c.add_script(&webkit6::UserScript::for_world(
+                crate::me_card::ON,
+                webkit6::UserContentInjectedFrames::TopFrame,
+                webkit6::UserScriptInjectionTime::Start,
+                crate::web::WORLD,
+                &[],
+                &[],
+            ));
+        }
         // Space and the arrows on a video's own controls (VideoKeys).
         if crate::video_keys::on() {
             c.add_script(&webkit6::UserScript::for_world(
@@ -860,10 +877,17 @@ impl Tab {
                         passwords,
                         name,
                         wide,
+                        contact,
+                        box_,
                         ..
                     }) => {
-                        *t.field.borrow_mut() = rect.filter(|_| passwords);
+                        *t.field.borrow_mut() = rect.filter(|_| passwords || contact.is_some());
                         t.field_says.set((passwords, name, wide));
+                        // A box for a detail of yours rather than a sign-in's.
+                        *t.field_contact.borrow_mut() = match (contact, box_) {
+                            (Some(kind), Some(box_)) if rect.is_some() => Some((kind, box_)),
+                            _ => None,
+                        };
                         t.tell(Change::Field);
                     }
                     _ => {}
@@ -988,6 +1012,63 @@ impl Tab {
             None,
             gtk::gio::Cancellable::NONE,
             |_| {},
+        );
+    }
+
+    /// Your card's details, picked from under a box for one, into the boxes
+    /// of its form: `fields` by kind, as autocomplete names them. `alone`:
+    /// the box with the caret only, not the rest of its form. `box_`: the
+    /// page's number for the box the list hung from. `page`: the page the
+    /// list was made for, whose origin, port and all, the page has to still
+    /// be. `flash`: the boxes it fills flash in the accent colour
+    /// (Tab.fillContact).
+    pub fn fill_contact(
+        &self,
+        fields: &serde_json::Value,
+        alone: bool,
+        box_: Option<i64>,
+        page: Option<&str>,
+        flash: bool,
+    ) {
+        let Some(view) = self.built() else { return };
+        let origin = match page {
+            Some(p) => match crate::me_card::origin_of(p) {
+                Some(o) => o,
+                None => return,
+            },
+            None => String::new(),
+        };
+        let args = gtk::glib::VariantDict::new(None);
+        args.insert("origin", origin);
+        args.insert("card", fields.to_string());
+        // WebKitGTK's async-function arguments take no boolean: a number,
+        // as elsewhere in these calls.
+        args.insert("alone", i32::from(alone));
+        args.insert("box", box_.unwrap_or(-1) as i32);
+        args.insert(
+            "tint",
+            if flash {
+                crate::me_card::tint()
+            } else {
+                String::new()
+            },
+        );
+        view.call_async_javascript_function(
+            "if (origin && location.origin !== origin) return false;\n\
+             return !!(window.__officeForms && window.__officeForms.contact(\n\
+               JSON.parse(card), !!alone, box < 0 ? null : box, tint || null) > 0);",
+            Some(&args.end()),
+            Some(crate::web::WORLD),
+            None,
+            gtk::gio::Cancellable::NONE,
+            |r| {
+                if std::env::var_os("SEARCH_TRACE").is_some() {
+                    eprintln!(
+                        "fill_contact: {:?}",
+                        r.map(|v| v.to_str()).map_err(|e| e.to_string())
+                    );
+                }
+            },
         );
     }
 

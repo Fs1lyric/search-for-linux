@@ -176,9 +176,9 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B10 Passwords + forms — 5 files, 3,496 lines
 
 - [x] `Forms.swift` (1,255)
-- [ ] `MeCard.swift` (184)
-- [ ] `Passkeys.swift` (1,262)
-- [ ] `Passwords.swift` (286)
+- [x] `MeCard.swift` (184)
+- [-] `Passkeys.swift` (1,262)
+- [x] `Passwords.swift` (286)
 - [x] `Vault.swift` (509)
 
 ## B11 Import — 10 files, 5,000 lines
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 135 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 43.**
+**Ported: 137 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 44.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

@@ -26,6 +26,12 @@ pub enum Said {
         name: bool,
         /// Clearly a sign-in's: the site's other hosts' accounts too.
         wide: bool,
+        /// Not a sign-in's, but something on your own card (me_card.rs):
+        /// what it takes, as autocomplete names it ("email", "postal-code").
+        contact: Option<String>,
+        /// For that: the page's own number for the box, which a pick has to
+        /// find the caret still in.
+        box_: Option<i64>,
     },
     Fullscreen(bool),
 }
@@ -58,6 +64,11 @@ pub fn read(body: &serde_json::Value) -> Option<Said> {
                 code: b("code", false),
                 name: b("name", false),
                 wide: b("wide", true),
+                contact: body
+                    .get("contact")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_string),
+                box_: body.get("box").and_then(|v| v.as_i64()),
             }
         }
         "fullscreen" => Said::Fullscreen(b("on", false)),
@@ -160,7 +171,24 @@ mod tests {
                 passwords: true,
                 code: false,
                 name: false,
-                wide: true
+                wide: true,
+                contact: None,
+                box_: None
+            })
+        );
+        // A box for a detail of your own card: its kind and the page's
+        // number for it come with the message.
+        assert_eq!(
+            read(&json!({"kind": "focus", "typing": true, "contact": "postal-code", "box": 7})),
+            Some(Said::Focus {
+                rect: None,
+                typing: true,
+                passwords: true,
+                code: false,
+                name: false,
+                wide: true,
+                contact: Some("postal-code".into()),
+                box_: Some(7)
             })
         );
         assert_eq!(read(&json!({"kind": "nope"})), None);

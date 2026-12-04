@@ -467,6 +467,18 @@ pub fn told(message: &str) {
         return;
     }
     if let Some(b) = value.as_bool() {
+        // Turned on, your card is read; no card, and it stays off and says
+        // where to put one. In place of upstream's Contacts permission
+        // question, which Linux has no counterpart for (me_card.rs).
+        if key == "contacts.fill" && b && !crate::me_card::reload() {
+            if let Some(w) = crate::windows::all().first() {
+                w.browser.announce(&format!(
+                    "No card of yours yet: export your own contact as a vCard to {}",
+                    crate::me_card::path().display()
+                ));
+            }
+            return;
+        }
         prefs::with(|p| p.set_bool_by_key(key, b));
         return;
     }

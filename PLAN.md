@@ -95,8 +95,7 @@ like Search. Then B04–B12 in order, B13 last of the big ones.
 **Put off to the end, by the user (2026-12-03): B11 import and B13 extensions, in that order, B13
 last.** Neither is touched until everything else is through. So what is left, after the
 Browser.swift/Tab.swift sweep (upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch,
-then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, B10's Passwords and MeCard
-(Passkeys goes to DROPPED.md — WebKitGTK has no WKWebAuthn), and B12's pages (Welcome, WhatsNew,
+then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, and B12's pages (Welcome, WhatsNew,
 ThemesPage, HomeWalls, HomeStickers, HomeTheme, Inspector, OptIn, HotKey, ShortcutsPage). B02's
 Twins waits on more than one window, B14 and B15 are dropped.
 
@@ -177,7 +176,9 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   (GPC, click IDs, HTTPS first as WebKit features), clean_link ← CleanLink.
 - B06: curtain ← Curtain (⇧⌘H picker, hidden.json, veils before first frame), reader ← Reader (⇧⌘R).
 - B10: vault ← Vault (Secret Service; a test run uses test-vault.json, never the keyring), forms ← Forms
-  (upstream's script), page_questions ← PageQuestions (save/update question, accounts under the box).
+  (upstream's script), page_questions ← PageQuestions (save/update question, accounts under the box),
+  passwords_panel ← Passwords (every password by site, Show for fifteen seconds), me_card ← MeCard (your
+  card's details under a form's boxes, from `me.vcf`). Passkeys: DROPPED.md.
 - B11: import ← Import (Mozilla half) + ImportZen: history, passwords via NSS, Zen pins. `search --import-check`
   prints counts only. Settings › General › Bring things over runs it. Bookmarks are read but not kept
   until B09's Bookmarks store exists.
@@ -266,6 +267,33 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   drop_tab_into_strip; split.rs drop layer (SplitDropHint bands + SplitDropPreview halves) watching
   shared(); rows of a parting pair at 0.35 opacity. putAway/bringBack owed until TabPress.
   HAND-OFF: finish that wiring, then TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
+
+- 2026-12-04: **B10 is done.** me_card ← MeCard (your own details under a form's boxes) and Passkeys in
+  DROPPED.md; Passwords.swift was already ported (passwords_panel.rs) and FILES.md only hadn't been
+  regenerated. 592/592 pass; 137 of 220 files ported, 44 dropped.
+  - **There is no Contacts on Linux and no card "marked Make This My Card".** `CNContactStore`, its
+    permission question and its change notification have no counterpart — Evolution Data Server would be
+    the way in, and it is neither installed everywhere nor the one address book a desktop agrees on. So
+    the card is a vCard of your own, `me.vcf` in Search's own folder, which Contacts, GNOME Contacts and
+    every phone export. It is read when the switch goes on and whenever it is read again, held in memory,
+    written nowhere. Two smaller differences, both vCard's: a country's ISO code is only there when the
+    file carries RFC 6350's `CC` parameter, and a label is the vCard `TYPE` ("home", "cell"), shown as
+    Contacts shows it ("Home", "Mobile"). Settings › Passwords › Fill in your contact details says where
+    to put the file instead of asking macOS for permission, and the list's foot says "From your card".
+  - The flash the filled boxes take is the desktop's accent colour: GNOME's `accent-color`, mapped to
+    Adwaita's palette, in place of NSColor.controlAccentColor — read through GSettings rather than the
+    deprecated `lookup_color`, and Adwaita's blue when the desktop names none.
+  - Wired through: Forms' focus message now carries the box's kind and the page's number for it
+    (forms.rs), tab.rs keeps them (`field_contact`), says `__officeContacts` to a page when the switch is
+    on and has `fill_contact`, accounts.rs's `hang` puts the rows up and `choose_contact` fills the form
+    (Shift-click: that box alone), and me_card::follow tells the pages already up when the switch changes.
+    **WebKitGTK's async-function arguments take no boolean** — `alone` goes as a number, which cost an
+    hour; the error is "Invalid parameter alone passed as argument of async function call".
+  - Checked headless over a local checkout page (`say:contacts`, a new step): the box is read as
+    "email", both of the card's emails come up with "Ada Lovelace · Home/Work" under them, and ↓ then
+    Return fills name, email, phone, address, city and postcode from the one pick. Screenshots taken.
+  - **Owed, and not B10's:** the passwords panel's foot still has no File…, because `Browser.importFile`
+    / `takeFile` are unported (B11's, which the user put off), and Passkeys' rows stay empty for good.
 
 - 2026-12-02 (lighter): what a run weighs, and the three things that changed it. `tools/mem.py` prints a
   run's process tree from /proc (rss, pss, private — pss and private are what compare, since most of the
@@ -386,9 +414,7 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   **HAND-OFF for the rest of the 33** (28 left, about 10k Swift lines), in the order I would take
   them: B07's tail — RecordingIndicator (249, with side_icons' owed dot), ClientCertificates (322),
   Proxy (395), Notifications (503, org.freedesktop.Notifications), SiteCard (987, with
-  address_line's owed card). B09 — BookmarksBar (404), DownloadsFloat (317). B10 — Passwords (286),
-  MeCard (184), Passkeys (1,262; WebKitGTK has no WKWebAuthn, so read it for what is portable
-  before starting). B12 — HotKey (100, the XDG GlobalShortcuts portal: CreateSession/BindShortcuts/
+  address_line's owed card). B09 — BookmarksBar (404), DownloadsFloat (317). B10 is done (2026-12-04). B12 — HotKey (100, the XDG GlobalShortcuts portal: CreateSession/BindShortcuts/
   Activated over gio's D-Bus, as platform/files.rs does), ShortcutsPage (256), ThemesPage (325),
   Inspector (400), HomeStickers (444), HomeTheme (446), OptIn (507), Welcome (603), HomeWalls (598),
   WhatsNew (1,022; mostly data — filter out ICloudSync, AI and Updater, which are dropped here), and
