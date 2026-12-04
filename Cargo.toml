@@ -4,11 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+# Chromium on Linux seals its passwords with AES-128-CBC under a key
+# stretched from the keyring's word (src/import_chromium.rs).
+aes = { version = "0.8", default-features = false }
+cbc = { version = "0.1", default-features = false, features = ["alloc", "block-padding"] }
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_20"] }
 libc = "0.2.191"
 libloading = "0.9.1"
 libsecret = { version = "0.9", features = ["v0_20"] }
 lz4_flex = "0.14.2"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 percent-encoding = "2.3.2"
 quick-xml = "0.42.0"
 regex = "1.13.1"
@@ -16,6 +21,7 @@ rsa = { version = "0.9", features = ["sha2"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha1 = { version = "0.10", default-features = false }
 sha2 = "0.10"
 soup3 = "0.9.0"
 unicode-normalization = "0.1.26"

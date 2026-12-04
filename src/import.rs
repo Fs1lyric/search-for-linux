@@ -123,6 +123,30 @@ fn copy_of(file: &Path) -> Option<tempfile_like::Copy> {
     tempfile_like::Copy::of(file)
 }
 
+/// A copy of another browser's SQLite file, open read-only, the copy kept
+/// alive as long as the connection reads from it (upstream's Snapshot).
+pub struct Reading {
+    db: rusqlite::Connection,
+    _copy: tempfile_like::Copy,
+}
+
+impl std::ops::Deref for Reading {
+    type Target = rusqlite::Connection;
+    fn deref(&self) -> &rusqlite::Connection {
+        &self.db
+    }
+}
+
+pub fn read_only_copy(file: &Path) -> Option<Reading> {
+    let copy = copy_of(file)?;
+    let db = rusqlite::Connection::open_with_flags(
+        &copy.file,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .ok()?;
+    Some(Reading { db, _copy: copy })
+}
+
 mod tempfile_like {
     //! A file copied aside (with its -wal), and removed when done with.
     use std::path::{Path, PathBuf};
