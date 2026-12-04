@@ -157,7 +157,7 @@ fn page_title(p: &str) -> &str {
     }
 }
 
-fn esc(s: &str) -> String {
+pub fn escaped(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -329,14 +329,14 @@ pub fn page() -> String {
             if rows.is_empty() {
                 continue;
             }
-            body += &format!(r#"<h3>{}</h3><div class=card>"#, esc(&g.title));
+            body += &format!(r#"<h3>{}</h3><div class=card>"#, escaped(&g.title));
             for it in rows {
                 let title = it.title.clone().unwrap_or_else(|| it.id.clone());
                 let control = if it.switch.is_some() {
                     match prefs::with(|p| p.bool_by_key(&it.id)) {
                         Some(on) => format!(
                             r#"<label class=switch><input type=checkbox data-key="{k}" {c}><span></span></label>"#,
-                            k = esc(&it.id),
+                            k = escaped(&it.id),
                             c = if on { "checked" } else { "" }
                         ),
                         None => r#"<span class=later>Not on Linux yet</span>"#.into(),
@@ -348,13 +348,21 @@ pub fn page() -> String {
                         .map(|(raw, t)| {
                             format!(
                                 r#"<option value="{r}" {s}>{t}</option>"#,
-                                r = esc(raw),
-                                t = esc(t),
+                                r = escaped(raw),
+                                t = escaped(t),
                                 s = if *raw == now { "selected" } else { "" }
                             )
                         })
                         .collect();
-                    format!(r#"<select data-key="{k}">{opts}</select>"#, k = esc(&key))
+                    format!(r#"<select data-key="{k}">{opts}</select>"#, k = escaped(&key))
+                } else if it.id == crate::shortcuts_page::LAUNCHER_KEY {
+                    // The launcher's own key, recorded as a shortcut is
+                    // (shortcuts_page.rs, hot_key.rs).
+                    format!(
+                        r#"<button class=keybox data-shortcut="{id}">{k}</button><button class=sidekey data-clear="{id}">Clear</button>"#,
+                        id = escaped(&it.id),
+                        k = escaped(&crate::shortcuts_page::key_label(&it.id))
+                    )
                 } else if let Some((label, action)) = button(&it.id) {
                     format!(r#"<button data-action="{action}">{label}</button>"#)
                 } else {
@@ -362,8 +370,8 @@ pub fn page() -> String {
                 };
                 body += &format!(
                     r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>{d}</div></div>{control}</div>"#,
-                    t = esc(&title),
-                    d = esc(&detail(it))
+                    t = escaped(&title),
+                    d = escaped(&detail(it))
                 );
             }
             // Settings › Privacy: the sites allowed to open pop-ups, each
@@ -373,11 +381,16 @@ pub fn page() -> String {
                 for site in crate::prefs::with(|p| p.popup_sites()) {
                     body += &format!(
                         r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>Can open pop-ups without a click</div></div><button data-action="forget-popups {t}">Remove</button></div>"#,
-                        t = esc(&site)
+                        t = escaped(&site)
                     );
                 }
             }
             body += "</div>";
+        }
+        // Settings › Keyboard › Shortcuts: every menu command with its key
+        // (ShortcutsPage.swift).
+        if p == "keyboard" {
+            body += &crate::shortcuts_page::html();
         }
         body += "</section>";
     }
@@ -391,6 +404,7 @@ pub fn page() -> String {
             "#fff", "#171717", "#8c8c8c", "#e8e8e8", "#f4f4f4", "#efefef",
         )
     };
+    let shortcuts_script = crate::shortcuts_page::SCRIPT;
     format!(
         r#"<!doctype html><html><head><meta charset=utf-8><title>Settings</title><style>
 *{{box-sizing:border-box}}
@@ -419,11 +433,19 @@ select{{font:inherit;color:{ink};background:{ground};border:1px solid {hair};bor
 .switch input:checked+span{{background:{ink}}}
 .switch input:checked+span:before{{transform:translateX(12px);background:{ground}}}
 .hidden{{display:none}}
+.keybox{{font:inherit;color:{ink};background:{ground};border:1px solid {hair};border-radius:7px;padding:3px 10px;min-width:64px;white-space:nowrap}}
+.keybox.changed{{font-weight:600}}
+.keybox.listening{{border-color:{ink};background:{wash}}}
+.fixedkey{{color:{muted};border:1px solid {hair};border-radius:7px;padding:3px 10px;min-width:64px;text-align:center;white-space:nowrap}}
+.sidekey{{font:inherit;font-size:11px;color:{muted};background:none;border:0;padding:2px 4px;opacity:0;white-space:nowrap}}
+.row:hover .sidekey{{opacity:1}}
+.pillrow{{margin:14px 0}}
 </style></head><body><nav>{nav}</nav><main><h1>Settings</h1><input id=find placeholder="Find a setting">{body}</main>
 <script>
 const tell=(key,value)=>window.webkit.messageHandlers.searchSettings.postMessage(JSON.stringify({{key,value}}));
 document.querySelectorAll('input[data-key]').forEach(i=>i.addEventListener('change',()=>tell(i.dataset.key,i.checked)));
 document.querySelectorAll('button[data-action]').forEach(b=>b.addEventListener('click',()=>{{tell('action',b.dataset.action);b.textContent='…'}}));
+{shortcuts_script}
 document.querySelectorAll('select[data-key]').forEach(s=>s.addEventListener('change',()=>tell(s.dataset.key,s.value)));
 document.getElementById('find').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();
 document.querySelectorAll('.row').forEach(r=>r.classList.toggle('hidden',q&&!r.textContent.toLowerCase().includes(q)));
@@ -433,20 +455,54 @@ document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r
 }
 
 /// What the Settings page said: a switch or a choice changed.
-pub fn told(message: &str) {
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(message) else {
-        return;
-    };
+/// What the Settings page said, and what the page is told back: a line of
+/// script to run in it, where something it drew should change (a key box's
+/// note, ShortcutsPage.swift's `label`).
+pub fn told(message: &str) -> Option<String> {
+    let v = serde_json::from_str::<serde_json::Value>(message).ok()?;
     let (Some(key), Some(value)) = (v.get("key").and_then(|k| k.as_str()), v.get("value")) else {
-        return;
+        return None;
     };
+    // Settings › Keyboard › Shortcuts: a key box.
+    match key {
+        "shortcut-key" => {
+            let id = value.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+            let k = value.get("key").and_then(|v| v.as_str()).unwrap_or_default();
+            let flag = |n: &str| value.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
+            return crate::shortcuts_page::pressed(
+                id,
+                k,
+                flag("ctrl"),
+                flag("alt"),
+                flag("shift"),
+            );
+        }
+        "shortcut-stop" => {
+            return value
+                .as_str()
+                .and_then(crate::shortcuts_page::stopped);
+        }
+        "shortcut-clear" => {
+            return value.as_str().and_then(crate::shortcuts_page::clear);
+        }
+        "shortcut-default" => {
+            return value.as_str().and_then(crate::shortcuts_page::put_back);
+        }
+        _ => {}
+    }
     if key == "unhide" {
         if let Some((host, selector)) = value.as_str().and_then(|v| v.split_once('|')) {
             crate::curtain::with(|c| c.restore(selector, host));
         }
-        return;
+        return None;
     }
     if key == "action" {
+        // Reset All to Defaults, the pill under the shortcuts (upstream's
+        // ShortcutsPage).
+        if value.as_str() == Some("reset-shortcuts") {
+            crate::shortcuts_page::reset_all();
+            return None;
+        }
         // PopupSiteList's Remove: that site opens pop-ups on a click again.
         if let Some(site) = value
             .as_str()
@@ -455,7 +511,7 @@ pub fn told(message: &str) {
             let mut sites = prefs::with(|p| p.popup_sites());
             sites.remove(site);
             prefs::with(|p| p.set_popup_sites(&sites));
-            return;
+            return None;
         }
         if let Some(a) = value.as_str() {
             ACTIONS.with(|f| {
@@ -464,7 +520,7 @@ pub fn told(message: &str) {
                 }
             });
         }
-        return;
+        return None;
     }
     if let Some(b) = value.as_bool() {
         // Turned on, your card is read; no card, and it stays off and says
@@ -477,10 +533,10 @@ pub fn told(message: &str) {
                     crate::me_card::path().display()
                 ));
             }
-            return;
+            return None;
         }
         prefs::with(|p| p.set_bool_by_key(key, b));
-        return;
+        return None;
     }
     if let Some(s) = value.as_str() {
         if key == "look" {
@@ -491,6 +547,7 @@ pub fn told(message: &str) {
             crate::store::settings().set(key, s);
         }
     }
+    None
 }
 
 #[cfg(test)]

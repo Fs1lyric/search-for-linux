@@ -107,6 +107,7 @@ mod settings;
 mod settings_panel;
 mod shield;
 mod shortcuts;
+mod shortcuts_page;
 mod side;
 mod side_panel;
 mod site_location;
