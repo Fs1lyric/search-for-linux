@@ -122,6 +122,7 @@ impl InternalPage {
                 | Kind::Downloads
                 | Kind::Bookmarks
                 | Kind::Passwords
+                | Kind::Importing
                 | Kind::Settings
         )
     }
@@ -136,6 +137,7 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
         Kind::Downloads => crate::recall::downloads_panel(false, None),
         Kind::Bookmarks => crate::bookmarks_panel::panel(browser),
         Kind::Passwords => crate::passwords_panel::panel(browser),
+        Kind::Importing => crate::import_panel::panel(browser, page.detail.as_deref()),
         Kind::Settings => crate::settings_panel::panel(
             browser,
             page.detail

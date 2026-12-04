@@ -8,7 +8,7 @@
 //! thing to call on Linux here (polkit would be the way in), so Show reads
 //! the secret from the Secret Service straight away, which is the same
 //! keyring the rest of the vault uses. Said here rather than quietly left
-//! out. Also owed, as in the bookmarks panel: the foot's File….
+//! out.
 
 use crate::plate;
 use crate::vault::{self, Kept};
@@ -72,6 +72,12 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
         let b = browser.clone();
         line.append(&plate::pill("Bring in…", false, move || {
             b.open(Some("search://import"), false);
+        }));
+    }
+    {
+        let b = browser.clone();
+        line.append(&plate::pill("File…", false, move || {
+            crate::import_panel::choose_file(&b, || {});
         }));
     }
     let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
