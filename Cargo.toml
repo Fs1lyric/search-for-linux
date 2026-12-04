@@ -7,6 +7,9 @@ edition = "2024"
 # Chromium on Linux seals its passwords with AES-128-CBC under a key
 # stretched from the keyring's word (src/import_chromium.rs).
 aes = { version = "0.8", default-features = false }
+# A theme is rendered with cairo and shown in the Themes page as a PNG
+# (src/home_theme.rs), which wants cairo's own PNG writer.
+cairo-rs = { version = "0.22", features = ["png"] }
 cbc = { version = "0.1", default-features = false, features = ["alloc", "block-padding"] }
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_20"] }
 libc = "0.2.191"
