@@ -364,7 +364,19 @@ impl Tab {
                     .and_then(|v| v.uri())
                     .is_some_and(|u| u.starts_with("search://"));
                 if ours {
-                    crate::settings::told(&value.to_str());
+                    // What Settings is told back: a line of script run in
+                    // the page (a key box's note, shortcuts_page.rs).
+                    if let Some(js) = crate::settings::told(&value.to_str()) {
+                        if let Some(v) = v.upgrade() {
+                            v.evaluate_javascript(
+                                &js,
+                                None,
+                                None,
+                                gtk::gio::Cancellable::NONE,
+                                |_| {},
+                            );
+                        }
+                    }
                 }
             });
     }
