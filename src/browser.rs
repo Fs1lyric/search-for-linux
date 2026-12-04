@@ -43,6 +43,12 @@ pub enum Event {
     /// Downloads' card by the button came or went
     /// (Browser.downloadsHanging).
     Downloads,
+    /// ⌘K again with ⌘ still down: one step down its list
+    /// (Browser.stepSummon).
+    FieldStep,
+    /// ⌘ let go of after a walk: the row it landed on is taken
+    /// (Browser.landSummon).
+    FieldLand,
 }
 
 /// What one bulk close was (Browser.CloseKind), for what the History menu
@@ -140,6 +146,13 @@ pub struct Browser {
     pub for_new_tab: Cell<bool>,
     /// The field is the tab switcher (⌘K).
     pub switching: Cell<bool>,
+    /// ⌘K raised with ⌘ still down (Browser.summonHeld): the next press of
+    /// its key walks the list rather than putting the field away. Let go of
+    /// ⌃ and it is false again, so ⌘K, let go, ⌘K puts the field away.
+    pub summon_held: Cell<bool>,
+    /// ⌘K's list has been walked with ⌘ down (Browser.cycling): letting ⌘
+    /// go takes whatever the walk landed on.
+    pub summon_cycling: Cell<bool>,
     pub typed: RefCell<String>,
     /// "red" and a Tab away from Reddit's own search: the site the field
     /// offers (Browser.siteOffer, SiteSearch.swift).
@@ -227,6 +240,8 @@ impl Browser {
             batching: RefCell::new(None),
             editing: Cell::new(false),
             command_held: Cell::new(false),
+            summon_held: Cell::new(false),
+            summon_cycling: Cell::new(false),
             switcher: RefCell::new(Default::default()),
             for_new_tab: Cell::new(false),
             switching: Cell::new(false),
@@ -712,13 +727,53 @@ impl Browser {
         self.tell(Event::Field);
     }
 
-    /// ⌘K: the field, as the tab switcher (Switch to an open tab).
+    /// ⌘K: the field, as the tab switcher (Switch to an open tab)
+    /// (Browser.summon). Raised with ⌃ down, the next press of the key
+    /// walks its list instead of putting it away.
     pub fn search_tabs(&self) {
         self.for_new_tab.set(false);
+        self.cancel_tab_edit();
         self.switching.set(true);
         self.editing.set(true);
+        self.summon_held.set(self.command_held.get());
+        self.summon_cycling.set(false);
         self.typed.borrow_mut().clear();
         self.tell(Event::Field);
+    }
+
+    /// ⌘K pressed, by its key or its menu item (Browser.searchTabsKey).
+    /// With ⌃ still down from the press that raised the switcher, a step
+    /// down its list, as ⌃Tab walks; pressed afresh while it is up, it is
+    /// put away, as ⌘T and ⌘L put theirs. It used to raise the field again
+    /// on every press, so ⌘K, let go, ⌘K left the list as it was.
+    pub fn search_tabs_key(&self) {
+        let up = self.switching.get() && self.editing.get();
+        if up && self.summon_held.get() && !self.open_pages("", false).is_empty() {
+            self.step_summon();
+        } else if up {
+            // Back to the blank tab's own field, or the page as it was.
+            self.end_editing();
+        } else {
+            self.search_tabs();
+        }
+    }
+
+    /// ⌘K again, with ⌃ still down: one step further down the list
+    /// (Browser.stepSummon).
+    pub fn step_summon(&self) {
+        self.summon_cycling.set(true);
+        self.tell(Event::FieldStep);
+    }
+
+    /// ⌃ let go of: take whatever the walk landed on (Browser.landSummon).
+    pub fn land_summon(&self) {
+        self.summon_held.set(false);
+        if !self.summon_cycling.replace(false) {
+            return;
+        }
+        if self.switching.get() && self.editing.get() {
+            self.tell(Event::FieldLand);
+        }
     }
 
     /// ⌘L: the field, over the page, holding its address.
@@ -3950,5 +4005,97 @@ impl Browser {
                 tab: None,
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod sweep_a3_tests {
+    use super::{Browser, Event};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// ⌘K's key: raised, then walked while ⌃ is down, then put away once ⌃
+    /// has been let go of (Browser.searchTabsKey).
+    #[test]
+    fn the_summons_key_raises_then_walks_then_puts_away() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-summon-key");
+            let one = crate::tab::Tab::new(false, "test-summon-key");
+            one.pretend_loaded("https://one.example.test/", "one");
+            b.adopt(&one);
+            b.tabs.borrow_mut().push(one.clone());
+            let two = crate::tab::Tab::new(false, "test-summon-key");
+            two.pretend_loaded("https://two.example.test/", "two");
+            b.adopt(&two);
+            b.tabs.borrow_mut().push(two.clone());
+            *b.active_id.borrow_mut() = Some(two.id.clone());
+            let said: Rc<RefCell<Vec<Event>>> = Rc::new(RefCell::new(vec![]));
+            let s = said.clone();
+            b.watch(move |_, e| s.borrow_mut().push(e.clone()));
+
+            // Pressed by its key, so ⌃ is down.
+            b.set_command_held(true);
+            b.search_tabs_key();
+            assert!(b.switching.get() && b.editing.get(), "the field is up");
+            assert!(b.summon_held.get());
+
+            // Again with ⌃ still down: a step, not the field put away.
+            said.borrow_mut().clear();
+            b.search_tabs_key();
+            assert!(b.editing.get(), "the field stays up");
+            assert!(b.summon_cycling.get());
+            assert!(said.borrow().contains(&Event::FieldStep));
+
+            // ⌃ let go of: the walk's row is taken.
+            said.borrow_mut().clear();
+            b.set_command_held(false);
+            b.land_summon();
+            assert!(!b.summon_held.get());
+            assert!(!b.summon_cycling.get());
+            assert!(said.borrow().contains(&Event::FieldLand));
+
+            // Pressed afresh with the field still up: put away.
+            b.search_tabs_key();
+            assert!(!b.editing.get(), "the field goes");
+            assert!(!b.switching.get());
+        });
+    }
+
+    /// ⌘K from the menu, with ⌃ never down: the next press puts the field
+    /// away rather than walking a list nobody is holding ⌃ for.
+    #[test]
+    fn the_summon_from_the_menu_is_not_held() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-summon-menu");
+            let tab = crate::tab::Tab::new(false, "test-summon-menu");
+            tab.pretend_loaded("https://one.example.test/", "tab");
+            b.adopt(&tab);
+            b.tabs.borrow_mut().push(tab.clone());
+            b.set_command_held(false);
+            b.search_tabs_key();
+            assert!(b.editing.get());
+            assert!(!b.summon_held.get(), "⌃ was never down");
+            b.search_tabs_key();
+            assert!(!b.editing.get(), "the second press puts it away");
+        });
+    }
+
+    /// Nothing open to walk: the second press puts the field away, rather
+    /// than stepping an empty list (Browser.searchTabsKey's `!offers.isEmpty`).
+    #[test]
+    fn with_nothing_open_the_second_press_puts_the_field_away() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-summon-empty");
+            let blank = crate::tab::Tab::new(false, "test-summon-empty");
+            b.adopt(&blank);
+            b.tabs.borrow_mut().push(blank.clone());
+            *b.active_id.borrow_mut() = Some(blank.id.clone());
+            b.set_command_held(true);
+            b.search_tabs_key();
+            assert!(b.editing.get());
+            b.search_tabs_key();
+            assert!(!b.editing.get());
+            assert!(!b.summon_cycling.get());
+        });
     }
 }

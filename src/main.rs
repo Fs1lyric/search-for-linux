@@ -46,6 +46,7 @@ mod glass;
 mod hidden;
 mod history;
 mod home_grid;
+mod hot_key;
 mod icons;
 mod ids;
 mod image_menu;

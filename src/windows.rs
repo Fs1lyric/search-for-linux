@@ -380,6 +380,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     held.connect_key_released(move |_, key, _, _| {
         if matches!(key, gdk::Key::Control_L | gdk::Key::Control_R) {
             b.set_command_held(false);
+            // ⌘K's list, walked with ⌃ down: the row it landed on is taken
+            // (Browser.landSummon).
+            b.land_summon();
             b.recent_finish();
         }
     });
@@ -799,7 +802,7 @@ fn actions(w: &Rc<Window>) {
         prefs::with(|p| p.set_sidebar(!p.sidebar()))
     });
     let b1 = b.clone();
-    add(win, "search-tabs", move || b1.search_tabs());
+    add(win, "search-tabs", move || b1.search_tabs_key());
     let b1 = b.clone();
     // File › Open File… (⌘O), Save Page As… and Export as PDF…
     // (Browser.openFile/savePage/exportPDF).

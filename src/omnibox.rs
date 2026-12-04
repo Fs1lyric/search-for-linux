@@ -121,8 +121,20 @@ impl Omnibox {
     fn wire(self: &Rc<Self>) {
         let weak = Rc::downgrade(self);
         self.browser.watch(move |_, e| {
-            if let (Some(o), Event::Field | Event::Active) = (weak.upgrade(), e) {
-                o.sync();
+            let Some(o) = weak.upgrade() else { return };
+            match e {
+                Event::Field | Event::Active => o.sync(),
+                // ⌘K again with ⌃ down: one step down the list
+                // (Browser.stepSummon).
+                Event::FieldStep => o.pick(1),
+                // ⌃ let go of: the row the walk landed on is taken
+                // (Browser.landSummon).
+                Event::FieldLand => {
+                    if o.picked.get() >= 0 {
+                        o.take();
+                    }
+                }
+                _ => {}
             }
         });
 
