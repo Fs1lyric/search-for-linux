@@ -53,6 +53,7 @@ mod import;
 mod import_chromium;
 mod import_file;
 mod import_gecko_tabs;
+mod import_panel;
 mod import_record;
 mod import_session;
 mod internal_pages;

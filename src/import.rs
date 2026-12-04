@@ -43,8 +43,10 @@ pub const SOURCES: [Source; 3] = [
 
 impl Source {
     /// Every profile folder with a places.sqlite, the one in use first.
+    /// A test run reads made-up profiles from its own folder instead,
+    /// never a real browser's (Chromium.base, which Mozilla's share).
     pub fn profiles(&self) -> Vec<PathBuf> {
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        let home = crate::import_chromium::base();
         let mut out = vec![];
         for f in self.folders {
             let root = home.join(f);

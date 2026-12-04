@@ -1573,6 +1573,17 @@ impl Browser {
         tab
     }
 
+    /// A tab brought over from another browser: asleep at its page, at the
+    /// end of this space, until it is clicked (ImportPanel's takeSession).
+    pub fn open_asleep(&self, url: &str, title: &str) -> TabRef {
+        let tab = Tab::new(false, &self.space.borrow());
+        self.adopt(&tab);
+        tab.restore(url, title, None);
+        self.tabs.borrow_mut().push(tab.clone());
+        self.tell(Event::Tabs);
+        tab
+    }
+
     /// Moves a tab to `to` among all the tabs.
     pub fn move_tab(&self, id: &str, to: usize) {
         let Some(i) = self.index(id) else { return };

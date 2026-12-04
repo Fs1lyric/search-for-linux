@@ -734,22 +734,10 @@ fn actions(w: &Rc<Window>) {
         b1.export_spaces();
     });
     let b1 = b.clone();
-    let wref = win.clone();
     add(win, "import", move || {
-        let said = match crate::import::bring_over(&b1, true) {
-            Some((from, got)) => {
-                let mut s = format!(
-                    "From {from}: {} pages of history, {} bookmarks, {} passwords, {} pins.",
-                    got.history, got.bookmarks, got.passwords, got.pins
-                );
-                for t in got.trouble {
-                    s += &format!(" {t}");
-                }
-                s
-            }
-            None => "No Firefox, Zen or LibreWolf profile here to bring things over from.".into(),
-        };
-        crate::dialogs::tell(&wref, "Bring Things Over", &said);
+        // Bring things over: the sheet, where you pick the browser, the
+        // profile and what of it (ImportPanel).
+        b1.open(Some("search://import"), false);
     });
     let b1 = b.clone();
     // ⇧⌘B: the page kept, and the card off the button to name it and file
