@@ -65,6 +65,7 @@ mod live_folders;
 mod local_text;
 mod loot;
 mod markdown;
+mod me_card;
 mod media_keys;
 mod move_picked;
 mod omnibox;

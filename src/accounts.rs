@@ -156,7 +156,9 @@ impl Suggesting {
 
     fn footer(&self) -> &'static str {
         if self.contacts_only() {
-            return "From your card in Contacts";
+            // Upstream says "in Contacts"; here the card is your own vCard
+            // (me_card.rs), so the row says where it came from and no more.
+            return "From your card";
         }
         if self.logins.is_empty() {
             return "Passkeys on this computer";
@@ -195,7 +197,8 @@ pub struct State {
     lowering: Option<gtk::glib::SourceId>,
     /// The page whose accounts were last looked up for the box the caret is
     /// in: the keyring is asked once per box, not per frame of a scroll.
-    looked: Option<(String, String, bool, bool, bool)>,
+    #[allow(clippy::type_complexity)]
+    looked: Option<(String, String, bool, bool, bool, Option<(String, i64)>)>,
 }
 
 thread_local! {
@@ -322,7 +325,14 @@ impl Browser {
             .is_some_and(|a| a.to_lowercase().starts_with("http:"));
         // The same box, moved by a scroll: the list up follows it, keeping its
         // accounts and the moment it came up.
-        let key = (tab.id.clone(), host.clone(), in_the_clear, name, wide);
+        let key = (
+            tab.id.clone(),
+            host.clone(),
+            in_the_clear,
+            name,
+            wide,
+            tab.field_contact.borrow().clone(),
+        );
         if st.borrow().looked.as_ref() == Some(&key) {
             if let Some(mut up) = self.suggesting()
                 && up.tab == tab.id
@@ -355,9 +365,18 @@ impl Browser {
             kept.insert(0, k);
         }
         let known: Vec<Kept> = kept.into_iter().take(5).collect();
-        // Passkeys (Passkeys.swift) and your card (MeCard.swift) join with
-        // Part 3's ports.
-        if known.is_empty() {
+        // A box for a detail of yours: your card, if turned on and there is
+        // one (me_card.rs). Passkeys are dropped here — see DROPPED.md.
+        let (kind, box_) = match tab.field_contact.borrow().clone() {
+            Some((kind, box_)) => (Some(kind), Some(box_)),
+            None => (None, None),
+        };
+        let contacts = match &kind {
+            Some(kind) => crate::me_card::offers(kind),
+            None => Vec::new(),
+        };
+        let page = (!contacts.is_empty()).then(|| tab.page_address()).flatten();
+        if known.is_empty() && contacts.is_empty() {
             self.set_suggesting(None);
             return;
         }
@@ -367,6 +386,9 @@ impl Browser {
             && up.logins == known
             && up.name_only == name
             && up.wide == wide
+            && up.contacts == contacts
+            && up.box_ == box_
+            && up.page == page
         {
             up.spot = spot;
             self.set_suggesting(Some(up));
@@ -375,6 +397,9 @@ impl Browser {
         let mut list = Suggesting::new(&tab.id, spot, known, &host, in_the_clear);
         list.name_only = name;
         list.wide = wide;
+        list.contacts = contacts;
+        list.box_ = box_;
+        list.page = page;
         self.set_suggesting(Some(list));
     }
 
@@ -429,6 +454,56 @@ impl Browser {
         crate::vault::touch(&secret);
     }
 
+    /// One of the rows from your card: its details into the boxes of the
+    /// form, if the page is still the one it was offered on. `alone` (Shift
+    /// held as it was clicked): into the box with the caret only
+    /// (Browser.choose(_ contact:)).
+    pub fn choose_contact(&self, contact: &ContactOffer, alone: bool) {
+        let st = state(self);
+        if let Some(l) = st.borrow_mut().lowering.take() {
+            l.remove();
+        }
+        let Some(list) = self.suggesting() else {
+            return;
+        };
+        let Some(tab) = self
+            .tabs
+            .borrow()
+            .iter()
+            .find(|t| t.id == list.tab)
+            .cloned()
+        else {
+            return;
+        };
+        if crate::session::now() - list.shown <= 0.5 {
+            return;
+        }
+        self.set_suggesting(None);
+        let Some(page) = list.page.clone() else {
+            return;
+        };
+        let Some(origin) = crate::me_card::origin_of(&page) else {
+            return;
+        };
+        if tab
+            .page_address()
+            .as_deref()
+            .and_then(crate::me_card::origin_of)
+            .as_deref()
+            != Some(&origin)
+        {
+            return;
+        }
+        st.borrow_mut().picked_into = Some(tab.id.clone());
+        tab.fill_contact(
+            &contact.fields,
+            alone,
+            list.box_,
+            Some(&page),
+            !crate::design::motion::reduced(),
+        );
+    }
+
     pub fn drop_choice(&self) {
         self.set_suggesting(None);
     }
@@ -477,9 +552,10 @@ impl Browser {
         self.set_suggesting(Some(list));
         match choice {
             Choice::Login(login) => self.choose_login(&login),
-            // Passkeys and your card are signed in and filled by Part 3's
-            // Passkeys and MeCard.
-            Choice::Passkey(_) | Choice::Contact(_) => self.drop_choice(),
+            Choice::Contact(c) => self.choose_contact(&c, false),
+            // Passkeys are dropped here: WebKitGTK has no WKWebAuthn
+            // (upstream-map/DROPPED.md).
+            Choice::Passkey(_) => self.drop_choice(),
         }
         true
     }
@@ -702,9 +778,18 @@ impl AccountList {
         let click = gtk::GestureClick::new();
         let b = self.browser.clone();
         let choice = choice.clone();
-        click.connect_released(move |_, _, _, _| match &choice {
-            Choice::Login(l) => b.choose_login(l),
-            Choice::Passkey(_) | Choice::Contact(_) => b.drop_choice(),
+        let shift = click.clone();
+        click.connect_released(move |_, _, _, _| {
+            // Shift held: the box with the caret alone, not the rest of its
+            // form (Browser.choose(_:alone:)).
+            let alone = shift
+                .current_event_state()
+                .contains(gtk::gdk::ModifierType::SHIFT_MASK);
+            match &choice {
+                Choice::Login(l) => b.choose_login(l),
+                Choice::Contact(c) => b.choose_contact(c, alone),
+                Choice::Passkey(_) => b.drop_choice(),
+            }
         });
         row.add_controller(click);
         row
