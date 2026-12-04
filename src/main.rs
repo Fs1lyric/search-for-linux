@@ -50,6 +50,7 @@ mod icons;
 mod ids;
 mod image_menu;
 mod import;
+mod import_chromium;
 mod import_file;
 mod import_record;
 mod internal_pages;
