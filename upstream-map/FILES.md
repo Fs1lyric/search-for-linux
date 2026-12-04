@@ -184,15 +184,15 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B11 Import — 10 files, 5,000 lines
 
 - [x] `Import.swift` (1,653)
-- [ ] `ImportArc.swift` (354)
+- [-] `ImportArc.swift` (354)
 - [x] `ImportFile.swift` (398)
-- [ ] `ImportGeckoTabs.swift` (98)
-- [ ] `ImportPanel.swift` (680)
+- [x] `ImportGeckoTabs.swift` (98)
+- [x] `ImportPanel.swift` (680)
 - [x] `ImportRecord.swift` (60)
-- [ ] `ImportSession.swift` (347)
-- [ ] `ImportSidebars.swift` (641)
-- [ ] `ImportWebKit.swift` (317)
-- [ ] `ImportZen.swift` (452)
+- [x] `ImportSession.swift` (347)
+- [-] `ImportSidebars.swift` (641)
+- [-] `ImportWebKit.swift` (317)
+- [x] `ImportZen.swift` (452)
 
 ## B12 Settings + internal pages — 19 files, 10,560 lines
 
@@ -271,6 +271,6 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `UpdateNotice.swift` (224)
 - [-] `Updater.swift` (629)
 
-**Ported: 137 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 44.**
+**Ported: 141 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 47.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.

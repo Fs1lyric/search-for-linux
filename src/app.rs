@@ -6,22 +6,12 @@ use gtk::prelude::*;
 pub const APP_ID: &str = "app.searchbrowser.Search";
 
 pub fn run() {
-    // `--import-check`: what a bring-over would find, as counts only.
+    // `--import-check`: what a bring-over would find, as counts only —
+    // nothing is decrypted and no key is asked for (ImportPanel's counting).
     if std::env::args().any(|a| a == "--import-check") {
-        for s in crate::import::SOURCES.iter() {
-            for p in s.profiles().into_iter().take(1) {
-                let logins = std::fs::read_to_string(p.join("logins.json"))
-                    .map(|j| crate::import::sealed_logins(&j).len())
-                    .unwrap_or(0);
-                println!(
-                    "{}: history {}, bookmarks {}, pins {}, sealed logins {}",
-                    s.name,
-                    crate::import::history(&p).len(),
-                    crate::import::bookmarks(&p).len(),
-                    crate::import::zen_pins(&p).len(),
-                    logins
-                );
-            }
+        for which in crate::import_panel::installed() {
+            let seen = crate::import_panel::preview(&which, None);
+            println!("{}: {}", which.name(), crate::import_panel::detail(&which, &seen));
         }
         return;
     }

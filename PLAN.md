@@ -92,8 +92,7 @@ Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
 Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
-**Put off to the end, by the user (2026-12-03): B11 import and B13 extensions, in that order, B13
-last.** Neither is touched until everything else is through. So what is left, after the
+**B11 is done (2026-12-04). B13 extensions is last, by the user (2026-12-03).** So what is left, after the
 Browser.swift/Tab.swift sweep (upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch,
 then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, and B12's pages (Welcome, WhatsNew,
 ThemesPage, HomeWalls, HomeStickers, HomeTheme, Inspector, OptIn, HotKey, ShortcutsPage). B02's
@@ -179,9 +178,12 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   (upstream's script), page_questions ← PageQuestions (save/update question, accounts under the box),
   passwords_panel ← Passwords (every password by site, Show for fifteen seconds), me_card ← MeCard (your
   card's details under a form's boxes, from `me.vcf`). Passkeys: DROPPED.md.
-- B11: import ← Import (Mozilla half) + ImportZen: history, passwords via NSS, Zen pins. `search --import-check`
-  prints counts only. Settings › General › Bring things over runs it. Bookmarks are read but not kept
-  until B09's Bookmarks store exists.
+- B11: import ← Import's Mozilla half + ImportZen (history, bookmarks, passwords via NSS, Zen's pins),
+  import_chromium ← Import's Chromium half (bookmarks, history, extensions, passwords from the Secret
+  Service), import_session ← ImportSession (SNSS), import_gecko_tabs ← ImportGeckoTabs,
+  import_file ← ImportFile, import_record ← ImportRecord, import_panel ← ImportPanel
+  (`search://import`, native). `search --import-check` prints every browser's counts. ImportArc,
+  ImportSidebars and ImportWebKit: DROPPED.md (no Linux build of any of their browsers).
 
 - B09: bookmarks ← Bookmarks (bookmarks.json tree, merge, Ctrl+D, search://bookmarks, field rows).
 - B02: sleep ← Sleep + Closing (idle tabs sleep by Settings' pace, left-alone tabs close).
@@ -267,6 +269,34 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   drop_tab_into_strip; split.rs drop layer (SplitDropHint bands + SplitDropPreview halves) watching
   shared(); rows of a parting pair at 0.35 opacity. putAway/bringBack owed until TabPress.
   HAND-OFF: finish that wiring, then TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
+
+- 2026-12-04 (2): **B11 is done.** Seven files ported, three dropped; 141 of 220 files ported.
+  609/609 pass, and the panel was checked headless end to end against made-up profiles.
+  - **import_chromium ← Import.swift's Chromium half.** Browsers under `~/.config` and Flatpak's
+    `~/.var/app/<id>/config`, their profiles, Local State names, bookmarks, history, store
+    extensions, and the counting that prompts for nothing. The key is Linux's, not the Mac's: one
+    word in the Secret Service under the browser's own `application` attribute, AES-128-CBC under a
+    key stretched from it — **one PBKDF2 round here where the Mac does 1,003**, and `v10` meaning
+    Chromium's fallback word "peanuts" with no keyring to ask. Getting either wrong decrypts nothing.
+  - **import_session ← ImportSession.swift**, the SNSS reader field for field, with six of upstream's
+    SessionImportTests written the same way (vectors by hand, so a wrong offset fails in the test and
+    not in someone's browser). **import_gecko_tabs ← ImportGeckoTabs.swift**: the session store into
+    the same snapshot, Zen's pins left behind for its spaces.
+  - **import_panel ← ImportPanel.swift**: `search://import` is a native plate now, not HTML — the
+    browsers found, what each holds, the profile picker, switches per kind, Bring them in, and what
+    came of it. The menu item opens it instead of importing blind. **File… works** (GTK's chooser in
+    place of NSOpenPanel), from here and from the passwords panel, which closes B10's owed item.
+    Extensions are left out of the switches until B13 can install one.
+  - **A test run now reads only its own made-up profiles.** Upstream's `Chromium.base` switches under
+    `Store.testing`; the Mozilla sources here never did, so a headless check read the real Zen
+    profile's counts. Both families go through `import_chromium::base()` now.
+  - Dropped, each read in full: ImportArc, ImportSidebars (Ardia, Yab, Dia) and ImportWebKit (Safari,
+    Orion) — none of those browsers has a Linux build. **Idea, not a port:** GNOME Web (Epiphany) is
+    Linux's WebKit browser; its bookmarks are a GVDB file and its history `ephy-history.db`, so
+    reading them would be new code and belongs in its own module if it is ever wanted.
+  - New dependencies: aes, cbc, pbkdf2, sha1 (Chromium's seal). **WebKitGTK's async-function
+    arguments take no boolean** — already learnt in B10, and `fill_contact` and the panel both pass
+    numbers.
 
 - 2026-12-04: **B10 is done.** me_card ← MeCard (your own details under a form's boxes) and Passkeys in
   DROPPED.md; Passwords.swift was already ported (passwords_panel.rs) and FILES.md only hadn't been

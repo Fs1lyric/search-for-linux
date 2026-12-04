@@ -16,6 +16,20 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `AgentControl.swift`: AI features left out by the user's choice (2026-11-26).
 - `AgentTrust.swift`: AI features left out by the user's choice (2026-11-26).
 - `Passkeys.swift`: the whole file is AuthenticationServices — the Mac's credential agent asked for platform credentials, its sheet, Touch ID, iCloud Keychain, an iPhone over a QR code, and a security key through `ASAuthorizationController`. WebKitGTK exposes no WebAuthn API at all (no `WKWebAuthn`, no way to answer a page's `navigator.credentials` request from outside the engine, and nothing to ask which passkeys a site has), and Linux has no platform authenticator to ask. The engine's own WebAuthn feature is a build flag with no public entry point, so even the ceremony upstream carries itself cannot be carried here. Read in full 2026-12-04. What survives: the list under a name field keeps its passkey rows (`accounts.rs`'s `PasskeyOffered` and `Choice::Passkey`), always empty, so a passkey row is drawn the day an engine offers one; and `Forms.withoutPasskeys`, the page script that hides passkey autofill from a page, is ported and in use.
+- `ImportArc.swift`: Arc runs on macOS and Windows only — there is no Linux build, and nothing here
+  writes the `StorableSidebar.json` it reads inside a browser's own folder. Read in full 2026-12-04:
+  the file is a plain JSON reader with no Mac API in it, and the shape it feeds — spaces, pinned
+  rows, folders, favourites — is the one Zen's import already uses here (`import.rs`'s `parse_zen`),
+  so nothing of the idea is lost. If Arc ever ships for Linux, this is the file to port.
+- `ImportSidebars.swift`: the three Arc-like browsers it reads — Ardia, Yab and Dia — are macOS-only,
+  as is the Dia key it asks the keychain for. Read in full 2026-12-04. Same note as ImportArc: the
+  readers are plain JSON and would port as they stand the day any of them runs on Linux.
+- `ImportWebKit.swift`: both browsers in it are Apple's platforms' — Safari, and Orion (Kagi), which
+  ships for macOS and iOS only. Read in full 2026-12-04. Linux's WebKit browser is GNOME Web
+  (Epiphany), which keeps its bookmarks in a GVDB file and its history in `ephy-history.db`; reading
+  those would be **new code, not a port of this file**, so it is noted in PLAN.md as its own idea
+  rather than smuggled in here. Safari's own export still comes in through `import_file.rs`, which
+  is ported.
 - `ApplePasswords.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
 - `ApplePasswordsOffer.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
 - `ApplePasswordsProtocol.swift`: Mac-only (iCloud, Apple Passwords, Handoff, AppleScript, Sparkle updater, bench); dropped by the user (2026-11-26).
