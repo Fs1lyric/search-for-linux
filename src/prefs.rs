@@ -367,6 +367,9 @@ strings! {
     home_theme_raw, set_home_theme_raw = "home.theme";
     home_tuning_raw, set_home_tuning_raw = "home.tuning";
     ai_provider_raw, set_ai_provider_raw = "ai.provider";
+    // The key that raises the address field from any app (hot_key.rs),
+    // written as this keyboard says it: "Ctrl+Shift+Space".
+    launcher_key, set_launcher_key = "launcher.key";
 }
 
 enums! {

@@ -70,6 +70,10 @@ pub fn run() {
         crate::wheel_glide::follow();
         crate::screenshots::follow();
         crate::site_styles::follow();
+        crate::me_card::follow();
+        // The key that raises the field from any app, asked of the desktop's
+        // GlobalShortcuts portal (HotKey.swift, upstream's Launcher.start).
+        crate::hot_key::start();
     });
     app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {
@@ -249,6 +253,53 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 w.browser.export_pdf_to(&t, std::path::PathBuf::from(&arg));
             }
         }
+        // `say:WHAT`: one line on stderr for a headless check to read —
+        // `active` (the tab in front), `field` (the address field's state),
+        // `tabs` (every open tab, in the row's order).
+        "say" => match arg.as_str() {
+            "active" => eprintln!(
+                "say active: {} | {}",
+                w.browser.active().map(|t| t.label()).unwrap_or_default(),
+                w.browser
+                    .active()
+                    .and_then(|t| t.address())
+                    .unwrap_or_default()
+            ),
+            "field" => eprintln!(
+                "say field: editing={} switching={} typed={:?}",
+                w.browser.editing.get(),
+                w.browser.switching.get(),
+                w.browser.typed.borrow()
+            ),
+            // The rows your card put under the box the caret is in, and
+            // which box the page said it was (me_card.rs).
+            "contacts" => eprintln!(
+                "say contacts: box={:?} rows={}",
+                w.browser
+                    .active()
+                    .and_then(|t| t.field_contact.borrow().clone()),
+                w.browser
+                    .suggesting()
+                    .map(|l| l
+                        .contacts
+                        .iter()
+                        .map(|c| format!("{} ({})", c.title, c.detail))
+                        .collect::<Vec<_>>()
+                        .join(" | "))
+                    .unwrap_or_else(|| "none".into())
+            ),
+            "tabs" => eprintln!(
+                "say tabs: {}",
+                w.browser
+                    .tabs
+                    .borrow()
+                    .iter()
+                    .map(|t| t.label())
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            ),
+            _ => eprintln!("say: {arg}?"),
+        },
         // `link:URL`: an address handed over as another app would.
         "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.

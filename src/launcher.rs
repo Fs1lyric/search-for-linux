@@ -11,11 +11,13 @@
 //!
 //! Nothing is asked of a search engine while typing.
 //!
-//! Linux: no app may take a key for the whole desktop by itself (Carbon's
-//! RegisterEventHotKey). `search-for-linux --launcher` raises it, so the key
-//! is bound in the desktop's own settings (Hyprland: `bind = SHIFT, space,
-//! exec, search-for-linux --launcher`). The panel is a window titled
-//! "Search Launcher", for a window rule to float it.
+//! Linux: Carbon's RegisterEventHotKey has no equivalent, so the key is
+//! asked of the desktop's own GlobalShortcuts portal (hot_key.rs), which
+//! KDE and GNOME answer. Where no portal does, `search-for-linux --launcher`
+//! raises the field and the key is bound in the desktop's own config
+//! (Hyprland: `bind = SHIFT, space, exec, search-for-linux --launcher`).
+//! The panel is a window titled "Search Launcher", for a window rule to
+//! float it.
 
 use crate::browser::BrowserRef;
 use crate::history::{Kind, Suggestion};

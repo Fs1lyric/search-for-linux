@@ -582,7 +582,9 @@ pub fn moon_overlay(
         while let Some(c) = grid.first_child() {
             grid.remove(&c);
         }
+        let planet = planet();
         draw_moons(
+            planet.as_ref(),
             &moons,
             if visible { &moon_ids } else { &[] },
             per,
@@ -591,7 +593,7 @@ pub fn moon_overlay(
         if !visible {
             return;
         }
-        let Some(browser) = planet() else { return };
+        let Some(browser) = planet else { return };
         for (n, id) in cards.into_iter().enumerate() {
             if let Some(card) = tab_card(&browser, &id, selected.as_deref() == Some(id.as_str())) {
                 grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
@@ -602,7 +604,7 @@ pub fn moon_overlay(
 }
 
 /// A moon's card: its page, smaller than a tab's, named for its site.
-fn moon_card(id: &str, picked: bool) -> Option<gtk::Box> {
+fn moon_card(browser: Option<&BrowserRef>, id: &str, picked: bool) -> Option<gtk::Box> {
     let little = crate::little::holding(id)?;
     let tab = little.tab.clone();
     let width = 132;
@@ -631,10 +633,18 @@ fn moon_card(id: &str, picked: bool) -> Option<gtk::Box> {
     card.append(&title);
     let pick = gtk::GestureClick::new();
     let chosen = id.to_string();
+    // As with a tab's card: the switcher is finished off rather than left
+    // up behind the window brought forward (Browser.clickTabSwitcher).
+    let planet = browser.cloned();
     pick.connect_released(move |g, _, _, _| {
         g.set_state(gtk::EventSequenceState::Claimed);
-        if let Some(l) = crate::little::holding(&chosen) {
-            l.front();
+        match &planet {
+            Some(b) => b.commit_tab_switch(Some(&chosen)),
+            None => {
+                if let Some(l) = crate::little::holding(&chosen) {
+                    l.front();
+                }
+            }
         }
     });
     card.add_controller(pick);
@@ -642,7 +652,13 @@ fn moon_card(id: &str, picked: bool) -> Option<gtk::Box> {
 }
 
 /// The moons beside a grid: in even columns, up to three to a column.
-fn draw_moons(panel: &gtk::Box, moons: &[String], per: usize, selected: Option<&str>) {
+fn draw_moons(
+    browser: Option<&BrowserRef>,
+    panel: &gtk::Box,
+    moons: &[String],
+    per: usize,
+    selected: Option<&str>,
+) {
     while let Some(c) = panel.first_child() {
         panel.remove(&c);
     }
@@ -653,7 +669,7 @@ fn draw_moons(panel: &gtk::Box, moons: &[String], per: usize, selected: Option<&
     for column in moons.chunks(per.max(1)) {
         let down = gtk::Box::new(gtk::Orientation::Vertical, 6);
         for id in column {
-            if let Some(card) = moon_card(id, selected == Some(id.as_str())) {
+            if let Some(card) = moon_card(browser, id, selected == Some(id.as_str())) {
                 down.append(&card);
             }
         }
@@ -680,6 +696,7 @@ fn draw(browser: &BrowserRef, shade: &gtk::Box, grid: &gtk::Grid) {
             .map(|(_, p)| p.clone())
     }) {
         draw_moons(
+            Some(browser),
             &panel,
             if visible { &moons } else { &[] },
             per,
@@ -757,13 +774,12 @@ fn tab_card(browser: &BrowserRef, id: &str, picked: bool) -> Option<gtk::Box> {
         let pick = gtk::GestureClick::new();
         let b = browser.clone();
         let i = id.clone();
+        // A card clicked goes through commitTabSwitch, as ⌃ let go does,
+        // so a moon's card brings its small window forward rather than
+        // looking for a tab that isn't there (Browser.clickTabSwitcher).
         pick.connect_released(move |g, _, _, _| {
             g.set_state(gtk::EventSequenceState::Claimed);
-            let chosen = b.switcher.borrow_mut().finish(Some(&i));
-            b.tell(crate::browser::Event::Switcher);
-            if let Some(c) = chosen {
-                b.select(&c);
-            }
+            b.commit_tab_switch(Some(&i));
         });
         card.add_controller(pick);
         Some(card)
