@@ -1,5 +1,5 @@
-//! Port of Import.swift (the Mozilla half) and ImportZen.swift: bring things
-//! over from Firefox and Zen.
+//! Port of Import.swift's Mozilla half and ImportZen.swift: bring things
+//! over from Firefox and Zen. Its Chromium half is import_chromium.rs.
 //!
 //! History and bookmarks live in places.sqlite in each profile; saved logins
 //! in logins.json, sealed by the key in key4.db (opened through NSS, the
