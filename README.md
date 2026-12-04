@@ -80,7 +80,7 @@ Upstream's shortcuts, with ⌘ as Ctrl and ⌥ as Alt.
 
 ## How it's built
 
-One Rust module per upstream Swift file, same name in snake_case: `AddressLine.swift` → `src/address_line.rs`. Upstream's tests come over first and have to fail before the code is written. The commit it's ported from is pinned in [`UPSTREAM`](UPSTREAM), so re-syncing means bumping that and porting the diff. The rules are in [RULES.md](RULES.md), the file-by-file state in [PLAN.md](PLAN.md), and what each piece maps to in [PARTS.md](PARTS.md).
+One Rust module per upstream Swift file, same name in snake_case: `AddressLine.swift` → `src/address_line.rs`. Upstream's tests come over first and have to fail before the code is written. The commit it's ported from is pinned in [`UPSTREAM`](UPSTREAM), so re-syncing means bumping that and porting the diff. The rules are in [RULES.md](RULES.md), the file-by-file state in [PLAN.md](PLAN.md).
 
 Where a Mac API has no Linux equivalent, the replacement lives in `src/platform/` and still follows upstream's shape: AppKit views become GTK widgets, the keychain becomes the Secret Service, the media keys become MPRIS.
 
