@@ -56,3 +56,9 @@ Each entry: what was blocked, when, and what the port does instead.
   was allowed with the six B07 commits on it, and they are on GitHub. Nothing was changed to make
   that happen; the classifier simply did not stop it this time, so the four entries above describe
   what has happened, not a standing rule.
+
+- **`git push origin master` refused a fourth time (2026-12-05).** With the 18 sweep commits on
+  local master the classifier turned the push down again ("Destructive or Unwanted Actions"),
+  although the same command went through earlier the same day. The user runs
+  `git push origin master`, or adds `"Bash(git push origin master)"` to `permissions.allow` in
+  `~/.claude/settings.json`.
