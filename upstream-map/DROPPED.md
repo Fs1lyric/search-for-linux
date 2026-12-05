@@ -89,3 +89,11 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   site_notifications.rs takes, so the provider table, `WKNotificationManager…`
   and the `_processPersistentNotification…` calls are all replaced by one
   public signal (2026-12-05).
+- `RecordingIndicator.swift`'s lending half (its "phase 2"): an extension's
+  offscreen document records with nowhere WebKit counts as seen, so upstream
+  lends its page to the pill as a 2×2 point view and gives it back after
+  (`host`, `release`, `hosts`, `isLent`, `PillPanel.lend`). WebKitGTK has no
+  offscreen documents at all, so there is no page to lend and nothing in the
+  tree waiting on one. The pill itself, its lines, the ✕ and Stop are ported
+  (recording_indicator.rs); the lending comes back only if B13 ever grows
+  offscreen documents of its own (2026-12-05).

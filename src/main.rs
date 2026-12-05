@@ -107,6 +107,7 @@ mod profiles;
 mod proxy;
 mod reader;
 mod recall;
+mod recording_indicator;
 mod registrable;
 mod screenshots;
 mod scrollbars;

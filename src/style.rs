@@ -278,6 +278,10 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .strip-tab .tab-glyph { color: alpha(@greys_white_muted, 0.7); }
 .strip-tab .tab-speaker { min-width: 15px; min-height: 15px; padding: 0; border-radius: 4px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 10px; }
 .strip-tab .tab-speaker:hover { background: @greys_frame_wash; color: @search_ink; }
+/* The pill that says what is recording, and the dot it and the row wear
+   (RecordingIndicator.swift). */
+.recording-pill { background: @search_ground; border: 1px solid @search_hairline; border-radius: 18px; }
+.recording-pill label { font-size: 12.5px; color: @search_ink; }
 .strip-pin { min-width: 30px; min-height: 30px; padding: 0; border-radius: 9px; background: none; border: none; box-shadow: none; }
 .strip-pin:hover { background: @greys_white_hover; }
 .strip-pin.live { background: @greys_white_wash; }

@@ -142,7 +142,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `PointerLock.swift` (213)
 - [x] `Privacy.swift` (157)
 - [x] `Proxy.swift` (395)
-- [ ] `RecordingIndicator.swift` (249)
+- [x] `RecordingIndicator.swift` (249)
 - [x] `Shield.swift` (280)
 - [ ] `SiteCard.swift` (987)
 - [x] `SiteLocation.swift` (228)

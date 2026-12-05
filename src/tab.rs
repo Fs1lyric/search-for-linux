@@ -98,6 +98,9 @@ pub struct Tab {
     pub playing_video: Cell<bool>,
     /// The page is making a sound (WebKitGTK's is-playing-audio).
     pub noisy: Cell<bool>,
+    /// The page is recording something — the screen, the camera, the
+    /// microphone — so the row wears a dot (RecordingIndicator.swift).
+    pub recording: Cell<bool>,
     /// Paused from the player's row, and waiting for its play
     /// (Player.swift).
     pub stilled: Cell<bool>,
@@ -161,6 +164,7 @@ impl Tab {
             floating: Cell::new(false),
             playing_video: Cell::new(false),
             noisy: Cell::new(false),
+            recording: Cell::new(false),
             stilled: Cell::new(false),
             blocked_popups: RefCell::new(Vec::new()),
             popup_sites: RefCell::new(std::collections::BTreeSet::new()),
@@ -581,6 +585,7 @@ impl Tab {
         self.hand_pause();
         self.noisy.set(false);
         self.playing_video.set(false);
+        self.recording.set(false);
         // Quiet now, so the player's row lets it go (Browser.heard).
         self.tell(Change::Playing);
         let built = self.built.borrow_mut().take();
