@@ -331,6 +331,30 @@ impl TabBar {
             }
         }
 
+        // A page recording something wears a red dot, so a recording is
+        // findable in the row wherever the compositor put the pill
+        // (RecordingIndicator.swift).
+        if !editing && t.recording.get() {
+            let dot = gtk::DrawingArea::new();
+            dot.set_size_request(7, 7);
+            dot.set_valign(gtk::Align::Center);
+            dot.add_css_class("recording-dot");
+            dot.set_tooltip_text(Some("This page is recording"));
+            dot.set_draw_func(|_, cr, w, h| {
+                let r = (w.min(h) as f64) / 2.0;
+                cr.set_source_rgb(1.0, 0.27, 0.23);
+                cr.arc(
+                    w as f64 / 2.0,
+                    h as f64 / 2.0,
+                    r,
+                    0.0,
+                    std::f64::consts::TAU,
+                );
+                let _ = cr.fill();
+            });
+            b.append(&dot);
+        }
+
         // The speaker, which can be pressed, is at the end of the pill on
         // its own, and one place in under the pointer, beside the cross and
         // clear of its reach (TabPill's speaker).
