@@ -863,22 +863,24 @@ fn actions(w: &Rc<Window>) {
             v.reload_bypass_cache();
         }
     });
-    let p = page.clone();
+    // ⌘+, ⌘−, ⌘0: a step bigger or smaller, kept for the site, and back to
+    // the size every site starts at (Tab.magnify / resetZoom).
+    let b1 = b.clone();
     add(win, "zoom-in", move || {
-        if let Some(v) = p() {
-            v.set_zoom_level((v.zoom_level() * 1.1).min(3.0));
+        if let Some(t) = b1.active() {
+            t.magnify_by(1.1);
         }
     });
-    let p = page.clone();
+    let b1 = b.clone();
     add(win, "zoom-out", move || {
-        if let Some(v) = p() {
-            v.set_zoom_level((v.zoom_level() / 1.1).max(0.3));
+        if let Some(t) = b1.active() {
+            t.magnify_by(1.0 / 1.1);
         }
     });
-    let p = page.clone();
+    let b1 = b.clone();
     add(win, "zoom-reset", move || {
-        if let Some(v) = p() {
-            v.set_zoom_level(1.0);
+        if let Some(t) = b1.active() {
+            t.reset_zoom();
         }
     });
     // Search › Welcome…: the welcome's pages again (Welcome.swift).
