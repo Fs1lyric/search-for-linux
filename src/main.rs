@@ -150,6 +150,7 @@ mod video_keys;
 mod web;
 mod webmail;
 mod welcome;
+mod whats_new;
 mod wheel_glide;
 mod window_title;
 mod windows;

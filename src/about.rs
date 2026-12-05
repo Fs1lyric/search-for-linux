@@ -86,9 +86,14 @@ pub fn view() -> gtk::Widget {
     version.set_selectable(true);
     column.append(&version);
 
-    // OWED: upstream puts a What's New button here, which brings this
-    // version's card back (WhatsNew.showAgain). It goes in with
-    // WhatsNew.swift.
+    // Upstream's What's New button under the version line, which brings
+    // this version's card back (WhatsNew.showAgain).
+    if crate::whats_new::current().is_some() {
+        let button = crate::plate::quick("What's New…", crate::whats_new::show_again);
+        button.set_halign(gtk::Align::Center);
+        button.set_margin_top(10);
+        column.append(&button);
+    }
 
     let copyright = gtk::Label::new(Some(COPYRIGHT));
     copyright.add_css_class("about-copyright");

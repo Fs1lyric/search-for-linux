@@ -379,6 +379,14 @@ separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .welcome-way-picture { border-radius: 8px; }
 .welcome-way-name { font-size: 13px; color: @search_muted; }
 .welcome-way-name.on { font-weight: 500; color: @search_ink; }
+/* What's new, once after an update (WhatsNew.swift): the card over the
+   window, and every version's notes. */
+.news-over { background: alpha(black, 0.28); }
+.news-version { font-size: 14px; font-weight: 600; color: @search_ink; }
+.news-headline { font-size: 13px; color: @search_ink; }
+.news-caption { font-size: 11.5px; font-weight: 500; color: @search_muted; }
+.news-line { font-size: 12.5px; color: @search_ink; }
+.news-dot { font-size: 12.5px; color: @search_faint; }
 "#;
 
 thread_local! {

@@ -141,6 +141,8 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     foot.set_margin_bottom(40);
     root.append(&foot);
 
+    PANELS.with(|p| p.borrow_mut().push(root.clone()));
+
     let draw: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
     let redraw = {
         let draw = draw.clone();
@@ -192,6 +194,21 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
 /// Up when nothing has been seen yet, and away once it is left.
 pub fn wanted() -> bool {
     !prefs::with(|p| p.welcomed())
+}
+
+thread_local! {
+    /// The welcome over each window, for Search › Welcome…
+    /// (Browser.welcoming).
+    static PANELS: RefCell<Vec<gtk::Box>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Search › Welcome…: the four pages again, from the first.
+pub fn show_again() {
+    PANELS.with(|p| {
+        if let Some(panel) = p.borrow().last() {
+            panel.set_visible(true);
+        }
+    });
 }
 
 fn finish(root: &gtk::Box) {
