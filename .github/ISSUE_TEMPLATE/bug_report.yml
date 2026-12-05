@@ -1,0 +1,56 @@
+name: Bug report
+description: The port behaves differently from Search on the Mac, or crashes
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a port. The most useful bug report says what this did and
+        what Search on the Mac does instead — that difference is the bug.
+
+        Engine bugs (a page renders wrong, video won't play) are usually
+        WebKitGTK's and belong [there](https://bugs.webkit.org).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      placeholder: What you did, and what the browser did.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What Search does instead
+      description: If you have the Mac version, say what it does. If you don't, say what you expected.
+    validations:
+      required: false
+  - type: input
+    id: distro
+    attributes:
+      label: Distro and version
+      placeholder: Arch, Fedora 42, …
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of the three commands below.
+      value: |
+        $ pkg-config --modversion gtk4
+        $ pkg-config --modversion webkitgtk-6.0
+        $ git -C <your clone> rev-parse --short HEAD
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: terminal
+    attributes:
+      label: What it printed
+      description: Run `search-for-linux` from a terminal and paste what comes out. For a crash, the backtrace.
+      render: shell
+  - type: input
+    id: session
+    attributes:
+      label: Compositor or desktop
+      placeholder: Hyprland (Wayland), GNOME 48 (X11), …

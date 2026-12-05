@@ -1,0 +1,30 @@
+name: Something upstream has and this doesn't
+description: An upstream feature that isn't ported yet, or is only half ported
+labels: [port gap]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [PLAN.md](../../blob/master/PLAN.md) and
+        [upstream-map/FILES.md](../../blob/master/upstream-map/FILES.md)
+        first — most of what's missing is already listed there with the
+        batch it belongs to.
+  - type: input
+    id: file
+    attributes:
+      label: Upstream file
+      placeholder: BookmarksBar.swift
+  - type: textarea
+    id: what
+    attributes:
+      label: What's missing
+      description: What Search does that this doesn't, and where you ran into it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Checked
+      options:
+        - label: It isn't already in PLAN.md's hand-off lists or DROPPED.md
+        - label: It isn't a Mac-only thing (Handoff, iCloud, Passkeys, native PiP)

@@ -84,6 +84,22 @@ One Rust module per upstream Swift file, same name in snake_case: `AddressLine.s
 
 Where a Mac API has no Linux equivalent, the replacement lives in `src/platform/` and still follows upstream's shape: AppKit views become GTK widgets, the keychain becomes the Secret Service, the media keys become MPRIS.
 
+## Help, and other people
+
+- **[Discussions](https://github.com/Fs1lyric/search-for-linux/discussions)** — questions about building it, your distro, your config, or just showing what you've got running. Start here if it isn't a bug.
+- **[Issues](https://github.com/Fs1lyric/search-for-linux/issues)** — where this behaves differently from Search on the Mac, and upstream files that aren't ported yet.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — the one rule is *port, don't design*. [PLAN.md](PLAN.md)'s hand-off lists are the open work, in order.
+- **[SECURITY.md](SECURITY.md)** — it's a browser; report anything privately, not as an issue.
+- **[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)** — be decent.
+
+New browser features go [upstream](https://github.com/driceroland/Search/issues), not here. This repo only ports what Search already does.
+
+## Sponsoring
+
+If you use this, [sponsoring it](https://github.com/sponsors/Fs1lyric) pays for the time to keep porting — there are still files to go, and every upstream release is a new diff to translate.
+
+That money funds the Linux port only. Office Commun wrote Search and are not involved in this repo; if you want to support *the browser*, support them.
+
 ## Thanks
 
 To [Office Commun](https://officecommun.com) for writing [Search](https://github.com/driceroland/Search) and for putting it under MIT, which is the only reason this exists.
