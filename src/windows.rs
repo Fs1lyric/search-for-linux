@@ -423,11 +423,59 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             b.set_command_held(false);
             b.switcher.borrow_mut().cancel();
             b.tell(crate::browser::Event::Switcher);
+            // Gone to another app: a playing video is lifted out once this
+            // window is out of sight (Browser.appLeft).
+            FLOAT.with(|f| {
+                if let Some(f) = f.borrow().as_ref() {
+                    f.app_left(w.is_suspended());
+                }
+            });
+        } else {
+            // Back, and still on the tab it came from: the video goes home
+            // (Browser.appBack).
+            FLOAT.with(|f| {
+                if let Some(f) = f.borrow().as_ref() {
+                    f.app_back();
+                }
+            });
         }
+    });
+    // Out of sight while you are elsewhere — covered, minimised, on another
+    // workspace — is when the video is lifted, not the first click away
+    // (Browser's occlusion watch → outOfSight).
+    window.connect_suspended_notify(move |w| {
+        if w.is_active() || !w.is_suspended() {
+            return;
+        }
+        FLOAT.with(|f| {
+            if let Some(f) = f.borrow().as_ref() {
+                f.app_left(true);
+            }
+        });
     });
     window.present();
     ALL.with(|a| a.borrow_mut().push(w.clone()));
     w
+}
+
+/// Leaving a space: a playing video is lifted out, so it keeps playing in
+/// the space you go to (Browser.leavingSpace).
+pub fn space_float_leaving() {
+    FLOAT.with(|f| {
+        if let Some(f) = f.borrow().as_ref() {
+            f.leaving_space();
+        }
+    });
+}
+
+/// Arrived in the space the floating page belongs to: the video goes back
+/// into it (Browser.returnSpaceVideo).
+pub fn space_video_returning() {
+    FLOAT.with(|f| {
+        if let Some(f) = f.borrow().as_ref() {
+            f.return_space_video();
+        }
+    });
 }
 
 /// A page going elsewhere, or its tab closing: the question it had up is

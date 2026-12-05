@@ -314,6 +314,9 @@ impl Browser {
             return;
         }
         self.end_editing();
+        // A video playing in the space being left keeps playing, in a window
+        // of its own (Browser.leavingSpace).
+        crate::windows::space_float_leaving();
         self.save_now();
         let here = self.space.borrow().clone();
         let active = self.active().map(|t| t.id.clone());
@@ -339,6 +342,9 @@ impl Browser {
                 self.tell(Event::Tabs);
             }
         }
+        // The floating page belongs to the space arrived in: its video goes
+        // back into it (Browser.returnSpaceVideo).
+        crate::windows::space_video_returning();
         // The field, over the space arrived in: empty, and holding the keys,
         // so typing goes to it rather than to the page left behind
         // (Spaces.switchSpace's editing / typed / askFocus).
