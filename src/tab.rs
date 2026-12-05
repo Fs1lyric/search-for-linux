@@ -327,6 +327,9 @@ impl Tab {
                         // or its cookies has gone: its question goes with it
                         // (Browser.cancelDisplay).
                         crate::windows::settle_questions(&t.id);
+                        // The size this site was last read at (Tab.
+                        // applyRememberedZoom).
+                        t.apply_remembered_zoom();
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
@@ -403,6 +406,86 @@ impl Tab {
     /// The address of the page actually on screen.
     pub fn page_address(&self) -> Option<String> {
         self.committed.borrow().clone().or_else(|| self.address())
+    }
+
+    /// How much bigger the page is drawn. Not a glass over the rendered page
+    /// — the page is laid out again at this size, so text stays as sharp at
+    /// 200% as it was at 100% (Tab.zoom).
+    pub fn zoom(&self) -> f64 {
+        self.built().map(|v| v.zoom_level()).unwrap_or(1.0)
+    }
+
+    /// The size every site starts at: Settings › Appearance › Page zoom
+    /// (Tab.defaultZoom).
+    pub fn default_zoom() -> f64 {
+        crate::prefs::with(|p| p.page_zoom())
+    }
+
+    /// Drawn at `value`, within what a page may be drawn at, and kept for
+    /// the site (Tab.magnify(to:)).
+    pub fn magnify_to(&self, value: f64) {
+        let Some(view) = self.built() else { return };
+        let wanted = value.clamp(0.4, 3.0);
+        if (wanted - view.zoom_level()).abs() <= 0.004 {
+            return;
+        }
+        view.set_zoom_level(wanted);
+        self.remember_zoom();
+        self.tell(Change::Address);
+    }
+
+    /// ⌘+ and ⌘−: a step bigger or smaller (Tab.magnify(by:)).
+    pub fn magnify_by(&self, factor: f64) {
+        self.magnify_to(self.zoom() * factor);
+    }
+
+    /// ⌘0: back to the size every site starts at (Tab.resetZoom).
+    pub fn reset_zoom(&self) {
+        self.magnify_to(Self::default_zoom());
+    }
+
+    /// The size this site is read at, kept under its host; the usual size
+    /// keeps nothing, so changing the default moves every site that was
+    /// never set by hand. Never for a private tab, whose reading says no
+    /// more than its history does (Tab.rememberZoom).
+    pub fn remember_zoom(&self) {
+        if self.shy {
+            return;
+        }
+        let Some(host) = self
+            .address()
+            .and_then(|a| url::Url::parse(&a).ok())
+            .and_then(|u| u.host_str().map(String::from))
+        else {
+            return;
+        };
+        let key = format!("zoom.{host}");
+        let s = crate::store::settings();
+        let zoom = self.zoom();
+        if (zoom - Self::default_zoom()).abs() < 0.01 {
+            s.remove(&key);
+        } else {
+            s.set(&key, zoom);
+        }
+    }
+
+    /// The size this site was last read at, as its page comes in
+    /// (Tab.applyRememberedZoom).
+    pub fn apply_remembered_zoom(&self) {
+        let Some(view) = self.built() else { return };
+        let host = self
+            .address()
+            .and_then(|a| url::Url::parse(&a).ok())
+            .and_then(|u| u.host_str().map(String::from));
+        let Some(host) = host else { return };
+        let kept = crate::store::settings()
+            .object(&format!("zoom.{host}"))
+            .and_then(|v| v.as_f64())
+            .unwrap_or_else(Self::default_zoom);
+        if (kept - view.zoom_level()).abs() <= 0.004 {
+            return;
+        }
+        view.set_zoom_level(kept);
     }
 
     /// The page committed in this tab, if one ever was (Tab.committed).
@@ -1451,6 +1534,42 @@ mod tests {
     fn same_pages() {
         assert!(same_page("https://a.com/", "https://A.com#top"));
         assert!(!same_page("https://a.com/x", "https://a.com/y"));
+    }
+
+    /// The size a site is read at is kept under its host, and the usual size
+    /// keeps nothing (Tab.rememberZoom / applyRememberedZoom).
+    #[test]
+    fn a_sites_reading_size_is_kept_under_its_host() {
+        crate::move_picked::tests::on_webkit(|| {
+            let s = crate::store::settings();
+            let was = crate::prefs::with(|p| p.page_zoom());
+            crate::prefs::with(|p| p.set_page_zoom(1.0));
+            let t = Tab::new(false, "test-zoom");
+            t.restore("https://zoom.example/a", "A", None);
+            let _ = t.web();
+            t.magnify_to(1.5);
+            assert!((t.zoom() - 1.5).abs() < 0.001);
+            assert_eq!(
+                s.object("zoom.zoom.example").and_then(|v| v.as_f64()),
+                Some(1.5)
+            );
+            // Another page of the same site opens at that size.
+            let other = Tab::new(false, "test-zoom");
+            other.restore("https://zoom.example/b", "B", None);
+            let _ = other.web();
+            other.apply_remembered_zoom();
+            assert!((other.zoom() - 1.5).abs() < 0.001);
+            // Back to the size every site starts at: nothing is kept.
+            t.reset_zoom();
+            assert!(s.object("zoom.zoom.example").is_none());
+            // A private tab keeps nothing.
+            let shy = Tab::new(true, "test-zoom");
+            shy.restore("https://shy.example/", "S", None);
+            let _ = shy.web();
+            shy.magnify_to(1.5);
+            assert!(s.object("zoom.shy.example").is_none());
+            crate::prefs::with(|p| p.set_page_zoom(was));
+        });
     }
 }
 
