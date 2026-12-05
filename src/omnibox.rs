@@ -254,6 +254,11 @@ impl Omnibox {
     /// The rows under the field for what is typed: open tabs, then pages
     /// from history; the empty field offers the most recent pages.
     fn offer(&self, typed: &str) {
+        // The question has changed: the grey ending of the last answer goes,
+        // so backspace takes it away rather than growing it back, and the
+        // switcher's and a site's lists never carry one
+        // (Browser.stopCompleting, guess's `ending = nil`).
+        self.stop_completing();
         let mut offers: Vec<Suggestion> = vec![];
         let needle = history::stripped(typed);
         // The switcher: every open tab of this space whose name or address

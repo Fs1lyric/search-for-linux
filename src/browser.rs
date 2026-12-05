@@ -782,6 +782,15 @@ impl Browser {
         }
     }
 
+    /// Put the cursor back in the field, from wherever asked
+    /// (Browser.askFocus). The field draws itself again and takes the
+    /// keyboard; with no field on screen there is nothing to ask.
+    pub fn ask_focus(&self) {
+        if self.editing.get() || self.active().is_none_or(|t| t.is_blank()) {
+            self.tell(Event::Field);
+        }
+    }
+
     /// ⌘L: the field, over the page, holding its address.
     pub fn edit_address(&self) {
         self.switching.set(false);
