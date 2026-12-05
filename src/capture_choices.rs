@@ -138,6 +138,23 @@ pub fn choice(kind: Kind, origin: &str) -> Choice {
     }
 }
 
+/// Settings › Privacy › Forget choices: every site's camera, microphone,
+/// location and notification answer taken back, and the sites whose videos
+/// were kept out of the floating window with them
+/// (Browser.forgetCaptureChoices).
+pub fn forget_all() -> usize {
+    let s = crate::store::settings();
+    let gone: Vec<String> = s
+        .keys()
+        .into_iter()
+        .filter(|k| k.starts_with("capture.") || k.starts_with("nofloat."))
+        .collect();
+    for k in &gone {
+        s.remove(k);
+    }
+    gone.len()
+}
+
 /// A row of the card's Site Permissions: Ask takes the answer back, Allow
 /// and Refuse write it under every spelling (upstream's
 /// `Browser.setSitePermission`).
@@ -280,5 +297,26 @@ mod tests {
             said.contains("see you were there"),
             "a yes also lets it know you were on this page"
         );
+    }
+
+    #[test]
+    fn forget_choices_takes_back_every_site_answer_and_leaves_the_rest() {
+        let s = crate::store::settings();
+        remember(Kind::Camera, "https://one.example", true);
+        remember(Kind::Notifications, "https://two.example", false);
+        crate::float::grounded::set(true, "three.example");
+        s.set("field.top", "1");
+        assert!(forget_all() >= 3);
+        assert_eq!(choice(Kind::Camera, "https://one.example"), Choice::Ask);
+        assert_eq!(
+            choice(Kind::Notifications, "https://two.example"),
+            Choice::Ask
+        );
+        assert!(!crate::float::grounded::holds("three.example"));
+        assert!(
+            s.object("field.top").is_some(),
+            "nothing else in settings is touched"
+        );
+        s.remove("field.top");
     }
 }

@@ -50,6 +50,9 @@ fn button(id: &str) -> Option<(&'static str, &'static str)> {
         "general.import" => ("Bring Over…", "import"),
         "general.exportSpaces" => ("Export Spaces…", "export-spaces"),
         "clear.history" | "privacy.clearHistory" => ("Clear History", "clear-history"),
+        // Every site's camera, microphone, location and notification answer
+        // taken back (Settings.swift's "privacy.forget").
+        "privacy.forget" => ("Forget choices", "forget-choices"),
         _ => return None,
     })
 }

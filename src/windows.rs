@@ -859,6 +859,13 @@ fn actions(w: &Rc<Window>) {
         crate::icons::with(|f| f.forget_all());
         let _ = &b1;
     });
+    let b1 = b.clone();
+    add(win, "forget-choices", move || {
+        let gone = crate::capture_choices::forget_all();
+        if gone > 0 {
+            b1.announce("Camera, microphone, location and notification choices forgotten");
+        }
+    });
     let w2 = win.clone();
     crate::settings::on_action(move |a| {
         let _ = gtk::prelude::WidgetExt::activate_action(&w2, &format!("win.{a}"), None);
