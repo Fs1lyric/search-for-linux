@@ -101,6 +101,10 @@ pub struct Tab {
     /// The page is recording something — the screen, the camera, the
     /// microphone — so the row wears a dot (RecordingIndicator.swift).
     pub recording: Cell<bool>,
+    /// The page fetched something over plain http (WebKitGTK's
+    /// insecure-content-detected), which the site card says in place of
+    /// upstream's `hasOnlySecureContent`.
+    pub insecure_content: Cell<bool>,
     /// Paused from the player's row, and waiting for its play
     /// (Player.swift).
     pub stilled: Cell<bool>,
@@ -165,6 +169,7 @@ impl Tab {
             playing_video: Cell::new(false),
             noisy: Cell::new(false),
             recording: Cell::new(false),
+            insecure_content: Cell::new(false),
             stilled: Cell::new(false),
             blocked_popups: RefCell::new(Vec::new()),
             popup_sites: RefCell::new(std::collections::BTreeSet::new()),
@@ -488,6 +493,7 @@ impl Tab {
         *self.failure.borrow_mut() = None;
         *self.icon.borrow_mut() = None;
         *self.pending.borrow_mut() = None;
+        self.insecure_content.set(false);
         // One of Search's own pages drawn natively: the tab holds no web
         // view while it shows one (InternalPages.swift).
         if let Some(page) =
@@ -503,6 +509,15 @@ impl Tab {
         self.tell(Change::Title);
         let view = self.web();
         let url = url.to_string();
+        // Whether this site may play sound by itself, decided as the page
+        // loads, as WebKit decides it (Tab.swift's Autoplay).
+        if let Some(settings) = webkit6::prelude::WebViewExt::settings(&view) {
+            use webkit6::prelude::SettingsExt;
+            settings.set_media_playback_requires_user_gesture(autoplay::requires_gesture(
+                Some(&url),
+                self.shy,
+            ));
+        }
         crate::shield::when_ready(move || view.load_uri(&url));
     }
 
@@ -1174,6 +1189,15 @@ impl Tab {
         self.in_search("window.__officeVeil && window.__officeVeil.off()");
     }
 
+    /// The page again, as the window's Reload does: the site card's
+    /// blocker line reloads, since the blocker is decided for a page as it
+    /// starts (#861).
+    pub fn reload(&self) {
+        if let Some(view) = self.built() {
+            view.reload();
+        }
+    }
+
     /// ⇧⌘R: reading mode on (the article, under upstream's sheet), or off
     /// (the page again).
     pub fn toggle_reader(&self, done: impl FnOnce(bool) + 'static) {
@@ -1410,5 +1434,45 @@ mod tests {
     fn same_pages() {
         assert!(same_page("https://a.com/", "https://A.com#top"));
         assert!(!same_page("https://a.com/x", "https://a.com/y"));
+    }
+}
+
+/// Port of Tab.swift's `enum Autoplay`: the sites allowed to play sound by
+/// themselves, said on the site card's "Play Sound by Itself" line. Off
+/// keeps nothing, as a site at the usual zoom keeps nothing.
+///
+/// WebKit fixes the policy as a page loads, which is why the card's line
+/// says "from the next page" once it is flipped: `requires_gesture` is read
+/// where a page is sent somewhere (`Tab::go`), not here.
+pub mod autoplay {
+    fn key(host: &str) -> String {
+        format!("autoplay.{host}")
+    }
+
+    pub fn allowed(host: &str) -> bool {
+        crate::store::settings().bool(&key(host))
+    }
+
+    pub fn set(on: bool, host: &str) {
+        if on {
+            crate::store::settings().set(&key(host), true);
+        } else {
+            crate::store::settings().remove(&key(host));
+        }
+    }
+
+    /// Whether a page at `url` must be clicked before it plays: what
+    /// Settings › Videos wait for a click says, unless this site is one you
+    /// allowed. A private tab is never one of them, as upstream's `apply`
+    /// leaves `shy` out of the allowing.
+    pub fn requires_gesture(url: Option<&str>, shy: bool) -> bool {
+        let waits = crate::web::waits_for_play();
+        if !waits || shy {
+            return waits;
+        }
+        let host = url
+            .and_then(|u| url::Url::parse(u).ok())
+            .and_then(|u| u.host_str().map(String::from));
+        !host.is_some_and(|h| allowed(&h))
     }
 }

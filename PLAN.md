@@ -96,10 +96,21 @@ Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
 Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
-**B09, B11 and B12 are all done (B11 2026-12-04, B12 and B09 2026-12-05). B13 extensions is last,
-by the user (2026-12-03).** So what is left, after the Browser.swift/Tab.swift sweep
-(upstream-map/SWEEP.md), is B07's tail (merge the part3 branch, then SiteCard). B02's Twins waits
-on more than one window, B14 and B15 are dropped.
+**B07, B09, B11 and B12 are all done (B11 2026-12-04, B09, B12 and B07 2026-12-05). B13
+extensions is last, by the user (2026-12-03).** The part3 branch turned out to be in master
+already (`git log origin/part3 ^master` is empty), so B07's tail was its five open files, all
+ported on 2026-12-05: proxy ← Proxy, client_certificates ← ClientCertificates,
+site_notifications ← Notifications, recording_indicator ← RecordingIndicator, site_card ← SiteCard.
+So what is left is the Browser.swift/Tab.swift sweep (upstream-map/SWEEP.md: A4–A11 untouched) and
+B13. B02's Twins waits on more than one window, B14 and B15 are dropped.
+
+B07's own leftovers, all noted where they are: a client certificate's identities are files in
+`certificates/` rather than keychain items, and the site's list of acceptable authorities is not
+handed over by WebKitGTK, so every identity of yours is offered (client_certificates.rs);
+a service worker's `getNotifications()` and `clients.openWindow()`, and the whole of
+`PageNotifications`, have no WebKitGTK way in (DROPPED.md); the pill's lending half went with
+upstream's offscreen documents (DROPPED.md), and where the pill sits is the compositor's to say;
+the site card's extension lines wait on B13, as does `ExtensionCapture` feeding the pill.
 
 B12's own leftovers, all noted where they are: the welcome's iCloud/Handoff card and What's New's
 two leading switches went with the Mac (DROPPED.md); the Web Inspector's coat and its console and

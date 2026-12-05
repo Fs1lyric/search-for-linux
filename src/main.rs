@@ -119,6 +119,7 @@ mod shortcuts;
 mod shortcuts_page;
 mod side;
 mod side_panel;
+mod site_card;
 mod site_location;
 mod site_notifications;
 mod site_search;

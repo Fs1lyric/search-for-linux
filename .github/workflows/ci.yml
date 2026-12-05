@@ -57,6 +57,11 @@ jobs:
           shot switcher  'url:https://example.com;wait:12;cmd:new-tab;wait:2;cmd:search-tabs;wait:2'
           shot settings  'url:https://example.com;wait:12;cmd:settings;wait:3'
           shot history   'url:https://example.com;wait:12;cmd:history;wait:3'
+          # The site card is a popover, which a window's own snapshot can't
+          # see: shotx takes the whole screen (SiteCard.swift).
+          SEARCH_PROBE=site-card SEARCH_SYSTEM_DARK=1 \
+          SEARCH_OPEN='url:https://example.com;wait:12;cmd:site-card;wait:3;shotx:shots/site-card.png;quit' \
+            tools/headless.sh ./target/release/search || true
           ls -la shots
 
       - uses: actions/upload-artifact@v4

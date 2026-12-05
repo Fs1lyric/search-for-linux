@@ -170,6 +170,11 @@ pub struct Browser {
     pub space_list: RefCell<Vec<crate::spaces::Space>>,
     /// What the window does to every page as it is built.
     pub page_hook: RefCell<Option<Rc<dyn Fn(&TabRef, &webkit6::WebView)>>>,
+    /// Where the site card hangs from, for a tab id: its row in the column
+    /// or the strip, or its pin's square (SiteCard.swift's `squares`, which
+    /// exists because SwiftUI gives upstream no widget to hang it from).
+    #[allow(clippy::type_complexity)]
+    pub site_card_anchor: RefCell<Box<dyn Fn(&str) -> Option<gtk::Widget>>>,
     pub splits: RefCell<Vec<crate::split::TabSplit>>,
     /// Each other space's tabs, put aside as they were, and the one in front.
     pub parked: RefCell<std::collections::HashMap<String, (Vec<TabRef>, Option<String>)>>,
@@ -254,6 +259,7 @@ impl Browser {
             saving: Cell::new(false),
             space_list: RefCell::new(crate::spaces::read_profile(&profile)),
             page_hook: RefCell::new(None),
+            site_card_anchor: RefCell::new(Box::new(|_| None)),
             snapping: std::cell::Cell::new(false),
             snap_tab: RefCell::new(None),
             splits: RefCell::new(Vec::new()),
