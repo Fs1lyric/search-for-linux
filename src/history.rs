@@ -71,6 +71,16 @@ impl Kind {
     }
 }
 
+impl Suggestion {
+    /// Whether this row may be picked while typing, for Settings › Browsing ›
+    /// Return takes the top suggestion (Suggestion.canBePickedWhileTyping):
+    /// only a place, only with no grey ending after the caret, and never
+    /// when what is typed is itself an address — that goes where it says.
+    pub fn can_be_picked_while_typing(&self, typed: &str, ending: Option<&str>) -> bool {
+        ending.is_none() && self.kind.is_place() && crate::address::url(typed).is_none()
+    }
+}
+
 /// A row of the History panel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trace {
@@ -827,5 +837,30 @@ mod tests {
         assert_eq!(counts.get("reddit.com"), Some(&4));
         assert_eq!(counts.get("google.com/maps"), Some(&1));
         assert_eq!(counts.get("example.com"), None);
+    }
+
+    fn offer(kind: Kind, url: &str) -> Suggestion {
+        Suggestion {
+            key: url.to_string(),
+            title: String::new(),
+            url: url.to_string(),
+            kind,
+            tab: None,
+        }
+    }
+
+    #[test]
+    fn only_a_place_with_no_ending_is_picked_while_typing() {
+        let place = offer(Kind::Visited, "https://example.com/");
+        assert!(place.can_be_picked_while_typing("exa", None));
+        // A grey ending after the caret already says where Return goes.
+        assert!(!place.can_be_picked_while_typing("exa", Some("mple.com")));
+        // An address typed out goes where it says.
+        assert!(!place.can_be_picked_while_typing("https://other.test/", None));
+        // A search on top is what Return does anyway; a command keeps Return.
+        assert!(!offer(Kind::Search, "https://g.test/?q=a").can_be_picked_while_typing("a", None));
+        assert!(
+            !offer(Kind::Suggested, "https://g.test/?q=a").can_be_picked_while_typing("a", None)
+        );
     }
 }
