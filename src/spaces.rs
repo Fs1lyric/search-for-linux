@@ -339,6 +339,15 @@ impl Browser {
                 self.tell(Event::Tabs);
             }
         }
+        // The field, over the space arrived in: empty, and holding the keys,
+        // so typing goes to it rather than to the page left behind
+        // (Spaces.switchSpace's editing / typed / askFocus).
+        self.editing.set(self.active().is_none_or(|t| t.is_blank()));
+        self.typed.borrow_mut().clear();
+        // A row read from its file just now may hold tabs whose time ran out
+        // while it wasn't in memory (Closing.swift).
+        self.close_left_alone();
+        self.ask_focus();
         self.tell(Event::Space);
     }
 
