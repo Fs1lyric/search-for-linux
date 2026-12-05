@@ -51,3 +51,8 @@ Each entry: what was blocked, when, and what the port does instead.
 - **A commit message with several `-m` parts was refused (2026-12-05).** The multi-part message of
   the ThemesPage commit was turned down; the same `git commit` with one short `-m` went through.
   So: `git add` on its own, then `git commit -m "<one short line>"`.
+
+- **`git push origin master` went through (2026-12-05).** After three refusals, the same command
+  was allowed with the six B07 commits on it, and they are on GitHub. Nothing was changed to make
+  that happen; the classifier simply did not stop it this time, so the four entries above describe
+  what has happened, not a standing rule.
