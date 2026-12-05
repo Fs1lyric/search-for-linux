@@ -345,10 +345,17 @@ separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .theme-thumb.empty { background: @search_wash; color: @search_muted; font-size: 12px; }
 .theme-card { padding: 3px; border-radius: 13px; background: transparent; box-shadow: none; }
 .theme-card:hover { background: @search_hover; }
-.theme-card.on { box-shadow: inset 0 0 0 2.5px @search_ink; }
+.theme-ring { padding: 3px; border-radius: 13px; }
+.theme-ring.on { box-shadow: inset 0 0 0 2.5px @search_ink; }
 .theme-card-name { font-size: 11.5px; color: @search_muted; }
 .theme-card-name.on { font-weight: 500; color: @search_ink; }
 .theme-knob { font-size: 12px; color: @search_muted; }
+/* SwiftUI's segmented Picker, which GTK has as linked toggle buttons: the
+   chosen segment in the ink, the rest readable rather than washed out
+   (the Themes page's families, the welcome's Tabs wear and its browsers). */
+.segmented button { background: @search_wash; background-image: none; box-shadow: none; border: 1px solid @search_hairline; color: @search_muted; font-size: 12px; padding: 4px 12px; min-height: 0; text-shadow: none; }
+.segmented button:hover { background: @search_hover; color: @search_ink; }
+.segmented button:checked { background: @search_ink; color: @search_ground; border-color: @search_ink; }
 /* News by email (OptIn.swift): the field, the hint under it, the tick on
    a thank-you and the line a failure leaves. */
 .optin-field, .optin-field text { background: @search_wash; color: @search_ink; font-size: 12.5px; }

@@ -189,7 +189,7 @@ fn body(family: Family, width: i32, redraw: impl Fn() + Clone + 'static) -> Vec<
     let mut out: Vec<gtk::Widget> = vec![];
     match family {
         Family::Off => {
-            let l = crate::plate::foot_text("The blank tab stays plain.", true);
+            let l = crate::plate::foot_text("The blank tab stays plain.", false);
             l.set_xalign(0.0);
             out.push(l.upcast());
         }
@@ -411,7 +411,12 @@ fn preview(theme: Theme, tuning: Option<Tuning>) -> gtk::Widget {
 /// its name under.
 fn card(title: &str, on: bool, preview: gtk::Widget, act: impl Fn() + 'static) -> gtk::Widget {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    column.append(&preview);
+    // Upstream rings the preview, with the name below it outside the ring.
+    let ring = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    ring.add_css_class("theme-ring");
+    ring.set_halign(gtk::Align::Center);
+    ring.append(&preview);
+    column.append(&ring);
     let name = gtk::Label::new(Some(title));
     name.add_css_class("theme-card-name");
     column.append(&name);
@@ -420,7 +425,7 @@ fn card(title: &str, on: bool, preview: gtk::Widget, act: impl Fn() + 'static) -
     button.add_css_class("theme-card");
     button.add_css_class("flat");
     if on {
-        button.add_css_class("on");
+        ring.add_css_class("on");
         name.add_css_class("on");
     }
     button.set_tooltip_text(Some(title));

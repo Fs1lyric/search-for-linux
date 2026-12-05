@@ -239,8 +239,13 @@ fn welcome_page() -> gtk::Widget {
     // The mark alone, at the height the page wants — no plate behind it,
     // the same as everywhere else it's drawn.
     let mark = gtk::DrawingArea::new();
-    mark.set_content_width(72);
-    mark.set_content_height((72.0 * 0.56) as i32);
+    // Upstream's Plate(size: 72): the mark at 0.56 of that height, as
+    // wide as its own canvas makes it.
+    let high = 72.0 * 0.56;
+    mark.set_content_height(high as i32);
+    mark.set_content_width(
+        (high * crate::design::logomark::CANVAS.0 / crate::design::logomark::CANVAS.1).ceil() as i32,
+    );
     mark.set_halign(gtk::Align::Center);
     mark.set_draw_func(|_, cr, w, h| {
         let ink = crate::design::palette::INK.get(crate::style::dark());
@@ -293,6 +298,7 @@ fn bring(
         if sources.len() > 1 {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             row.add_css_class("linked");
+            row.add_css_class("segmented");
             row.set_halign(gtk::Align::Start);
             let mut first: Option<gtk::ToggleButton> = None;
             for which in &sources {
@@ -495,6 +501,7 @@ fn hold(state: &Rc<State>, redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
     wear.append(&says);
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     row.add_css_class("linked");
+    row.add_css_class("segmented");
     let mut first: Option<gtk::ToggleButton> = None;
     for g in prefs::Glyph::ALL.iter().copied() {
         let b = gtk::ToggleButton::with_label(g.title());
