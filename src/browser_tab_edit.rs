@@ -600,4 +600,23 @@ mod tests {
             assert!(t[0].address().is_some(), "and it keeps its address");
         });
     }
+
+    #[test]
+    fn a_link_out_of_a_grouped_page_joins_its_group() {
+        on_webkit(|| {
+            let (b, t) = browser();
+            let group = b.add_tab_group(&t[0]);
+            assert_eq!(t[0].group_id.borrow().clone(), Some(group.clone()));
+            b.set_active_for_test(&t[0].id);
+            let opened = b.open(Some("https://linked.example/"), true);
+            assert_eq!(
+                opened.group_id.borrow().clone(),
+                Some(group.clone()),
+                "the link's tab is in the group its page is in"
+            );
+            // A new tab of its own belongs to no group.
+            let fresh = b.open(None, false);
+            assert_eq!(fresh.group_id.borrow().clone(), None);
+        });
+    }
 }

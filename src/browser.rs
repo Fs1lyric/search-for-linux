@@ -617,6 +617,25 @@ impl Browser {
         } else {
             self.place_for_new()
         };
+        // A link opened out of a page in a group joins that group, open or
+        // folded away (Browser.openClicked / open's groupID). The group
+        // unfolds, so the tab is not hidden the moment it is made.
+        if url.is_some()
+            && crate::browser_tab_groups::uses_tab_groups()
+            && !tab.shy
+            && let Some(source) = source.as_ref()
+            && let Some(group) = self.group_of(source)
+        {
+            *tab.group_id.borrow_mut() = Some(group.clone());
+            if let Some(g) = self
+                .tab_groups
+                .borrow_mut()
+                .iter_mut()
+                .find(|g| g.id == group)
+            {
+                g.collapsed = false;
+            }
+        }
         self.tabs.borrow_mut().insert(at, tab.clone());
         if (behind || beside) && url.is_some() {
             self.note_link(&tab, source.as_ref());
