@@ -97,3 +97,23 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   tree waiting on one. The pill itself, its lines, the ✕ and Stop are ported
   (recording_indicator.rs); the lending comes back only if B13 ever grows
   offscreen documents of its own (2026-12-05).
+- The sweep's **A11** (`readRoot`, `spelledBroad`, `broad`, `sameItem`,
+  `isVolume`): WebKit reads a file only when told which folder a `file://`
+  page may read from, and upstream works out the widest safe folder for it
+  (never the home folder, a disk or a volume). WebKitGTK scopes no such
+  access — `webkit_web_view_load_uri` on a `file://` page reads its
+  neighbours already — so there is no read root to compute and nothing in the
+  tree waiting on one (2026-12-05).
+- The sweep's `takeFiles` / `leaveFiles` (A12's neighbours): which window of a
+  profile owns the session files while several are open. One window here, so
+  the files are always this window's (2026-12-05).
+- `pickedSplit`'s pinned-pair half, `mapScroll`, `unpicture`, `ownFloater`,
+  `picture`: macOS's own picture-in-picture and the spaces map's scroll.
+  WebKitGTK has no native PiP (float.rs moves the page itself instead), and
+  the map has no scroll of its own here (2026-12-05).
+- `holdForFirstFrame` / `showFirstFrame` / `uncover`: WebKit reports a page's
+  first frame through a private rendering-progress selector, and upstream
+  fades the view in on it. WebKitGTK reports no such frame; the view is
+  mapped when it has something to draw (2026-12-05).
+- `fillCode` and the rest of the one-time-code half: the codes come from
+  Apple Messages, which is bucket B's Apple Passwords (2026-12-05).
