@@ -241,6 +241,11 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let b = browser.clone();
     motion.connect_motion(move |_, x, y| crate::tab_drag::shared().moved(&b, x, y));
     over.add_controller(motion);
+    // The first time: four short pages over the whole window, away once
+    // they are left or skipped (Welcome.swift).
+    if crate::welcome::wanted() {
+        over.add_overlay(&crate::welcome::panel(&browser));
+    }
     let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), &over);
     FOLD.with(|f| *f.borrow_mut() = Some(fold));
 

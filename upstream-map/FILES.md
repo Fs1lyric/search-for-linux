@@ -213,7 +213,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `Shortcuts.swift` (669)
 - [x] `ShortcutsPage.swift` (256)
 - [ ] `ThemesPage.swift` (325)
-- [ ] `Welcome.swift` (603)
+- [x] `Welcome.swift` (603)
 - [ ] `WhatsNew.swift` (1,022)
 
 ## B13 Extensions — 19 files, 15,792 lines
