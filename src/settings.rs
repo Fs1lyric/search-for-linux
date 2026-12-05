@@ -454,6 +454,277 @@ document.querySelectorAll('.card').forEach(c=>{{const any=[...c.children].some(r
     )
 }
 
+// MARK: - Set Up Like Arc (SettingsIndex.swift's `extension Preferences`)
+
+/// How the tabs are held, as one choice over the three keys it is made of
+/// (TabsLayout).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TabsLayout {
+    Top,
+    Left,
+    Right,
+    Icons,
+}
+
+pub fn tabs_layout() -> TabsLayout {
+    prefs::with(|p| {
+        if !p.sidebar() {
+            TabsLayout::Top
+        } else if p.side_icons() {
+            TabsLayout::Icons
+        } else if p.side_position() == prefs::SidebarPosition::Right {
+            TabsLayout::Right
+        } else {
+            TabsLayout::Left
+        }
+    })
+}
+
+pub fn set_tabs_layout(now: TabsLayout) {
+    prefs::with(|p| match now {
+        TabsLayout::Top => p.set_sidebar(false),
+        TabsLayout::Icons => {
+            p.set_side_icons(true);
+            p.set_sidebar(true);
+        }
+        TabsLayout::Left | TabsLayout::Right => {
+            p.set_side_position(if now == TabsLayout::Right {
+                prefs::SidebarPosition::Right
+            } else {
+                prefs::SidebarPosition::Left
+            });
+            p.set_side_icons(false);
+            p.set_sidebar(true);
+        }
+    })
+}
+
+/// When the video floats out on its own (FloatOwn), over the two keys.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FloatOwn {
+    Never,
+    Tabs,
+    TabsOrApps,
+}
+
+pub fn float_own() -> FloatOwn {
+    prefs::with(|p| {
+        if p.floats_away() {
+            FloatOwn::TabsOrApps
+        } else if p.floats_on_leave() {
+            FloatOwn::Tabs
+        } else {
+            FloatOwn::Never
+        }
+    })
+}
+
+pub fn set_float_own(now: FloatOwn) {
+    prefs::with(|p| {
+        p.set_floats_on_leave(now != FloatOwn::Never);
+        p.set_floats_away(now == FloatOwn::TabsOrApps);
+    })
+}
+
+/// What Set Up Like Arc found before it, so Undo can put it back
+/// (Preferences.ArcSetup). The pins' two raw keys are kept as they were,
+/// unwritten included, so Undo puts back the exact choice.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArcSetup {
+    /// The three keys the tabs' layout is made of, so Undo puts back the
+    /// side and icons a top layout kept underneath.
+    pub side: (bool, bool, prefs::SidebarPosition),
+    pub spaces: bool,
+    pub rows: bool,
+    pub keep: (Option<bool>, Option<bool>),
+    pub floating: bool,
+    /// Arc's habits: tabs that close themselves, the video that floats
+    /// out, swipe back closing a link's tab, and peek.
+    pub life: prefs::TabLife,
+    pub float: (bool, bool),
+    pub swipe_closes: bool,
+    pub peek: (bool, prefs::PeekClick),
+}
+
+pub fn arc_snapshot() -> ArcSetup {
+    prefs::with(|p| ArcSetup {
+        side: (p.sidebar(), p.side_icons(), p.side_position()),
+        spaces: p.uses_spaces(),
+        rows: p.lists_pins(),
+        keep: (
+            crate::store::settings()
+                .object("pins.home")
+                .and_then(|v| v.as_bool()),
+            crate::store::settings()
+                .object("pins.peek")
+                .and_then(|v| v.as_bool()),
+        ),
+        floating: p.floating_new_tab(),
+        life: p.tab_life(),
+        float: (p.floats_on_leave(), p.floats_away()),
+        swipe_closes: p.swipe_back_closes(),
+        peek: (p.peeks_links(), p.peek_click()),
+    })
+}
+
+/// Any duration, float or click someone chose counts: Set Up only turns on
+/// what is off, with Arc's own (12 hours, on leaving a tab, Shift-click),
+/// and leaves a choice already made alone.
+pub fn looks_like_arc() -> bool {
+    tabs_layout() == TabsLayout::Left
+        && float_own() != FloatOwn::Never
+        && prefs::with(|p| {
+            p.uses_spaces()
+                && p.lists_pins()
+                && p.pins_go_home()
+                && p.floating_new_tab()
+                && p.tab_life() != prefs::TabLife::Never
+                && p.swipe_back_closes()
+                && p.peeks_links()
+        })
+}
+
+/// Turns Arc's way on and says what changed.
+pub fn set_up_like_arc() -> Vec<String> {
+    let mut changed: Vec<String> = vec![];
+    if tabs_layout() != TabsLayout::Left {
+        set_tabs_layout(TabsLayout::Left);
+        changed.push("tabs on the left".into());
+    }
+    prefs::with(|p| {
+        if !p.uses_spaces() {
+            p.set_uses_spaces(true);
+            changed.push("Spaces".into());
+        }
+        if !p.lists_pins() {
+            p.set_lists_pins(true);
+            changed.push("pinned rows".into());
+        }
+        if !p.pins_go_home() {
+            p.set_pins_go_home(true);
+            changed.push("pins keep their site".into());
+        }
+        if !p.floating_new_tab() {
+            p.set_floating_new_tab(true);
+            changed.push("the floating new tab".into());
+        }
+        if p.tab_life() == prefs::TabLife::Never {
+            p.set_tab_life(prefs::TabLife::HalfDay);
+            changed.push("tabs close after 12 hours".into());
+        }
+    });
+    if float_own() == FloatOwn::Never {
+        set_float_own(FloatOwn::Tabs);
+        changed.push("the video floats on its own".into());
+    }
+    prefs::with(|p| {
+        if !p.swipe_back_closes() {
+            p.set_swipe_back_closes(true);
+            changed.push("swipe back closes a link's tab".into());
+        }
+        if !p.peeks_links() {
+            p.set_peek_click(prefs::PeekClick::Shift);
+            p.set_peeks_links(true);
+            changed.push("Shift-click peeks at a link".into());
+        }
+    });
+    changed
+}
+
+/// Only what differs is written back, so a key Set Up never touched stays
+/// as unwritten as it was.
+pub fn restore_arc(before: &ArcSetup) {
+    prefs::with(|p| {
+        if p.side_position() != before.side.2 {
+            p.set_side_position(before.side.2);
+        }
+        if p.side_icons() != before.side.1 {
+            p.set_side_icons(before.side.1);
+        }
+        if p.sidebar() != before.side.0 {
+            p.set_sidebar(before.side.0);
+        }
+        if p.uses_spaces() != before.spaces {
+            p.set_uses_spaces(before.spaces);
+        }
+        if p.lists_pins() != before.rows {
+            p.set_lists_pins(before.rows);
+        }
+        let store = crate::store::settings();
+        for (key, was) in [("pins.home", before.keep.0), ("pins.peek", before.keep.1)] {
+            let now = store.object(key).and_then(|v| v.as_bool());
+            if now != was {
+                match was {
+                    Some(v) => store.set(key, v),
+                    None => store.remove(key),
+                }
+                prefs::told(key);
+            }
+        }
+        if p.floating_new_tab() != before.floating {
+            p.set_floating_new_tab(before.floating);
+        }
+        if p.tab_life() != before.life {
+            p.set_tab_life(before.life);
+        }
+        if p.floats_on_leave() != before.float.0 {
+            p.set_floats_on_leave(before.float.0);
+        }
+        if p.floats_away() != before.float.1 {
+            p.set_floats_away(before.float.1);
+        }
+        if p.swipe_back_closes() != before.swipe_closes {
+            p.set_swipe_back_closes(before.swipe_closes);
+        }
+        if p.peek_click() != before.peek.1 {
+            p.set_peek_click(before.peek.1);
+        }
+        if p.peeks_links() != before.peek.0 {
+            p.set_peeks_links(before.peek.0);
+        }
+    })
+}
+
+thread_local! {
+    /// Set Up Like Arc, wherever it is offered (Settings, the welcome,
+    /// after Arc's spaces are brought over): what was there before it, for
+    /// one Undo shared by all three (LikeArc.shared).
+    static BEFORE_ARC: std::cell::RefCell<Option<ArcSetup>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Sets it up, keeps what was there, and says what changed.
+pub fn like_arc_set_up() -> Vec<String> {
+    let was = arc_snapshot();
+    let changed = set_up_like_arc();
+    if !changed.is_empty() {
+        BEFORE_ARC.with(|b| *b.borrow_mut() = Some(was));
+    }
+    changed
+}
+
+pub fn like_arc_undo() {
+    let before = BEFORE_ARC.with(|b| b.borrow().clone());
+    if let Some(before) = before {
+        restore_arc(&before);
+        BEFORE_ARC.with(|b| *b.borrow_mut() = None);
+    }
+}
+
+/// Undo is there while it is still set up like Arc: changed by hand since,
+/// there is nothing to undo.
+pub fn like_arc_undoable() -> bool {
+    BEFORE_ARC.with(|b| b.borrow().is_some()) && looks_like_arc()
+}
+
+pub fn like_arc_said(changed: &[String]) -> String {
+    if changed.is_empty() {
+        "Already set up like Arc".into()
+    } else {
+        format!("Turned on: {}", changed.join(", "))
+    }
+}
+
 /// What the Settings page said: a switch or a choice changed.
 /// What the Settings page said, and what the page is told back: a line of
 /// script to run in it, where something it drew should change (a key box's
@@ -552,6 +823,119 @@ pub fn told(message: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    /// LikeArcTests: Set Up Like Arc (idea 964) — the Arc habits come on
+    /// with it, a choice already made is left alone, and Undo puts every
+    /// key back. Here the pins' two keys are one switch (pins_go_home), so
+    /// "peek on, home off" is a state the port has no way to be in.
+    /// Both Arc tests work on the one set of preferences the app reads, so
+    /// they take turns.
+    static ARC_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn unlike() {
+        crate::prefs::with(|p| {
+            p.set_side_position(crate::prefs::SidebarPosition::Right);
+            p.set_side_icons(false);
+            p.set_sidebar(false);
+            p.set_uses_spaces(false);
+            p.set_lists_pins(false);
+            p.set_pins_go_home(false);
+            p.set_floating_new_tab(false);
+            p.set_tab_life(crate::prefs::TabLife::Never);
+            p.set_floats_on_leave(false);
+            p.set_floats_away(false);
+            p.set_swipe_back_closes(false);
+            p.set_peek_click(crate::prefs::PeekClick::OptionCommand);
+            p.set_peeks_links(false);
+        });
+        assert!(!super::looks_like_arc());
+    }
+
+    #[test]
+    fn set_up_names_every_change_and_undo_puts_it_back() {
+        let _turn = ARC_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        unlike();
+        let changed = super::like_arc_set_up();
+        assert!(super::looks_like_arc());
+        assert_eq!(super::tabs_layout(), super::TabsLayout::Left);
+        crate::prefs::with(|p| {
+            assert!(
+                p.uses_spaces()
+                    && p.lists_pins()
+                    && p.pins_go_home()
+                    && p.floating_new_tab()
+            );
+            assert_eq!(p.tab_life(), crate::prefs::TabLife::HalfDay, "Arc's 12 hours");
+            assert!(p.swipe_back_closes());
+            assert!(p.peeks_links());
+            assert_eq!(
+                p.peek_click(),
+                crate::prefs::PeekClick::Shift,
+                "Arc's Shift-click"
+            );
+        });
+        assert_eq!(super::float_own(), super::FloatOwn::Tabs, "out when you leave its tab");
+        assert_eq!(
+            changed,
+            [
+                "tabs on the left",
+                "Spaces",
+                "pinned rows",
+                "pins keep their site",
+                "the floating new tab",
+                "tabs close after 12 hours",
+                "the video floats on its own",
+                "swipe back closes a link's tab",
+                "Shift-click peeks at a link",
+            ]
+        );
+        assert!(super::like_arc_undoable());
+        super::like_arc_undo();
+        assert!(!super::looks_like_arc());
+        assert_eq!(super::tabs_layout(), super::TabsLayout::Top);
+        crate::prefs::with(|p| {
+            assert_eq!(
+                p.side_position(),
+                crate::prefs::SidebarPosition::Right,
+                "the side kept under the top layout"
+            );
+            assert!(
+                !(p.uses_spaces() || p.lists_pins() || p.pins_go_home() || p.floating_new_tab())
+            );
+            assert_eq!(p.tab_life(), crate::prefs::TabLife::Never);
+            assert!(!(p.floats_on_leave() || p.floats_away()));
+            assert!(!p.swipe_back_closes());
+            assert!(!p.peeks_links());
+            assert_eq!(
+                p.peek_click(),
+                crate::prefs::PeekClick::OptionCommand,
+                "the click chosen before"
+            );
+        });
+        assert!(!super::like_arc_undoable());
+    }
+
+    #[test]
+    fn choices_already_made_are_left_alone() {
+        let _turn = ARC_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        unlike();
+        crate::prefs::with(|p| p.set_tab_life(crate::prefs::TabLife::Week));
+        super::set_float_own(super::FloatOwn::TabsOrApps);
+        crate::prefs::with(|p| {
+            p.set_peek_click(crate::prefs::PeekClick::OptionShift);
+            p.set_peeks_links(true);
+        });
+        let changed = super::like_arc_set_up();
+        assert!(super::looks_like_arc());
+        crate::prefs::with(|p| {
+            assert_eq!(p.tab_life(), crate::prefs::TabLife::Week);
+            assert_eq!(p.peek_click(), crate::prefs::PeekClick::OptionShift);
+        });
+        assert_eq!(super::float_own(), super::FloatOwn::TabsOrApps);
+        assert!(!changed.iter().any(|c| c == "tabs close after 12 hours"
+            || c == "Shift-click peeks at a link"));
+        super::like_arc_undo();
+    }
+
     #[test]
     fn every_page_and_group_is_drawn() {
         let html = super::page();
