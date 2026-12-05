@@ -165,9 +165,9 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B09 History, bookmarks, downloads — 8 files, 4,977 lines
 
 - [x] `Bookmarks.swift` (1,874)
-- [ ] `BookmarksBar.swift` (404)
+- [x] `BookmarksBar.swift` (404)
 - [x] `BookmarksFile.swift` (164)
-- [ ] `DownloadsFloat.swift` (317)
+- [x] `DownloadsFloat.swift` (317)
 - [x] `Fetching.swift` (801)
 - [x] `History.swift` (912)
 - [x] `LiveFolders.swift` (390)

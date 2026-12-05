@@ -193,6 +193,10 @@ impl Side {
         line.set_margin_bottom(GAP);
         root.append(&line);
 
+        // The bookmarks bar at the top of the column, before the pinned
+        // rows, in every space (SideBookmarks).
+        root.append(&crate::bookmarks_bar::side_bookmarks(browser));
+
         let pins = gtk::FlowBox::new();
         pins.add_css_class("pins");
         pins.set_selection_mode(gtk::SelectionMode::None);

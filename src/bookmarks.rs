@@ -36,6 +36,26 @@ impl Bookmark {
     pub fn is_folder(&self) -> bool {
         self.url.is_none()
     }
+    /// Renamed to nothing: the bars and the lists show its icon alone, as
+    /// Chrome's and Safari's do (Bookmark.unnamed).
+    pub fn unnamed(&self) -> bool {
+        !self.is_folder() && self.title.trim().is_empty()
+    }
+    /// The site it is on, for its mark and its letter (Bookmark.host).
+    pub fn host(&self) -> Option<String> {
+        let url = self.url.as_deref()?;
+        url::Url::parse(url)
+            .ok()
+            .and_then(|u| {
+                u.host_str()
+                    .map(|h| h.trim_start_matches("www.").to_string())
+            })
+            .filter(|h| !h.is_empty())
+    }
+    /// What its icon is looked up by (Bookmark.address).
+    pub fn address(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
     /// What a row says: its title, else its address without the scheme.
     pub fn label(&self) -> String {
         let t = self.title.trim();
@@ -166,6 +186,20 @@ impl Bookmarks {
                 out
             })
             .collect()
+    }
+
+    /// Whether `node` is `folder` or lies anywhere inside it
+    /// (Bookmarks.holds): a folder can't be moved into itself or into one
+    /// of its own.
+    pub fn holds(folder: &str, node: &Bookmark) -> bool {
+        if node.id == folder {
+            return true;
+        }
+        node.children
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .any(|k| Bookmarks::holds(folder, k))
     }
 
     /// The folders a bookmark sits in, outermost first (Bookmarks.path(to:)).
@@ -308,6 +342,36 @@ impl Bookmarks {
         self.roots.push(b.clone());
         self.save();
         Some(b)
+    }
+
+    /// A new title or address for one that is kept (Bookmarks.update):
+    /// chrome.bookmarks.update, and Edit Address… in the right-click menu.
+    /// A folder's address is never set.
+    pub fn update(&mut self, id: &str, title: Option<&str>, url: Option<&str>) {
+        fn walk(nodes: &mut [Bookmark], id: &str, title: Option<&str>, url: Option<&str>) -> bool {
+            for node in nodes.iter_mut() {
+                if node.id == id {
+                    if let Some(title) = title {
+                        node.title = title.to_string();
+                    }
+                    if let Some(url) = url
+                        && !node.is_folder()
+                    {
+                        node.url = Some(url.to_string());
+                    }
+                    return true;
+                }
+                if let Some(kids) = node.children.as_mut()
+                    && walk(kids, id, title, url)
+                {
+                    return true;
+                }
+            }
+            false
+        }
+        if walk(&mut self.roots, id, title, url) {
+            self.save();
+        }
     }
 
     /// A bookmark or folder renamed in place (BookmarkMenu's Rename).

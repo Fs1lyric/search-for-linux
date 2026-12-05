@@ -138,6 +138,22 @@ window.search.edge { background: @search_ground; }
 .bookmark-path { font-size: 11px; color: @search_muted; }
 .bookmark-count, .bookmark-empty { font-size: 11px; color: alpha(@search_muted, 0.7); }
 .bookmark-arrow { color: alpha(@search_muted, 0.7); }
+/* The bookmarks bar above the page (BookmarksBar), and the same bar at the
+   top of the column (SideBookmarks). The bar's own ground is the window's,
+   with the card's edge for a line; hover is what upstream's `hovering`
+   state draws. */
+.bookmarks-bar { background: @search_frame; border-bottom: 1px solid @search_hairline; }
+.bookmarks-bar-item { border-radius: 6px; }
+.bookmarks-bar-item:hover { background: @search_hover; }
+.bookmarks-bar-name { font-size: 12px; color: @search_ink; }
+.bookmarks-bar-chevron { color: alpha(@search_faint, 0.9); }
+.bookmarks-bar-more { min-width: 22px; min-height: 22px; padding: 0; border-radius: 6px; background: none; border: none; box-shadow: none; }
+.bookmarks-bar-chevrons { font-size: 12px; font-weight: 600; color: @search_muted; }
+.bookmarks-bar-more:hover { background: @search_hover; }
+.side-bookmark { border-radius: 9px; color: alpha(@search_ink, 0.75); }
+.side-bookmark:hover { background: @search_hover; color: @search_ink; }
+.side-bookmark-name { font-size: 12.5px; }
+.side-bookmarks-line { background: @search_hairline; }
 .offer-mark { font-size: 10px; font-weight: 500; border-radius: 3px; background: alpha(@search_ink, 0.06); color: @search_muted; }
 .offer-glass { color: @search_muted; -gtk-icon-size: 12px; }
 .offer-title { font-size: 13px; color: @search_ink; }

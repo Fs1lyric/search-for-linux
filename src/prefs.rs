@@ -516,6 +516,13 @@ impl Preferences {
         self.put("sidebar.width", v.into());
     }
 
+    /// Prefs.sideBookmarks: the bookmarks bar at the top of the column
+    /// instead of above the page — only with the tabs down a side and the
+    /// bar asked for at all, so the switch under a hidden bar does nothing.
+    pub fn side_bookmarks(&self) -> bool {
+        self.sidebar() && self.bookmarks_bar() && self.bookmarks_in_sidebar()
+    }
+
     pub fn side_panel_width(&self) -> f64 {
         let w = self
             .store

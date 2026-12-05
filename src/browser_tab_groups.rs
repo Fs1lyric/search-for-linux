@@ -221,7 +221,7 @@ impl Browser {
         }
     }
 
-    fn groups_changed(&self) {
+    pub(crate) fn groups_changed(&self) {
         self.tell(Event::Tabs);
         self.save_soon();
     }

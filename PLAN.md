@@ -96,11 +96,10 @@ Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
 Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
-**B11 is done (2026-12-04), B12 is done (2026-12-05). B13 extensions is last, by the user
-(2026-12-03).** So what is left, after the Browser.swift/Tab.swift sweep
-(upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch, then SiteCard), and B09's
-BookmarksBar and the rest of DownloadsFloat. B02's Twins waits on more than one window, B14 and
-B15 are dropped.
+**B09, B11 and B12 are all done (B11 2026-12-04, B12 and B09 2026-12-05). B13 extensions is last,
+by the user (2026-12-03).** So what is left, after the Browser.swift/Tab.swift sweep
+(upstream-map/SWEEP.md), is B07's tail (merge the part3 branch, then SiteCard). B02's Twins waits
+on more than one window, B14 and B15 are dropped.
 
 B12's own leftovers, all noted where they are: the welcome's iCloud/Handoff card and What's New's
 two leading switches went with the Mac (DROPPED.md); the Web Inspector's coat and its console and
@@ -453,7 +452,7 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   **HAND-OFF for the rest of the 33** (28 left, about 10k Swift lines), in the order I would take
   them: B07's tail — RecordingIndicator (249, with side_icons' owed dot), ClientCertificates (322),
   Proxy (395), Notifications (503, org.freedesktop.Notifications), SiteCard (987, with
-  address_line's owed card). B09 — BookmarksBar (404), DownloadsFloat (317). B10 is done (2026-12-04). B12 — HotKey (100, the XDG GlobalShortcuts portal: CreateSession/BindShortcuts/
+  address_line's owed card). B09 and B10 are done (B10 2026-12-04, B09 2026-12-05). B12 — HotKey (100, the XDG GlobalShortcuts portal: CreateSession/BindShortcuts/
   Activated over gio's D-Bus, as platform/files.rs does), ShortcutsPage (256), ThemesPage (325),
   Inspector (400), HomeStickers (444), HomeTheme (446), OptIn (507), Welcome (603), HomeWalls (598),
   WhatsNew (1,022; mostly data — filter out ICloudSync, AI and Updater, which are dropped here), and
@@ -658,3 +657,35 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   nor a way to find it is how `.github/screenshot.png` nearly ended up as a bare window.
 - `.github/workflows/ci.yml` builds on an `archlinux:latest` container: Ubuntu 24.04 ships GTK 4.14
   and this needs `v4_20`. Trigger is `master`, not `main`.
+
+- 2026-12-05 (B09): **B09 is finished** — its last two files, with upstream's tests first.
+  674/674 pass.
+  - **bookmarks_bar ← BookmarksBar.swift** (the bar above the page, SideBookmarks and
+    BookmarkActions in one module, as upstream has them in one file). The row, a folder as a
+    menu with its own folders as submenus, the `»` at the end for what has no room (idea 958), a
+    middle-click or Ctrl on a folder opening its bookmarks each in a tab (idea 959), icons only
+    (idea 980) with the folders still named, the bar's own right-click menu, and the same bar at
+    the top of the column. With it: Browser.bookmarksBarForTab, pickBookmark, openAll,
+    openInNewWindow, openShy, openInTabGroup and openInSplit; Prefs.sideBookmarks;
+    Bookmark.unnamed/host/address; Bookmarks.holds and Bookmarks.update (which askAddress needs).
+    Three GTK notes: **what fits is measured, not laid out and hidden** — upstream draws every
+    item and fades the ones past the fit, where each is measured before the row is filled, so
+    `fit` is upstream's sum over measured widths; **GTK4 gives a widget no signal for its
+    allocation changing**, and the first fill runs before the bar has one at all, so the width is
+    watched on the frame clock (one integer compared per frame); **a folder's menu is a
+    GtkPopoverMenu**, not upstream's shared BookmarkMenu NSMenu.
+  - **The rest of DownloadsFloat.swift**: `layout` is now ported whole, with upstream's three
+    geometry tests — the card as wide as the side panel and as tall as what it lists up to half
+    the window, never over its button at any edge or any squeeze, with room for its shadow on the
+    button's side. The popover is sized by it (`size`), where before it was a flat 320 wide; the
+    card follows the list as downloads land or the list is cleared (loot::on_change, upstream's
+    `loot.$kept` sink); another window's card goes as one comes in; and `hide_for` takes a
+    window's card with the window. `corner` is ported with its sums and its test but draws
+    nothing — GTK grows a popover from its own arrow.
+  - **Owed from BookmarksBar**: dragging a bookmark along the bar to reorder it (upstream has no
+    drag here either — it is Bookmarks.swift's, in the panel); `side_height` is ported with
+    upstream's test but has no caller, since GTK measures the column where SideBar.rowsEnd has to
+    add the rows up first.
+  - Seeding a probe world for a headless check: the welcome is decided when the window is made,
+    before `SEARCH_OPEN` runs, so `pref:welcomed=true` as a step is too late — write
+    `welcomed` into `~/.config/search (WORLD)/settings.json` before the run instead.
