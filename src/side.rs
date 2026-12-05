@@ -1649,7 +1649,31 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                     Some(&format!("win.tab-site-card::{id}")),
                 );
             }
+            // Several picked, and they could stand side by side: all of them
+            // in one split (TabBar's "Open N Tabs in Split View").
+            if let Some(t) = browser
+                .tab(&id)
+                .filter(|t| browser.is_picked_among_others(t))
+                && let Some(picked) = browser.picked_split()
+            {
+                menu.append(
+                    Some(&format!("Open {} Tabs in Split View", picked.len())),
+                    Some(&format!("win.tabs-pair-picked::{id}")),
+                );
+            }
             let closing = gtk::gio::Menu::new();
+            // Several picked: every one of them, closed as one act, so a
+            // single ⇧⌘T brings them back (TabBar's "Close N Tabs").
+            let several = browser
+                .tab(&id)
+                .is_some_and(|t| browser.is_picked_among_others(&t));
+            if several {
+                let count = browser.picked_tabs().len();
+                closing.append(
+                    Some(&format!("Close {count} Tabs")),
+                    Some("win.tabs-close-picked"),
+                );
+            }
             closing.append(
                 Some(if pinned { "Put Tab Away" } else { "Close Tab" }),
                 Some(&format!("win.tab-close::{id}")),
