@@ -172,6 +172,16 @@ pub fn question(host: &str, wants: &str, screen: bool) -> String {
     }
 }
 
+/// A framed site asking for its own cookies on the page it is framed in:
+/// Safari's question, in fewer words — a yes lets the framed site know you
+/// were on this one (CaptureQuestion's "cookies" wording).
+pub fn cookies_question(host: &str, under: &str) -> String {
+    format!(
+        "{host} wants to use its cookies and website data on {under}, \
+         which also lets it see you were there"
+    )
+}
+
 /// The site's origin as the keys spell it: scheme://host[:port].
 pub fn origin(url: &str) -> String {
     let Ok(u) = url::Url::parse(url) else {
@@ -258,6 +268,17 @@ mod tests {
         assert_eq!(
             question("meet.example.com", "camera and microphone", false),
             "meet.example.com wants to use your camera and microphone"
+        );
+    }
+
+    #[test]
+    fn a_framed_site_asking_for_its_cookies_says_what_a_yes_means() {
+        let said = cookies_question("ads.example", "news.example");
+        assert!(said.starts_with("ads.example wants to use its cookies"));
+        assert!(said.contains("on news.example"));
+        assert!(
+            said.contains("see you were there"),
+            "a yes also lets it know you were on this page"
         );
     }
 }

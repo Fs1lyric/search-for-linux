@@ -422,6 +422,17 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     w
 }
 
+/// A page going elsewhere, or its tab closing: the question it had up is
+/// refused rather than left over another page
+/// (Browser.cancelDisplay / settleCapture).
+pub fn settle_questions(tab: &str) {
+    QUESTIONS.with(|q| {
+        if let Some(q) = q.borrow().as_ref() {
+            q.settle_capture(tab);
+        }
+    });
+}
+
 /// Every page this window builds: links that ask for a new window open as
 /// tabs, downloads go to the downloads folder, a title is written to history.
 fn hook_pages(w: &Rc<Window>) {
