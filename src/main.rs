@@ -84,6 +84,7 @@ mod one_window;
 mod opt_in;
 mod page_drafts;
 mod page_find;
+mod page_menu;
 mod page_questions;
 mod pane_stage;
 mod passwords_panel;
