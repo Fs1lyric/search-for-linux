@@ -61,6 +61,7 @@ mod import_panel;
 mod import_record;
 mod import_session;
 mod internal_pages;
+mod inspector;
 mod kept_scroll;
 mod keyword;
 mod launcher;

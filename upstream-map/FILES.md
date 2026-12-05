@@ -205,7 +205,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `HomeTheme.swift` (446)
 - [x] `HomeWalls.swift` (598)
 - [ ] `HotKey.swift` (100)
-- [ ] `Inspector.swift` (400)
+- [x] `Inspector.swift` (400)
 - [x] `InternalPages.swift` (182)
 - [x] `OptIn.swift` (507)
 - [x] `Settings.swift` (1,874)

@@ -235,6 +235,11 @@ fn detail(it: &Item) -> String {
             return format!("{} — {sites}", it.detail);
         }
     }
+    if it.id == "inspector.chrome" || it.id == "inspector.dark" {
+        // The inspector's own page is a WebKitWebViewBase: nothing can be
+        // run in it and it takes no stylesheet from outside (inspector.rs).
+        return format!("{} — not on Linux: WebKitGTK keeps the inspector's own page closed to us", it.detail);
+    }
     it.detail.clone()
 }
 
