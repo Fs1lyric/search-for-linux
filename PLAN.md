@@ -42,6 +42,10 @@ replaces it and shares no code with it.
 ### Not portable (checked 2026-11-26)
 - Stuck.swift: WebKitGTK gives no view's web process id, so a stuck process can't be matched to its view.
 - Substitutions.swift: WebKitGTK has no text substitution (smart quotes, text replacement).
+- Inspector.swift, in part: WebKitGTK's inspector shows and closes, but its page is a
+  WebKitWebViewBase, so nothing can be run in it — the coat (Chrome's colors, Keep the Web
+  Inspector dark) stays off, and ⌥⌘J's console tab and ⌥⌘C's element picking are the inspector's
+  own keys. Upstream's stylesheet is kept whole in assets/css/Inspector.skin.css.
 - Twins.swift waits for more than one window (Windows/OneWindow).
 - Translate.swift: no on-device translator on Linux (see DROPPED.md; Bergamot is the way in).
 

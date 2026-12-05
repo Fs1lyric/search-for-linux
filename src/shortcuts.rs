@@ -638,14 +638,14 @@ pub fn all() -> &'static [Command] {
                 "JavaScript Console",
                 S::View,
                 Some(KeyCombo::cmd("j").option()),
-                Action("inspect"),
+                Action("console"),
             ),
             c(
                 "view.inspect",
                 "Inspect Element",
                 S::View,
                 Some(KeyCombo::cmd("c").option()),
-                Action("inspect"),
+                Action("inspect-element"),
             ),
             // Not ⌃D, Cra's: in a page's text field that deletes forward.
             c(

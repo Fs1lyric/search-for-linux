@@ -721,13 +721,14 @@ fn actions(w: &Rc<Window>) {
             v.set_zoom_level(1.0);
         }
     });
-    let p = page.clone();
-    add(win, "inspect", move || {
-        if let Some(v) = p()
-            && let Some(i) = v.inspector()
-        {
-            i.show();
-        }
+    // The Web Inspector, its console and Inspect Element (Inspector.swift).
+    let b1 = b.clone();
+    add(win, "inspect", move || crate::inspector::toggle(&b1));
+    let b1 = b.clone();
+    add(win, "console", move || crate::inspector::show_console(&b1));
+    let b1 = b.clone();
+    add(win, "inspect-element", move || {
+        crate::inspector::inspect_element(&b1)
     });
     let b1 = b.clone();
     add(win, "copy-address", move || {
