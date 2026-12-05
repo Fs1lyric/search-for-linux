@@ -22,9 +22,9 @@
 //! NWPathMonitor is GIO's network monitor.
 
 use crate::plate;
-use soup::prelude::*;
 use crate::store;
 use gtk::prelude::*;
+use soup::prelude::*;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -179,7 +179,14 @@ pub fn url_for(list: List, base: &str) -> String {
         List::News { .. } => "mac-list",
         List::IPhoneBeta => "ios-beta",
     };
-    format!("{}{path}", if base.ends_with('/') { base.to_string() } else { format!("{base}/") })
+    format!(
+        "{}{path}",
+        if base.ends_with('/') {
+            base.to_string()
+        } else {
+            format!("{base}/")
+        }
+    )
 }
 
 /// One POST, made but not sent: the address, the method, the fixed headers
@@ -707,7 +714,11 @@ pub fn settings_field(beta_only: bool, open: impl Fn(&str) + Clone + 'static) ->
                 Form {
                     source: Source::Settings,
                     beta_only,
-                    button: if beta_only { "Ask".into() } else { "Join".into() },
+                    button: if beta_only {
+                        "Ask".into()
+                    } else {
+                        "Join".into()
+                    },
                     offers_beta: false,
                     compact: true,
                     ..Form::default()
@@ -761,12 +772,7 @@ mod tests {
         let store = own_store("closing");
         assert!(offered(&store));
         assert!(offered(&store), "still offered on the next version's card");
-        assert!(
-            store
-                .keys()
-                .iter()
-                .all(|k| !k.starts_with("optin."))
-        );
+        assert!(store.keys().iter().all(|k| !k.starts_with("optin.")));
     }
 
     #[test]
@@ -809,7 +815,10 @@ mod tests {
             .collect();
         assert_eq!(kept.len(), 2);
         for key in kept {
-            assert!(matches!(store.object(&key), Some(serde_json::Value::Bool(_))));
+            assert!(matches!(
+                store.object(&key),
+                Some(serde_json::Value::Bool(_))
+            ));
         }
     }
 
@@ -892,8 +901,14 @@ mod tests {
             "https://searchbrowser.app/api/",
         );
         let h = message.request_headers().expect("headers");
-        assert_eq!(h.one("User-Agent").map(|s| s.to_string()), Some("Search".into()));
-        assert_eq!(h.one("Accept-Language").map(|s| s.to_string()), Some("en".into()));
+        assert_eq!(
+            h.one("User-Agent").map(|s| s.to_string()),
+            Some("Search".into())
+        );
+        assert_eq!(
+            h.one("Accept-Language").map(|s| s.to_string()),
+            Some("en".into())
+        );
         assert!(h.one("Cookie").is_none());
     }
 
@@ -982,18 +997,19 @@ mod tests {
         // only the thread that owns a context may start work on it.
         let context = gtk::glib::MainContext::new();
         let out = Rc::new(std::cell::Cell::new(None));
-        context.with_thread_default(|| {
-            let kept = out.clone();
-            send(email, list, Source::WhatsNew, &site.base, move |r| {
-                kept.set(Some(r))
-            });
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            while out.get().is_none() && std::time::Instant::now() < until {
-                context.iteration(false);
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        })
-        .expect("a context of our own");
+        context
+            .with_thread_default(|| {
+                let kept = out.clone();
+                send(email, list, Source::WhatsNew, &site.base, move |r| {
+                    kept.set(Some(r))
+                });
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                while out.get().is_none() && std::time::Instant::now() < until {
+                    context.iteration(false);
+                    std::thread::sleep(std::time::Duration::from_millis(5));
+                }
+            })
+            .expect("a context of our own");
         out.get().unwrap_or(Err(Failure::Unreachable))
     }
 
@@ -1001,7 +1017,11 @@ mod tests {
     fn one_request_per_press_with_the_body_only() {
         let site = stand_in(200);
         assert_eq!(
-            press(&site, "test+f@example.com", List::News { iphone_beta: true }),
+            press(
+                &site,
+                "test+f@example.com",
+                List::News { iphone_beta: true }
+            ),
             Ok(())
         );
         let seen = site.seen.lock().unwrap();
@@ -1015,18 +1035,30 @@ mod tests {
     fn failures_are_not_retried() {
         let site = stand_in(500);
         assert_eq!(
-            press(&site, "test+g@example.com", List::News { iphone_beta: false }),
+            press(
+                &site,
+                "test+g@example.com",
+                List::News { iphone_beta: false }
+            ),
             Err(Failure::Unreachable)
         );
         assert_eq!(site.seen.lock().unwrap().len(), 1, "no retry");
         let bad = stand_in(400);
         assert_eq!(
-            press(&bad, "test+g@example.com", List::News { iphone_beta: false }),
+            press(
+                &bad,
+                "test+g@example.com",
+                List::News { iphone_beta: false }
+            ),
             Err(Failure::NotAnEmail)
         );
         let many = stand_in(429);
         assert_eq!(
-            press(&many, "test+g@example.com", List::News { iphone_beta: false }),
+            press(
+                &many,
+                "test+g@example.com",
+                List::News { iphone_beta: false }
+            ),
             Err(Failure::TooMany)
         );
     }
@@ -1045,7 +1077,11 @@ mod tests {
     fn failure_leaves_nothing_remembered() {
         let store = own_store("failed");
         let site = stand_in(503);
-        let _ = press(&site, "test+h@example.com", List::News { iphone_beta: true });
+        let _ = press(
+            &site,
+            "test+h@example.com",
+            List::News { iphone_beta: true },
+        );
         assert!(offered(&store));
     }
 }

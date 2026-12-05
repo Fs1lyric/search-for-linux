@@ -238,7 +238,10 @@ fn detail(it: &Item) -> String {
     if it.id == "inspector.chrome" || it.id == "inspector.dark" {
         // The inspector's own page is a WebKitWebViewBase: nothing can be
         // run in it and it takes no stylesheet from outside (inspector.rs).
-        return format!("{} — not on Linux: WebKitGTK keeps the inspector's own page closed to us", it.detail);
+        return format!(
+            "{} — not on Linux: WebKitGTK keeps the inspector's own page closed to us",
+            it.detail
+        );
     }
     it.detail.clone()
 }
@@ -359,7 +362,10 @@ pub fn page() -> String {
                             )
                         })
                         .collect();
-                    format!(r#"<select data-key="{k}">{opts}</select>"#, k = escaped(&key))
+                    format!(
+                        r#"<select data-key="{k}">{opts}</select>"#,
+                        k = escaped(&key)
+                    )
                 } else if it.id == crate::shortcuts_page::LAUNCHER_KEY {
                     // The launcher's own key, recorded as a shortcut is
                     // (shortcuts_page.rs, hot_key.rs).
@@ -743,20 +749,15 @@ pub fn told(message: &str) -> Option<String> {
     match key {
         "shortcut-key" => {
             let id = value.get("id").and_then(|v| v.as_str()).unwrap_or_default();
-            let k = value.get("key").and_then(|v| v.as_str()).unwrap_or_default();
+            let k = value
+                .get("key")
+                .and_then(|v| v.as_str())
+                .unwrap_or_default();
             let flag = |n: &str| value.get(n).and_then(|v| v.as_bool()).unwrap_or(false);
-            return crate::shortcuts_page::pressed(
-                id,
-                k,
-                flag("ctrl"),
-                flag("alt"),
-                flag("shift"),
-            );
+            return crate::shortcuts_page::pressed(id, k, flag("ctrl"), flag("alt"), flag("shift"));
         }
         "shortcut-stop" => {
-            return value
-                .as_str()
-                .and_then(crate::shortcuts_page::stopped);
+            return value.as_str().and_then(crate::shortcuts_page::stopped);
         }
         "shortcut-clear" => {
             return value.as_str().and_then(crate::shortcuts_page::clear);
@@ -863,13 +864,12 @@ mod tests {
         assert!(super::looks_like_arc());
         assert_eq!(super::tabs_layout(), super::TabsLayout::Left);
         crate::prefs::with(|p| {
-            assert!(
-                p.uses_spaces()
-                    && p.lists_pins()
-                    && p.pins_go_home()
-                    && p.floating_new_tab()
+            assert!(p.uses_spaces() && p.lists_pins() && p.pins_go_home() && p.floating_new_tab());
+            assert_eq!(
+                p.tab_life(),
+                crate::prefs::TabLife::HalfDay,
+                "Arc's 12 hours"
             );
-            assert_eq!(p.tab_life(), crate::prefs::TabLife::HalfDay, "Arc's 12 hours");
             assert!(p.swipe_back_closes());
             assert!(p.peeks_links());
             assert_eq!(
@@ -878,7 +878,11 @@ mod tests {
                 "Arc's Shift-click"
             );
         });
-        assert_eq!(super::float_own(), super::FloatOwn::Tabs, "out when you leave its tab");
+        assert_eq!(
+            super::float_own(),
+            super::FloatOwn::Tabs,
+            "out when you leave its tab"
+        );
         assert_eq!(
             changed,
             [
@@ -936,8 +940,11 @@ mod tests {
             assert_eq!(p.peek_click(), crate::prefs::PeekClick::OptionShift);
         });
         assert_eq!(super::float_own(), super::FloatOwn::TabsOrApps);
-        assert!(!changed.iter().any(|c| c == "tabs close after 12 hours"
-            || c == "Shift-click peeks at a link"));
+        assert!(
+            !changed
+                .iter()
+                .any(|c| c == "tabs close after 12 hours" || c == "Shift-click peeks at a link")
+        );
         super::like_arc_undo();
     }
 

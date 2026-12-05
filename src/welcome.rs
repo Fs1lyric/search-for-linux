@@ -53,7 +53,10 @@ const KEYS: [(&str, &str); 13] = [
         "⌘L",
         "Suggestions from your search engine as you type — off until you turn them on in Settings › Browsing.",
     ),
-    ("⌘", "Held, it can show each tab's number for ⌘1–9. Settings › Tabs."),
+    (
+        "⌘",
+        "Held, it can show each tab's number for ⌘1–9. Settings › Tabs.",
+    ),
     (
         "⌘,",
         "A painted wall behind the blank tab, if you want one — Settings › Themes. Off until you choose.",
@@ -244,7 +247,8 @@ fn welcome_page() -> gtk::Widget {
     let high = 72.0 * 0.56;
     mark.set_content_height(high as i32);
     mark.set_content_width(
-        (high * crate::design::logomark::CANVAS.0 / crate::design::logomark::CANVAS.1).ceil() as i32,
+        (high * crate::design::logomark::CANVAS.0 / crate::design::logomark::CANVAS.1).ceil()
+            as i32,
     );
     mark.set_halign(gtk::Align::Center);
     mark.set_draw_func(|_, cr, w, h| {
@@ -406,9 +410,7 @@ fn bring(
                 },
             )
         };
-        go.set_sensitive(
-            !state.bringing.get() && state.brought.borrow().is_none() && anything,
-        );
+        go.set_sensitive(!state.bringing.get() && state.brought.borrow().is_none() && anything);
         row.append(&go);
         if let Some(said) = state.brought.borrow().clone() {
             let line = plate::foot_text(&said, false);

@@ -11,7 +11,11 @@ pub fn run() {
     if std::env::args().any(|a| a == "--import-check") {
         for which in crate::import_panel::installed() {
             let seen = crate::import_panel::preview(&which, None);
-            println!("{}: {}", which.name(), crate::import_panel::detail(&which, &seen));
+            println!(
+                "{}: {}",
+                which.name(),
+                crate::import_panel::detail(&which, &seen)
+            );
         }
         return;
     }
