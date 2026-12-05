@@ -46,9 +46,9 @@ impl Knob {
     pub fn get(self) -> bool {
         match self {
             Knob::Key(key) => prefs::with(|p| p.bool_by_key(key)).unwrap_or(false),
-            Knob::SidebarRight => prefs::with(|p| {
-                p.sidebar() && p.side_position() == prefs::SidebarPosition::Right
-            }),
+            Knob::SidebarRight => {
+                prefs::with(|p| p.sidebar() && p.side_position() == prefs::SidebarPosition::Right)
+            }
             Knob::SidebarHides => prefs::with(|p| p.sidebar() && p.side_hides()),
             Knob::FloatAway => prefs::with(|p| p.floats_away()),
             Knob::FastPages => prefs::with(|p| p.fast_pages() != prefs::FastPages::Never),
@@ -115,9 +115,10 @@ impl Needs {
         match self {
             Needs::Always => true,
             Needs::NotIconColumn => !crate::browser_tab_edit::icon_column(),
-            Needs::AddressLineAndNotRenaming => prefs::with(|p| {
-                p.address_line() && !p.tab_click_renames()
-            }) && !crate::browser_tab_edit::icon_column(),
+            Needs::AddressLineAndNotRenaming => {
+                prefs::with(|p| p.address_line() && !p.tab_click_renames())
+                    && !crate::browser_tab_edit::icon_column()
+            }
             Needs::AddressOnlyIsFree => {
                 crate::browser_tab_edit::icon_column()
                     || prefs::with(|p| {
@@ -147,12 +148,7 @@ pub struct Toggle {
     pub lead: bool,
 }
 
-const fn t(
-    title: &'static str,
-    detail: &'static str,
-    since: &'static str,
-    knob: Knob,
-) -> Toggle {
+const fn t(title: &'static str, detail: &'static str, since: &'static str, knob: Knob) -> Toggle {
     Toggle {
         title,
         detail,
@@ -571,7 +567,10 @@ pub fn notes() -> &'static [Notes] {
 /// This version's card, when it has one.
 pub fn current() -> Option<&'static str> {
     let version = env!("CARGO_PKG_VERSION");
-    releases().iter().find(|v| *v == version).map(|v| v.as_str())
+    releases()
+        .iter()
+        .find(|v| *v == version)
+        .map(|v| v.as_str())
 }
 
 /// Version strings in order: 1.0.10 after 1.0.9.
@@ -653,8 +652,7 @@ pub fn card(
     // The email block, read once as the card opens: offered until an email
     // has been given, and kept after one is, for its thanks. Left off while
     // the machine is offline, where a press could only fail.
-    let offering =
-        crate::opt_in::offered(crate::store::settings()) && crate::opt_in::online();
+    let offering = crate::opt_in::offered(crate::store::settings()) && crate::opt_in::online();
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
     let held = gtk::ScrolledWindow::new();
@@ -676,10 +674,7 @@ pub fn card(
     held.set_child(Some(&list));
     body.append(&held);
     if offering {
-        body.append(&crate::opt_in::block(
-            crate::opt_in::Source::WhatsNew,
-            open,
-        ));
+        body.append(&crate::opt_in::block(crate::opt_in::Source::WhatsNew, open));
     }
 
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -884,11 +879,20 @@ mod tests {
         assert_eq!(notes[0].version, "1.0.21");
         assert_eq!(notes[0].date, "25 November 2026");
         assert!(notes[0].headline.starts_with("Your fixes, from NordPass"));
-        assert!(notes[0].fixed.iter().any(|l| l.starts_with("NordPass freezing")));
+        assert!(
+            notes[0]
+                .fixed
+                .iter()
+                .any(|l| l.starts_with("NordPass freezing"))
+        );
         assert_eq!(notes.last().map(|n| n.version.as_str()), Some("1.0"));
         // Newest first, and each has something to say.
         for pair in notes.windows(2) {
-            assert!(older(&pair[1].version, &pair[0].version), "{:?}", pair[0].version);
+            assert!(
+                older(&pair[1].version, &pair[0].version),
+                "{:?}",
+                pair[0].version
+            );
         }
         for note in notes {
             assert!(!note.headline.is_empty());

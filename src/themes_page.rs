@@ -22,7 +22,9 @@ const THUMB: (i32, i32) = (160, 100);
 /// run off the card.
 const SEGMENTS_FIT: i32 = 470;
 /// Upstream's swatches, in order.
-const SWATCHES: [&str; 6] = ["#E8DFD0", "#F3D9CF", "#D9E4D3", "#D3DFEA", "#E4D8EC", "#2B2B2E"];
+const SWATCHES: [&str; 6] = [
+    "#E8DFD0", "#F3D9CF", "#D9E4D3", "#D3DFEA", "#E4D8EC", "#2B2B2E",
+];
 
 /// The whole page. `changed` is called whenever a choice is made, so the
 /// panel around it can draw itself again.
@@ -215,8 +217,8 @@ fn body(family: Family, width: i32, redraw: impl Fn() + Clone + 'static) -> Vec<
                 .map(|pack| {
                     let mut t = home_theme::tuning();
                     t.pack = pack;
-                    let on = home_theme::theme() == Theme::Stickers
-                        && home_theme::tuning().pack == pack;
+                    let on =
+                        home_theme::theme() == Theme::Stickers && home_theme::tuning().pack == pack;
                     let again = redraw.clone();
                     card(
                         pack.title(),
@@ -246,8 +248,7 @@ fn body(family: Family, width: i32, redraw: impl Fn() + Clone + 'static) -> Vec<
         out.push(tick.upcast());
     }
 
-    let has_picture =
-        home_theme::load(prefs::with(|p| p.home_theme_image()).as_deref()).is_some();
+    let has_picture = home_theme::load(prefs::with(|p| p.home_theme_image()).as_deref()).is_some();
     if family != Family::Off && (family != Family::Image || has_picture) {
         out.push(sliders(redraw));
     }
@@ -398,8 +399,7 @@ fn preview(theme: Theme, tuning: Option<Tuning>) -> gtk::Widget {
     picture.set_size_request(THUMB.0, THUMB.1);
     picture.set_content_fit(gtk::ContentFit::Cover);
     if let Some(png) = home_theme::thumbnail_png(theme, &t, THUMB.0 * 2, THUMB.1 * 2, dark)
-        && let Ok(texture) =
-            gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(png))
+        && let Ok(texture) = gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(png))
     {
         picture.set_paintable(Some(&texture));
     }
@@ -441,7 +441,11 @@ fn grid(cards: Vec<gtk::Widget>, width: i32) -> gtk::Widget {
     flow.set_row_spacing(14);
     flow.set_column_spacing(14);
     flow.set_min_children_per_line(1);
-    flow.set_max_children_per_line(if width == 0 || width >= SEGMENTS_FIT { 3 } else { 2 });
+    flow.set_max_children_per_line(if width == 0 || width >= SEGMENTS_FIT {
+        3
+    } else {
+        2
+    });
     flow.set_halign(gtk::Align::Start);
     for c in cards {
         flow.append(&c);
@@ -462,7 +466,13 @@ fn solid(redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
         let colour = home_theme::channels(hex);
         dot.set_draw_func(move |_, cr, w, h| {
             let r = (w.min(h) as f64) / 2.0;
-            cr.arc(w as f64 / 2.0, h as f64 / 2.0, r - 1.0, 0.0, std::f64::consts::TAU);
+            cr.arc(
+                w as f64 / 2.0,
+                h as f64 / 2.0,
+                r - 1.0,
+                0.0,
+                std::f64::consts::TAU,
+            );
             cr.set_source_rgb(colour.0, colour.1, colour.2);
             let _ = cr.fill_preserve();
             if on {
@@ -489,13 +499,17 @@ fn solid(redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
         row.append(&button);
     }
     let again = redraw.clone();
-    row.append(&colour_button("Colour", &home_theme::tuning().solid, move |hex| {
-        let mut now = home_theme::tuning();
-        now.solid = hex;
-        home_theme::set_tuning(&now);
-        home_theme::set_theme(Theme::Solid);
-        again();
-    }));
+    row.append(&colour_button(
+        "Colour",
+        &home_theme::tuning().solid,
+        move |hex| {
+            let mut now = home_theme::tuning();
+            now.solid = hex;
+            home_theme::set_tuning(&now);
+            home_theme::set_theme(Theme::Solid);
+            again();
+        },
+    ));
     row.upcast()
 }
 
@@ -535,21 +549,29 @@ fn gradient(width: i32, redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
 
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
     let again = redraw.clone();
-    row.append(&colour_button("From", &home_theme::tuning().gradient_a, move |hex| {
-        let mut now = home_theme::tuning();
-        now.gradient_a = hex;
-        home_theme::set_tuning(&now);
-        home_theme::set_theme(Theme::Gradient);
-        again();
-    }));
+    row.append(&colour_button(
+        "From",
+        &home_theme::tuning().gradient_a,
+        move |hex| {
+            let mut now = home_theme::tuning();
+            now.gradient_a = hex;
+            home_theme::set_tuning(&now);
+            home_theme::set_theme(Theme::Gradient);
+            again();
+        },
+    ));
     let again = redraw.clone();
-    row.append(&colour_button("To", &home_theme::tuning().gradient_b, move |hex| {
-        let mut now = home_theme::tuning();
-        now.gradient_b = hex;
-        home_theme::set_tuning(&now);
-        home_theme::set_theme(Theme::Gradient);
-        again();
-    }));
+    row.append(&colour_button(
+        "To",
+        &home_theme::tuning().gradient_b,
+        move |hex| {
+            let mut now = home_theme::tuning();
+            now.gradient_b = hex;
+            home_theme::set_tuning(&now);
+            home_theme::set_theme(Theme::Gradient);
+            again();
+        },
+    ));
     column.append(&row);
 
     let again = redraw;
@@ -779,7 +801,12 @@ mod tests {
     #[test]
     fn choosing_a_family_puts_its_first_theme_up() {
         let family = Rc::new(RefCell::new(Family::Off));
-        for f in [Family::Wall, Family::Stickers, Family::Solid, Family::Gradient] {
+        for f in [
+            Family::Wall,
+            Family::Stickers,
+            Family::Solid,
+            Family::Gradient,
+        ] {
             choose(f, &family);
             assert_eq!(*family.borrow(), f);
             assert_eq!(home_theme::theme(), f.first());
