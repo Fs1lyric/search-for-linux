@@ -154,6 +154,11 @@ pub struct Browser {
     /// go takes whatever the walk landed on.
     pub summon_cycling: Cell<bool>,
     pub typed: RefCell<String>,
+    /// An address typed into the field, by the tab it was sent to and when
+    /// (Browser.typedTo): kept until that page comes in, so a site that
+    /// sends you elsewhere — twitter.com to x.com — leaves the name you
+    /// typed in History too.
+    pub typed_to: RefCell<std::collections::HashMap<String, (String, std::time::Instant)>>,
     /// "red" and a Tab away from Reddit's own search: the site the field
     /// offers (Browser.siteOffer, SiteSearch.swift).
     pub site_offer: RefCell<Option<crate::site_search::SearchSite>>,
@@ -253,6 +258,7 @@ impl Browser {
             site_offer: RefCell::new(None),
             site_chip: RefCell::new(None),
             typed: RefCell::new(String::new()),
+            typed_to: RefCell::new(std::collections::HashMap::new()),
             folded: Cell::new(false),
             watchers: RefCell::new(Vec::new()),
             me: RefCell::new(Weak::new()),
@@ -2039,20 +2045,91 @@ impl Browser {
         self.search_url(typed)
     }
 
-    /// Return in the field: a new tab, or the page in front, goes there.
+    /// ⌘K's last row: where what was typed goes when it isn't an open page.
+    /// On a blank tab that tab takes it, as before; over a page, a new tab
+    /// (Browser.switcherFallback). The switcher proposes nothing but pages
+    /// you have open, and it still has to accept an address typed into it:
+    /// the two fields look alike, and a Return that quietly does nothing is
+    /// the worst answer either could give.
+    pub fn switcher_fallback(&self, typed: &str) -> Option<crate::history::Suggestion> {
+        let words = typed.trim_matches(' ');
+        if words.is_empty() {
+            return None;
+        }
+        let url = self.destination(words)?;
+        let is_address =
+            crate::address::file(words).is_some() || crate::address::url(words).is_some();
+        let here = self.active().is_none_or(|t| t.is_blank());
+        let title = match (is_address, here) {
+            (true, true) => "Open in this tab",
+            (true, false) => "Open in a new tab",
+            (false, true) => "Search in this tab",
+            (false, false) => "Search in a new tab",
+        };
+        Some(crate::history::Suggestion {
+            key: words.to_string(),
+            title: title.to_string(),
+            url,
+            kind: if is_address {
+                crate::history::Kind::Known
+            } else {
+                crate::history::Kind::Search
+            },
+            tab: None,
+        })
+    }
+
+    /// Return in the field: a new tab, or the page in front, goes there
+    /// (Browser.goFromField).
     pub fn commit(&self, typed: &str) {
         let Some(url) = self.destination(typed) else {
             return;
         };
-        crate::history::visit(&url, None);
-        let new = self.for_new_tab.get() || self.active().is_none();
+        // An address typed out, not a search: kept under the name it was
+        // typed by if the site sends you elsewhere.
+        let typed_address = crate::address::url(typed).is_some();
+        self.commit_to(&url, typed_address);
+    }
+
+    /// Where Return in the field sends an address: the field's own tab, or a
+    /// new one for the floating new tab and for ⌘K over a page, whose words
+    /// never take the page the field was raised over (Browser.goFromField).
+    pub fn commit_to(&self, url: &str, typed_address: bool) {
+        crate::history::visit(url, None);
+        // Words given to ⌘K over a page go to a new tab (switcherFallback).
+        let from_switcher = self.switching.get() && self.active().is_some_and(|t| !t.is_blank());
+        let new = self.for_new_tab.get() || from_switcher || self.active().is_none();
         self.end_editing();
-        if new {
-            self.open(Some(&url), false);
+        let going = if new {
+            Some(self.open(Some(url), false))
         } else if let Some(t) = self.active() {
-            t.go(&url);
+            t.go(url);
             self.tell(Event::Active);
+            Some(t)
+        } else {
+            None
+        };
+        if typed_address && let Some(t) = going {
+            self.typed_to
+                .borrow_mut()
+                .insert(t.id.clone(), (url.to_string(), std::time::Instant::now()));
         }
+    }
+
+    /// The address typed to a tab, taken away as its page comes in: the one
+    /// typed less than half a minute ago, and only when it sent you to
+    /// another site (Browser.typedTo's use in didFinish).
+    pub fn typed_elsewhere(&self, id: &str, arrived: &str) -> Option<String> {
+        let (url, at) = self.typed_to.borrow_mut().remove(id)?;
+        if at.elapsed() > std::time::Duration::from_secs(30) {
+            return None;
+        }
+        let host = |u: &str| {
+            url::Url::parse(u)
+                .ok()
+                .and_then(|p| p.host_str().map(crate::history::stripped))
+        };
+        (host(&url) != host(arrived)).then_some(url)
     }
 
     // MARK: - Session
