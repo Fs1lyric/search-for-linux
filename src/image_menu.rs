@@ -67,6 +67,9 @@ pub fn watch(browser: &BrowserRef, tab: &TabRef, view: &webkit6::WebView) {
         let (Some(b), Some(t)) = (b.upgrade(), t.upgrade()) else {
             return false;
         };
+        // A page's or a link's own items, shaped as upstream shapes them
+        // (page_menu.rs). A picture's menu below is this app's own.
+        crate::page_menu::shape(&b, &t, menu, hit);
         let url = hit.image_uri().map(|u| u.to_string()).filter(|u| ours(u));
         let Some(url) = url else { return false };
         if !replaces(hit.context_is_image(), hit.context_is_link(), keeping()) {
