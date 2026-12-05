@@ -264,7 +264,16 @@ impl Launcher {
         }
         self.card.set_visible(!offers.is_empty());
         *self.offers.borrow_mut() = offers;
-        if crate::prefs::with(|p| p.return_takes_top()) && !self.offers.borrow().is_empty() {
+        // Settings › Browsing › Return takes the top suggestion: only a place
+        // may be picked by typing — a search on top is what Return does
+        // already, and a command on top keeps Return (Launcher.guess).
+        if crate::prefs::with(|p| p.return_takes_top())
+            && self
+                .offers
+                .borrow()
+                .first()
+                .is_some_and(|o| o.can_be_picked_while_typing(typed, None))
+        {
             self.walk(1);
         }
     }

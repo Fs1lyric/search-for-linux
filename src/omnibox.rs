@@ -350,6 +350,15 @@ impl Omnibox {
             self.list.remove(&r);
         }
         *self.offers.borrow_mut() = offers;
+        // Settings › New Tab › Arc-style tab popup: the open tabs that answer
+        // to what is typed go above the places (Browser.offerTabs).
+        if self.browser.for_new_tab.get() && crate::prefs::with(|p| p.arc_tab_popup()) {
+            self.offer_tabs(typed);
+        }
+        // Settings › Browsing › Return takes the top suggestion.
+        if crate::prefs::with(|p| p.return_takes_top()) && self.picked.get() < 0 {
+            self.pick_top(typed);
+        }
         self.ask_engine(typed);
         if let Some(me) = self.me.borrow().upgrade() {
             me.draw_site_offer();
@@ -517,6 +526,104 @@ impl Omnibox {
                 })
             })
             .collect()
+    }
+
+    /// ⌘T's field with Arc-style tab popup on: the open tabs, then the pins,
+    /// that answer to what is typed go above the places a new tab would go,
+    /// and the first of them is picked as you type, so Return goes to the
+    /// page you have rather than opening it again. The field keeps what was
+    /// typed; the rest of the tab's address follows it in grey when what was
+    /// typed starts it. A command on top keeps Return, as it does everywhere
+    /// else (Browser.offerTabs).
+    fn offer_tabs(&self, typed: &str) {
+        let found = self.browser.tab_offers_for(typed);
+        if found.is_empty() {
+            return;
+        }
+        let shown: std::collections::HashSet<String> =
+            found.iter().map(|s| history::identity(&s.url)).collect();
+        let rest: Vec<Suggestion> = self
+            .offers
+            .borrow()
+            .iter()
+            .filter(|o| {
+                matches!(o.kind, Kind::Command(_)) || !shown.contains(&history::identity(&o.url))
+            })
+            .cloned()
+            .collect();
+        let command = rest
+            .first()
+            .is_some_and(|o| matches!(o.kind, Kind::Command(_)));
+        let mut merged: Vec<Suggestion> = vec![];
+        if command {
+            merged.push(rest[0].clone());
+            merged.extend(found.iter().cloned());
+            merged.extend(rest.iter().skip(1).cloned());
+        } else {
+            merged.extend(found.iter().cloned());
+            merged.extend(rest.iter().cloned());
+        }
+        *self.offers.borrow_mut() = merged;
+        if command {
+            return;
+        }
+        let first = &found[0];
+        self.picked.set(0);
+        // Grey after the caret only what Return now goes to: the rest of the
+        // tab's address, never history's.
+        let words = typed.trim_matches(' ');
+        let address = crate::address::pretty(&first.url);
+        let rest_of = (!words.is_empty()
+            && words == typed
+            && address.to_lowercase().starts_with(&words.to_lowercase())
+            && address.chars().count() > words.chars().count())
+        .then(|| {
+            address
+                .chars()
+                .skip(words.chars().count())
+                .collect::<String>()
+        });
+        self.set_ending(typed, rest_of);
+    }
+
+    /// Settings › Browsing › Return takes the top suggestion (#1556): the
+    /// place on top of the list is picked as you type, as in Arc's command
+    /// bar, so Return goes to the page you can see rather than searching for
+    /// the words. Only a place: a search on top is what Return does already,
+    /// and a command on top keeps Return as it does everywhere
+    /// (Browser.pickTop).
+    fn pick_top(&self, typed: &str) {
+        let ending = self.ending.borrow().clone();
+        let can = self
+            .offers
+            .borrow()
+            .first()
+            .is_some_and(|o| o.can_be_picked_while_typing(typed, ending.as_deref()));
+        if can {
+            self.picked.set(0);
+        }
+    }
+
+    /// The grey rest of an address after the caret, or none at all.
+    fn set_ending(&self, typed: &str, rest: Option<String>) {
+        match rest {
+            Some(rest) => {
+                self.syncing.set(true);
+                self.entry.set_text(&format!("{typed}{rest}"));
+                let start = typed.chars().count() as i32;
+                self.entry.select_region(start, -1);
+                self.syncing.set(false);
+                *self.ending.borrow_mut() = Some(rest);
+            }
+            None => {
+                *self.ending.borrow_mut() = None;
+            }
+        }
+    }
+
+    /// The field stops finishing what is typed (Browser.stopCompleting).
+    pub fn stop_completing(&self) {
+        *self.ending.borrow_mut() = None;
     }
 
     fn pick(&self, by: i32) {
