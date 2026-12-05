@@ -120,6 +120,14 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     stage.root.add_overlay(&questions.accounts);
     crate::accounts::keys(&window, &browser);
     QUESTIONS.with(|q| *q.borrow_mut() = Some(questions));
+    // A file landed: "Saved <name>", with the file, so the word can open it
+    // (Browser.saved).
+    let b = Rc::downgrade(&browser);
+    crate::fetching::on_saved(move |name, file| {
+        if let Some(b) = b.upgrade() {
+            b.announce_file(&format!("Saved {name}"), Some(file.to_path_buf()));
+        }
+    });
     stage.root.add_overlay(&announcement());
     stage
         .root
