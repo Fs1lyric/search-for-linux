@@ -677,7 +677,7 @@ impl Tab {
                 self.shy,
             ));
         }
-        crate::shield::when_ready(move || view.load_uri(&url));
+        crate::shield::when_ready(move || load_and_verify(&view, &url));
     }
 
     /// Brought back from the last session: its address and title, loaded when
@@ -1576,6 +1576,27 @@ pub fn same_page(a: &str, b: &str) -> bool {
         s.trim_end_matches('/').to_lowercase()
     };
     norm(a) == norm(b)
+}
+
+/// `load_uri`, checked a moment later rather than trusted outright
+/// (Tab.loadAndVerify): a load handed over right after a process died, or as
+/// the very first thing a freshly-built view is asked to do, does not always
+/// take — no error, no navigation, just a view that goes on sitting on
+/// about:blank with nothing left to say so. Still sitting there a third of a
+/// second later, it is asked once more.
+pub fn load_and_verify(view: &webkit6::WebView, url: &str) {
+    view.load_uri(url);
+    let again = view.clone();
+    let wanted = url.to_string();
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(350), move || {
+        if again.is_loading() {
+            return;
+        }
+        let there = again.uri().map(|u| u.to_string()).unwrap_or_default();
+        if there.is_empty() || there == "about:blank" {
+            again.load_uri(&wanted);
+        }
+    });
 }
 
 /// Port of Tab.swift's `CrashCount`: a page made again after its process
