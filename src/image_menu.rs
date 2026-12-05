@@ -237,6 +237,7 @@ fn fetch(url: &str, done: impl FnOnce(Option<Vec<u8>>) + 'static) {
     });
     let session = soup::Session::builder().build();
     session.set_timeout(30);
+    crate::proxy::stamp(&session);
     let m = message.clone();
     session.send_and_read_async(
         &message,

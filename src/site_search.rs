@@ -454,6 +454,7 @@ pub fn learn(page: &str, description: &str) {
     message.add_flags(soup::MessageFlags::NO_REDIRECT);
     let session = soup::Session::new();
     session.set_timeout(10);
+    crate::proxy::stamp(&session);
     let m2 = message.clone();
     session.clone().send_and_read_async(
         &message,
