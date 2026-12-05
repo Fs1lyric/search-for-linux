@@ -389,6 +389,14 @@ pub fn page() -> String {
             // with a way to take it back (PopupSiteList). Nothing shows
             // while there are none.
             if g.id == "permissions" {
+                // The sites allowed to send notifications, each with a way
+                // to take it back (SiteNotifications.allowed).
+                for site in crate::site_notifications::allowed() {
+                    body += &format!(
+                        r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>Can send notifications</div></div><button data-action="forget-notifications {t}">Remove</button></div>"#,
+                        t = escaped(&site)
+                    );
+                }
                 for site in crate::prefs::with(|p| p.popup_sites()) {
                     body += &format!(
                         r#"<div class=row><div class=words><div class=title>{t}</div><div class=detail>Can open pop-ups without a click</div></div><button data-action="forget-popups {t}">Remove</button></div>"#,
@@ -787,6 +795,14 @@ pub fn told(message: &str) -> Option<String> {
         // ShortcutsPage).
         if value.as_str() == Some("reset-shortcuts") {
             crate::shortcuts_page::reset_all();
+            return None;
+        }
+        // A notification site's Remove: that site is asked again.
+        if let Some(site) = value
+            .as_str()
+            .and_then(|a| a.strip_prefix("forget-notifications "))
+        {
+            crate::site_notifications::forget(site);
             return None;
         }
         // PopupSiteList's Remove: that site opens pop-ups on a click again.

@@ -651,6 +651,8 @@ fn hook_pages(w: &Rc<Window>) {
                     .unwrap_or(false)
             })
         });
+        // What a site you allowed sends (Notifications.swift).
+        crate::site_notifications::watch(view, tab);
         // A site asking who you are with a certificate
         // (ClientCertificates.swift).
         if let Some(b) = browser.upgrade() {
