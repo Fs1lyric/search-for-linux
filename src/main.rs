@@ -140,6 +140,7 @@ mod tab_lift;
 mod tab_offers;
 mod tab_shortcut_hint;
 mod tab_switcher;
+mod themes_page;
 mod trim;
 mod unread_badge;
 mod vault;

@@ -596,6 +596,19 @@ impl Preferences {
     pub fn home_theme_image(&self) -> Option<String> {
         self.store.string("home.theme.image")
     }
+    /// The picture kept inside Search for the custom wall; cleared when it
+    /// is taken away (ThemesPage's Remove).
+    pub fn set_home_theme_image(&self, path: Option<&str>) {
+        match path {
+            Some(p) => self.put("home.theme.image", p.into()),
+            None => {
+                if self.store.string("home.theme.image").is_some() {
+                    self.store.remove("home.theme.image");
+                    changed("home.theme.image");
+                }
+            }
+        }
+    }
 
     /// Developer mode's local pages: on unless testing.
     pub fn developer_local(&self) -> bool {
