@@ -701,6 +701,46 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
     before `SEARCH_OPEN` runs, so `pref:welcomed=true` as a step is too late — write
     `welcomed` into `~/.config/search (WORLD)/settings.json` before the run instead.
 
+- 2026-12-05 (3): **the Browser.swift / Tab.swift sweep is finished.** A3 through A10 ported,
+  A11 dropped, A12 left where it is (it waits on B10, B11 and B13, not on the sweep).
+  `upstream-map/SWEEP.md` has the line-by-line account; what each batch put in:
+  - **A3** — offerTabs (Arc-style tab popup, a pref nothing read), pickTop with
+    `canBePickedWhileTyping` (the launcher took a search or a command as its top row before),
+    switcherFallback (⌘K's last row), stopCompleting, askFocus/fieldFocused, goFromField
+    (⌘K's words over a page go to a new tab; a typed address that redirects stays in History
+    under what was typed).
+  - **A4** — a page that closes itself closes its tab (connect_close was unhandled, so a
+    sign-in window left a blank tab behind), dropEmpty, and two halves of openClicked: a
+    ⌃-clicked link opens behind its page unless ⇧ is held, and a link out of a grouped page
+    joins that group.
+  - **A5** — a frame asking for its own cookies (WebsiteDataAccessPermissionRequest, denied
+    outright before), Allow once / Always allow for where you are, the half-second before the
+    card takes a click, a question that goes with its page, and Settings › Privacy › Forget
+    choices, whose row ran nothing.
+  - **A6** — a suggested name that asks for folders is written under Downloads and never
+    outside it (the old code joined the whole name, slashes and all: a page could have written
+    anywhere), canWrite's fallback, `user.xdg.origin.url` on every file that lands, and
+    "Saved <name>" said with the file behind it.
+  - **A7** — pickedSplit/pairPickedTabs and closePickedTabs with their two menu items,
+    appLeft/outOfSight/liftAway/appBack (Settings › Browsing › Video floats when you leave
+    Search, a pref nothing read; the window's `suspended` is WebKitGTK's answer to macOS's
+    occlusion), leavingSpace/returnSpaceVideo, the space's name said as you arrive, and
+    armSwipeClose as the back action.
+  - **A8** — the size each site is read at, kept under `zoom.<host>` and applied as its next
+    page comes in, with Settings › Appearance › Page zoom as the size every site starts at
+    (⌘+/⌘−/⌘0 remembered nothing before); ⇧⌘M pauses what the page plays rather than muting it.
+  - **A9** — **src/page_menu.rs**, the shaping of a page's own right-click menu: WebKit's Open
+    Link gone, Open Link in New Tab / in Split View / in Private Tab, Copy Clean Link under
+    Copy Link or under Reload, and "Search with <your engine>" for words selected.
+  - **A10** — CrashCount + recoverFromCrash on WebKitGTK's `web-process-terminated` (nothing
+    watched it before: a dead page just sat there white), stale/revive, and loadAndVerify.
+  Dropped with reasons in DROPPED.md: A11 (WebKitGTK scopes no read access for file:// pages),
+  takeFiles/leaveFiles, mapScroll/unpicture/ownFloater/native PiP, the first-frame fade,
+  fillCode. 732 passed, `cargo fmt` and clippy clean.
+  **HAND-OFF:** what is left of rule 6 is **B13's 13 extension files**, and bucket B of
+  SWEEP.md whenever the user wants the Mac-only halves (more than one window first — Twins,
+  moveToWindow, dragOut — since several others wait on it).
+
 - 2026-12-05 (2): **B07 is done.** The part3 branch was already in master
   (`git log origin/part3 ^master` is empty), so the tail was its five open files, and all five are
   ported: proxy ← Proxy (an HTTP CONNECT or SOCKS5 proxy as one URI, stamped on every
