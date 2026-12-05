@@ -831,7 +831,16 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add(win, "reopen", move || b1.reopen());
     let p = page.clone();
+    let b1 = b.clone();
     add(win, "back", move || {
+        // Nowhere back to go, on a tab a link opened: back closes it and
+        // lands you where the link was (Browser.armSwipeClose).
+        if let Some(t) = b1.active()
+            && t.built().is_none_or(|v| !v.can_go_back())
+            && b1.leave_back(&t)
+        {
+            return;
+        }
         if let Some(v) = p() {
             v.go_back();
         }

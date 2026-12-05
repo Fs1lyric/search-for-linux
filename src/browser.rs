@@ -2067,6 +2067,33 @@ impl Browser {
         self.search_url(typed)
     }
 
+    /// Whether going back from the first page of this tab closes it
+    /// (Settings › Tabs › Going back from a link's first page closes its tab,
+    /// Browser.armSwipeClose): only a tab something opened, never a pin, a
+    /// pop-up window's page or a page lifted into a small window.
+    pub fn leave_closes(&self, tab: &TabRef) -> bool {
+        crate::prefs::with(|p| p.swipe_back_closes())
+            && crate::little::holding(&tab.id).is_none()
+            && tab.opener.borrow().is_some()
+            && tab.pin.borrow().is_none()
+    }
+
+    /// Back pressed on a tab's first page: the tab closes and you land on
+    /// whoever opened it, which is what going back from a link's page means
+    /// (Browser.close(_:goingBack:)).
+    pub fn leave_back(&self, tab: &TabRef) -> bool {
+        if !self.leave_closes(tab) || self.tab(&tab.id).is_none() {
+            return false;
+        }
+        if let Some(opener) = tab.opener.borrow().clone()
+            && self.tab(&opener).is_some()
+        {
+            self.select(&opener);
+        }
+        self.close(&tab.id);
+        true
+    }
+
     /// A tab opened only to send a file to disk: it never had a page, so it
     /// goes rather than sitting there empty, and you land back on whoever
     /// opened it (Browser.dropEmpty). Judged by WebKitGTK's own list too — a

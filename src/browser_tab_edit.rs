@@ -619,4 +619,35 @@ mod tests {
             assert_eq!(fresh.group_id.borrow().clone(), None);
         });
     }
+
+    #[test]
+    fn back_from_a_links_first_page_closes_its_tab() {
+        on_webkit(|| {
+            let (b, t) = browser();
+            let was = crate::prefs::with(|p| p.swipe_back_closes());
+            crate::prefs::with(|p| p.set_swipe_back_closes(true));
+            let opened = crate::tab::Tab::new(false, "test-tab-edit");
+            opened.restore("https://linked.example/", "linked", None);
+            *opened.opener.borrow_mut() = Some(t[1].id.clone());
+            b.tabs.borrow_mut().push(opened.clone());
+            b.set_active_for_test(&opened.id);
+            assert!(b.leave_closes(&opened));
+            assert!(b.leave_back(&opened));
+            assert!(b.tab(&opened.id).is_none(), "the link's tab went");
+            assert_eq!(
+                b.active().map(|a| a.id.clone()),
+                Some(t[1].id.clone()),
+                "and you land where the link was"
+            );
+            // A tab nothing opened is never closed by going back.
+            assert!(!b.leave_closes(&t[0]));
+            assert!(!b.leave_back(&t[0]));
+            // Nor is a pin.
+            let pinned = crate::tab::Tab::new(false, "test-tab-edit");
+            *pinned.opener.borrow_mut() = Some(t[1].id.clone());
+            *pinned.pin.borrow_mut() = Some("a-pin".to_string());
+            assert!(!b.leave_closes(&pinned));
+            crate::prefs::with(|p| p.set_swipe_back_closes(was));
+        });
+    }
 }
