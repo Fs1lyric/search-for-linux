@@ -419,6 +419,9 @@ impl Browser {
             }
         }
         *self.active_id.borrow_mut() = Some(id.to_string());
+        // Its process went away while nobody was looking: the page is loaded
+        // again rather than showing the white that is left (Tab.revive).
+        tab.revive();
         tab.touched.set(session::now());
         let in_split = self
             .splits

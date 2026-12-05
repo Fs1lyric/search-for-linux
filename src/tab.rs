@@ -40,6 +40,10 @@ pub struct Tab {
     address: RefCell<Option<String>>,
     committed: RefCell<Option<String>>,
     pub failure: RefCell<Option<String>>,
+    /// How often this page's process has died lately (Tab.crashes).
+    crashes: RefCell<CrashCount>,
+    /// Its process went away while nobody was looking (Tab.stale).
+    pub stale: std::cell::Cell<bool>,
     pub icon: RefCell<Option<gtk::gdk::Texture>>,
     pub progress: Cell<f64>,
     pub loading: Cell<bool>,
@@ -134,6 +138,8 @@ impl Tab {
             address: RefCell::new(None),
             committed: RefCell::new(None),
             failure: RefCell::new(None),
+            crashes: RefCell::new(CrashCount::default()),
+            stale: std::cell::Cell::new(false),
             icon: RefCell::new(None),
             progress: Cell::new(0.0),
             loading: Cell::new(false),
@@ -339,6 +345,28 @@ impl Tab {
                 }
             }
         });
+        // The page's process went away (WebKitGTK's web-process-terminated,
+        // upstream's webContentProcessDidTerminate): made again while that
+        // is still worth it, and only now if the tab is the one on screen —
+        // one behind is marked stale and loaded when you come back to it
+        // (Tab.recoverFromCrash, revive).
+        view.connect_web_process_terminated({
+            let me = me.clone();
+            move |v, reason| {
+                let Some(t) = me.upgrade() else { return };
+                let said = match reason {
+                    webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
+                        "This page kept running out of memory."
+                    }
+                    _ => "This page kept crashing.",
+                };
+                if v.is_mapped() {
+                    t.recover_from_crash(Some(said));
+                } else {
+                    t.stale.set(true);
+                }
+            }
+        });
         view.connect_load_failed({
             let me = me.clone();
             move |_, _, uri, err| {
@@ -486,6 +514,37 @@ impl Tab {
             return;
         }
         view.set_zoom_level(kept);
+    }
+
+    /// The page's process went away: made again, unless it has gone too
+    /// often lately — twice in a minute is where upstream stops, and then
+    /// the failure stands over the page rather than a loop of reloads
+    /// (Tab.recoverFromCrash, CrashCount).
+    pub fn recover_from_crash(&self, reason: Option<&str>) -> bool {
+        let Some(address) = self.address() else {
+            return false;
+        };
+        if !self.crashes.borrow_mut().another(now_seconds()) {
+            *self.failure.borrow_mut() =
+                Some(reason.unwrap_or("This page kept crashing.").to_string());
+            self.tell(Change::Address);
+            return false;
+        }
+        *self.failure.borrow_mut() = None;
+        if let Some(view) = self.built() {
+            view.load_uri(&address);
+        }
+        true
+    }
+
+    /// Set when the page's process went away while nobody was looking at the
+    /// tab: coming back to it loads the page again rather than showing the
+    /// white that is left (Tab.stale, revive).
+    pub fn revive(&self) {
+        if !self.stale.replace(false) {
+            return;
+        }
+        self.recover_from_crash(None);
     }
 
     /// The page committed in this tab, if one ever was (Tab.committed).
@@ -1519,10 +1578,53 @@ pub fn same_page(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
+/// Port of Tab.swift's `CrashCount`: a page made again after its process
+/// goes, until it has gone too often to be worth it.
+#[derive(Default)]
+pub struct CrashCount {
+    times: Vec<f64>,
+}
+
+impl CrashCount {
+    /// One more death. Answers whether making the page again is still worth
+    /// it: twice in a minute, and no more.
+    pub fn another(&mut self, now: f64) -> bool {
+        self.times.retain(|t| now - t < 60.0);
+        self.times.push(now);
+        self.times.len() <= 2
+    }
+
+    pub fn gave_up(&self) -> bool {
+        self.times.len() > 2
+    }
+}
+
+/// Seconds since the machine came up, for the counts that only measure how
+/// far apart two things were.
+pub fn now_seconds() -> f64 {
+    crate::popup_gesture::uptime()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A page made again after its process goes, twice in a minute and no
+    /// more (Tab.CrashCount).
+    #[test]
+    fn a_page_is_made_again_until_it_keeps_crashing() {
+        let mut c = CrashCount::default();
+        assert!(c.another(10.0), "the first death: made again");
+        assert!(c.another(20.0), "the second: made again");
+        assert!(
+            !c.another(30.0),
+            "the third in a minute: the failure stands"
+        );
+        assert!(c.gave_up());
+        // A minute of quiet, and it is worth trying again.
+        assert!(c.another(200.0));
+        assert!(!c.gave_up());
+    }
     #[test]
     fn monograms() {
         assert_eq!(monogram_for(Some("https://www.github.com/x")), "G");
