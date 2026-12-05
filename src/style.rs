@@ -339,6 +339,29 @@ separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .plate-row { padding: 9px 14px; }
 .plate-row:hover { background: @search_hover; }
 .plate-scrim { background: alpha(black, 0.0); }
+/* The Themes page (ThemesPage.swift): the card ring around the chosen
+   preview, the name under it, and a knob's label. */
+.theme-thumb { border-radius: 10px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.theme-thumb.empty { background: @search_wash; color: @search_muted; font-size: 12px; }
+.theme-card { padding: 3px; border-radius: 13px; background: transparent; box-shadow: none; }
+.theme-card:hover { background: @search_hover; }
+.theme-card.on { box-shadow: inset 0 0 0 2.5px @search_ink; }
+.theme-card-name { font-size: 11.5px; color: @search_muted; }
+.theme-card-name.on { font-weight: 500; color: @search_ink; }
+.theme-knob { font-size: 12px; color: @search_muted; }
+/* News by email (OptIn.swift): the field, the hint under it, the tick on
+   a thank-you and the line a failure leaves. */
+.optin-field, .optin-field text { background: @search_wash; color: @search_ink; font-size: 12.5px; }
+.optin-field { padding: 6px 10px; border-radius: 8px; border: none; box-shadow: none; }
+.optin-hint, .optin-hint label { font-size: 11.5px; color: @search_muted; }
+.optin-did-you-mean { background: transparent; color: @search_ink; text-decoration: underline; }
+.optin-tick { font-size: 11px; font-weight: 600; color: @search_safe; }
+.optin-trouble { font-size: 11.5px; color: @search_unsafe; }
+.optin-head { font-size: 13px; font-weight: 600; color: @search_ink; }
+.optin-line { font-size: 12px; color: @search_muted; }
+.optin-block { padding: 14px; border-radius: 11px; background: alpha(@search_wash, 0.55); }
+.optin-fine, .optin-fine label { font-size: 11px; color: @search_muted; }
+.dim { opacity: 0.55; }
 "#;
 
 thread_local! {
