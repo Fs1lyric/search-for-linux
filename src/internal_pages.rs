@@ -124,6 +124,7 @@ impl InternalPage {
                 | Kind::Passwords
                 | Kind::Importing
                 | Kind::Settings
+                | Kind::Notes
         )
     }
 }
@@ -138,6 +139,8 @@ pub fn panel(page: &InternalPage, browser: &crate::browser::BrowserRef) -> gtk::
         Kind::Bookmarks => crate::bookmarks_panel::panel(browser),
         Kind::Passwords => crate::passwords_panel::panel(browser),
         Kind::Importing => crate::import_panel::panel(browser, page.detail.as_deref()),
+        // Every version's notes (WhatsNew.swift's ReleaseNotesPanel).
+        Kind::Notes => crate::whats_new::release_notes_page(),
         Kind::Settings => crate::settings_panel::panel(
             browser,
             page.detail

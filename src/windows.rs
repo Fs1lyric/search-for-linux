@@ -243,8 +243,13 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     over.add_controller(motion);
     // The first time: four short pages over the whole window, away once
     // they are left or skipped (Welcome.swift).
-    if crate::welcome::wanted() {
-        over.add_overlay(&crate::welcome::panel(&browser));
+    let welcoming = crate::welcome::wanted();
+    over.add_overlay(&crate::welcome::panel(&browser));
+    // What's new, once after an update (WhatsNew.swift). The welcome counts
+    // this version as seen: the welcome is for a fresh install.
+    over.add_overlay(&crate::whats_new::panel(&browser));
+    if crate::whats_new::due(welcoming) {
+        crate::whats_new::show_again();
     }
     let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), &over);
     FOLD.with(|f| *f.borrow_mut() = Some(fold));
@@ -721,6 +726,8 @@ fn actions(w: &Rc<Window>) {
             v.set_zoom_level(1.0);
         }
     });
+    // Search › Welcome…: the welcome's pages again (Welcome.swift).
+    add(win, "welcome", crate::welcome::show_again);
     // The Web Inspector, its console and Inspect Element (Inspector.swift).
     let b1 = b.clone();
     add(win, "inspect", move || crate::inspector::toggle(&b1));

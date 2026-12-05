@@ -31,8 +31,8 @@ replaces it and shares no code with it.
   in batches, as the two command batches below did.
 - DONE: settings.rs is native GTK widgets (Settings.swift), not an HTML page.
 - DONE: history, bookmarks, downloads and passwords are native panels. Only `search://import`
-  (ImportPanel, B11) and `search://release-notes` (WhatsNew, B12) are still HTML, and both wait on
-  their own unported file, not on rework.
+  (ImportPanel, B11) is still HTML and waits on rework, not on an unported file;
+  `search://release-notes` became a native page with WhatsNew.swift (2026-12-05).
 - DONE: tab_bar.rs view by view (the pill, compact tabs, the signs, the speaker, the cross) and
   TabBar's at-rest room check (title_room/TAB_TITLE_ROOM). side.rs and omnibox.rs went through
   SideIcons/SidePanel and SiteSearch; stage.rs has had no second pass — check it when B05's rest lands.
@@ -96,11 +96,16 @@ Regenerate it with `python3 upstream-map/batches.py ../search-upstream`.
 Order: B00 → B01 → B02 gives a usable browser (one window, address line, tabs). B03 makes it look
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
-**B11 is done (2026-12-04). B13 extensions is last, by the user (2026-12-03).** So what is left, after the
-Browser.swift/Tab.swift sweep (upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch,
-then SiteCard), B09's BookmarksBar and the rest of DownloadsFloat, and B12's pages (Welcome, WhatsNew,
-ThemesPage, HomeWalls, HomeStickers, HomeTheme, Inspector, OptIn, HotKey, ShortcutsPage). B02's
-Twins waits on more than one window, B14 and B15 are dropped.
+**B11 is done (2026-12-04), B12 is done (2026-12-05). B13 extensions is last, by the user
+(2026-12-03).** So what is left, after the Browser.swift/Tab.swift sweep
+(upstream-map/SWEEP.md), is: B07's tail (merge the part3 branch, then SiteCard), and B09's
+BookmarksBar and the rest of DownloadsFloat. B02's Twins waits on more than one window, B14 and
+B15 are dropped.
+
+B12's own leftovers, all noted where they are: the welcome's iCloud/Handoff card and What's New's
+two leading switches went with the Mac (DROPPED.md); the Web Inspector's coat and its console and
+pick calls have no WebKitGTK way in (above); `search://release-notes` is now a native page, so
+`search://import` is the last HTML stand-in.
 
 ## Owed, folded in from the parts (2026-12-04)
 

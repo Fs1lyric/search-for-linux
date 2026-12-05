@@ -380,7 +380,7 @@ pub fn all() -> &'static [Command] {
                 k(","),
                 Action("settings"),
             ),
-            c("app.welcome", "Welcome…", S::App, None, NotYet),
+            c("app.welcome", "Welcome…", S::App, None, Action("welcome")),
             c(
                 "app.passwords",
                 "Passwords…",
