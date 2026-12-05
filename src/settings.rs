@@ -979,6 +979,10 @@ mod tests {
     #[test]
     fn every_page_and_group_is_drawn() {
         let html = super::page();
+        // Settings › Privacy › Forget choices, which runs the window's
+        // forget-choices command (Browser.forgetCaptureChoices).
+        assert!(html.contains("Forget choices"), "the Privacy pill is drawn");
+        assert!(html.contains("forget-choices"), "and it runs something");
         for t in [
             "General",
             "Appearance",
