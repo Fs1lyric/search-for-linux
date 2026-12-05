@@ -38,6 +38,9 @@ pub struct Float {
     window: RefCell<Option<gtk::Window>>,
     /// The tab whose page is out.
     pub floating: RefCell<Option<String>>,
+    /// The video was lifted because you went to another app, not by hand:
+    /// coming back to the same tab puts it home (Browser.liftedAway).
+    lifted_away: std::cell::Cell<bool>,
 }
 
 impl Float {
@@ -46,6 +49,7 @@ impl Float {
             browser: browser.clone(),
             window: RefCell::new(None),
             floating: RefCell::new(None),
+            lifted_away: std::cell::Cell::new(false),
         });
         // Leaving a tab whose video plays lifts it out (Settings › Browsing ›
         // Video floats when you leave its tab); coming back puts it home.
@@ -72,6 +76,75 @@ impl Float {
             }
         });
         f
+    }
+
+    /// You have gone to another app (Settings › Browsing › Video floats when
+    /// you leave Search): nothing happens while the window is still in view
+    /// beside the app you went to — there is nothing to get out of the way
+    /// of — and the video is lifted once the window is out of sight, covered
+    /// or minimised, as the system says by `suspended`
+    /// (Browser.appLeft / outOfSight / liftAway).
+    pub fn app_left(self: &Rc<Self>, out_of_sight: bool) {
+        if !crate::prefs::with(|p| p.floats_away()) || !out_of_sight {
+            return;
+        }
+        let Some(tab) = self.browser.active() else {
+            return;
+        };
+        if grounded::holds_url(tab.page_address().as_deref()) {
+            return;
+        }
+        if self.floating.borrow().is_some() {
+            return;
+        }
+        if !tab.built().is_some_and(|v| v.is_playing_audio()) {
+            return;
+        }
+        self.lifted_away.set(true);
+        self.lift(&tab.id, true);
+    }
+
+    /// Leaving a space whose page has a video playing (Settings › Browsing ›
+    /// Video floats when you leave its tab): out into its own window, so it
+    /// keeps playing in the space you have gone to
+    /// (Browser.leavingSpace).
+    pub fn leaving_space(self: &Rc<Self>) {
+        if !crate::prefs::with(|p| p.floats_on_leave()) || self.floating.borrow().is_some() {
+            return;
+        }
+        let Some(tab) = self.browser.active() else {
+            return;
+        };
+        if grounded::holds_url(tab.page_address().as_deref())
+            || !tab.built().is_some_and(|v| v.is_playing_audio())
+        {
+            return;
+        }
+        self.lift(&tab.id, true);
+    }
+
+    /// Arrived in the space the floating page belongs to: it is on screen
+    /// again, so the video goes back into it (Browser.returnSpaceVideo).
+    pub fn return_space_video(&self) {
+        let Some(id) = self.floating.borrow().clone() else {
+            return;
+        };
+        if self.browser.tab(&id).is_some() {
+            self.land();
+        }
+    }
+
+    /// Back in Search, and still on the tab it came from: the video into its
+    /// page again. Lifted by hand, it stays out (Browser.appBack).
+    pub fn app_back(&self) {
+        if !self.lifted_away.replace(false) {
+            return;
+        }
+        let floating = self.floating.borrow().clone();
+        let active = self.browser.active().map(|t| t.id.clone());
+        if floating.is_some() && floating == active {
+            self.land();
+        }
     }
 
     /// ⇧⌘P, or leaving the tab: the page's video out into its own window.
@@ -220,6 +293,7 @@ impl Float {
 
     /// The video back in its page, the page back in its tab.
     pub fn land(&self) {
+        self.lifted_away.set(false);
         let Some(id) = self.floating.borrow_mut().take() else {
             return;
         };
