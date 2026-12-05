@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Ask a question, or show what you made
+    url: https://github.com/Fs1lyric/search-for-linux/discussions
+    about: Help with building it, your config, your distro, or anything that isn't a bug.
+  - name: Request a browser feature
+    url: https://github.com/driceroland/Search/issues
+    about: This repo only ports what Search already does. New features start upstream.
+  - name: Report a security problem
+    url: https://github.com/Fs1lyric/search-for-linux/security/advisories/new
+    about: Privately, not as an issue. See SECURITY.md.
