@@ -2045,6 +2045,36 @@ impl Browser {
         self.search_url(typed)
     }
 
+    /// A tab opened only to send a file to disk: it never had a page, so it
+    /// goes rather than sitting there empty, and you land back on whoever
+    /// opened it (Browser.dropEmpty). Judged by WebKitGTK's own list too — a
+    /// tab with any page behind it is never one opened for a file.
+    pub fn drop_empty(&self, tab: &TabRef) {
+        if tab.committed_page().is_some() || tab.pin.borrow().is_some() {
+            return;
+        }
+        if tab
+            .built()
+            .and_then(|v| v.back_forward_list())
+            .and_then(|l| l.current_item())
+            .is_some()
+        {
+            return;
+        }
+        // Without its address, it is not offered back by ⇧⌘T either.
+        tab.forget();
+        if self.tabs.borrow().len() < 2 {
+            return;
+        }
+        if self.active().is_some_and(|a| a.id == tab.id)
+            && let Some(opener) = tab.opener.borrow().clone()
+            && self.tab(&opener).is_some()
+        {
+            self.select(&opener);
+        }
+        self.close(&tab.id);
+    }
+
     /// ⌘K's last row: where what was typed goes when it isn't an open page.
     /// On a blank tab that tab takes it, as before; over a page, a new tab
     /// (Browser.switcherFallback). The switcher proposes nothing but pages
