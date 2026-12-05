@@ -108,6 +108,11 @@ impl Browser {
     /// ⌥⌘N (Ctrl+Alt+N here): on one page, an empty page beside it, the field
     /// up for it; on a split, the split taken apart, both pages staying.
     pub fn split_key(&self) {
+        // Two to four tabs picked in the column: those side by side
+        // (Browser.startSplit).
+        if self.picked_split().is_some() {
+            return self.pair_picked_tabs(None);
+        }
         if let Some(pair) = self.active_split() {
             self.detach_split(&pair.id);
             return;
@@ -129,6 +134,84 @@ impl Browser {
         self.editing.set(true);
         self.typed.borrow_mut().clear();
         self.tell(Event::Field);
+    }
+
+    /// Two to four tabs picked in the column that could be put side by side,
+    /// in the column's order, or none (Browser.pickedSplit).
+    pub fn picked_split(&self) -> Option<Vec<crate::tab::TabRef>> {
+        let picked = self.picked_tabs();
+        if !(2..=MOST).contains(&picked.len()) {
+            return None;
+        }
+        // Already a pair: Open in Split View has nothing to do.
+        if picked
+            .iter()
+            .any(|t| self.split_for(&t.id).is_some_and(|s| s.contains(&t.id)))
+        {
+            return None;
+        }
+        if !picked[1..]
+            .iter()
+            .all(|t| self.can_split(&t.id, &picked[0].id))
+        {
+            return None;
+        }
+        Some(picked)
+    }
+
+    /// Two to four tabs picked in the column, put side by side: a pin keeps
+    /// the left, and the third and fourth come in beside the last page
+    /// (Browser.pairPickedTabs).
+    pub fn pair_picked_tabs(&self, focus: Option<&str>) {
+        let Some(picked) = self.picked_split() else {
+            return;
+        };
+        let (left, right) = (picked[0].clone(), picked[1].clone());
+        self.clear_tab_selection();
+        if left.pin.borrow().is_some() && right.pin.borrow().is_none() {
+            self.pair(&left.id, &right.id, true);
+        } else {
+            self.pair(&right.id, &left.id, false);
+        }
+        for tab in picked.iter().skip(2) {
+            let Some(made) = self
+                .split_for(&right.id)
+                .or_else(|| self.split_for(&left.id))
+            else {
+                break;
+            };
+            let Some(last) = made.tabs.last().cloned() else {
+                break;
+            };
+            self.pair(&tab.id, &last, false);
+        }
+        if let Some(asked) = focus
+            && let Some(made) = self.split_for(asked)
+            && self.active_split().is_some_and(|a| a.id == made.id)
+        {
+            self.focus_pane(asked);
+        }
+    }
+
+    /// Every picked tab closed as ⌘W closes it, and all of it remembered as
+    /// one, so a single ⇧⌘T puts them all back. The pages on screen go last:
+    /// closed first, a neighbour would wake only to be closed
+    /// (Browser.closePickedTabs).
+    pub fn close_picked_tabs(&self) {
+        let going = self.picked_tabs();
+        if going.is_empty() {
+            return;
+        }
+        let on = self.on_screen();
+        self.clear_tab_selection();
+        self.closing_together(crate::browser::CloseKind::Tabs, || {
+            for t in going.iter().filter(|t| !on.contains(&t.id)) {
+                self.close(&t.id);
+            }
+            for t in going.iter().filter(|t| on.contains(&t.id)) {
+                self.close(&t.id);
+            }
+        });
     }
 
     /// Tabs › Add Page to Split View: one more beside the one with the keys.
@@ -787,5 +870,38 @@ mod tests {
         assert_eq!(s.sizes, vec![0.5, 0.5]);
         let full = TabSplit::new((0..4).map(|i| i.to_string()).collect(), None);
         assert!(full.is_full());
+    }
+
+    /// Two tabs picked in the column, put side by side by ⌥⌘N, and three
+    /// picked closed as one act (Browser.pairPickedTabs / closePickedTabs).
+    #[test]
+    fn picked_tabs_pair_and_close_together() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = crate::browser::Browser::new("test-picked-split");
+            let mut made = vec![];
+            for word in ["one", "two", "three"] {
+                let t = crate::tab::Tab::new(false, "test-picked-split");
+                t.restore(&format!("https://{word}.example/"), word, None);
+                b.tabs.borrow_mut().push(t.clone());
+                made.push(t);
+            }
+            b.set_active_for_test(&made[0].id);
+            b.selected
+                .borrow_mut()
+                .extend([made[0].id.clone(), made[1].id.clone()]);
+            assert_eq!(b.picked_split().map(|p| p.len()), Some(2));
+            b.pair_picked_tabs(None);
+            let pair = b.split_for(&made[0].id).expect("a pair was made");
+            assert!(pair.contains(&made[1].id), "both pages are in it");
+            assert!(b.picked_tabs().is_empty(), "the picking is let go");
+            // Picked again, and closed as one act.
+            b.selected
+                .borrow_mut()
+                .extend([made[0].id.clone(), made[2].id.clone()]);
+            b.close_picked_tabs();
+            assert!(b.tab(&made[0].id).is_none());
+            assert!(b.tab(&made[2].id).is_none());
+            assert!(b.tab(&made[1].id).is_some(), "the one not picked stays");
+        });
     }
 }

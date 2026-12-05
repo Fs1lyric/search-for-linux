@@ -1281,6 +1281,14 @@ fn actions(w: &Rc<Window>) {
             t.set_muted(!t.muted.get());
         }
     });
+    // Several tabs picked in the column: side by side, or closed as one act
+    // (Browser.pairPickedTabs / closePickedTabs).
+    let b1 = b.clone();
+    add_id(win, "tabs-pair-picked", move |id| {
+        b1.pair_picked_tabs(Some(id));
+    });
+    let b1 = b.clone();
+    add(win, "tabs-close-picked", move || b1.close_picked_tabs());
     let b1 = b.clone();
     add_id(win, "tab-duplicate", move |id| {
         if let Some(a) = b1.tab(id).and_then(|t| t.address()) {
