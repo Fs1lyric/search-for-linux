@@ -110,6 +110,18 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                     }
                     card.append(&line(row, &browser, redraw.clone()));
                 }
+                // Settings › Themes: upstream makes ThemesPage the
+                // control of the themes page's own row (Settings.swift's
+                // `control`), so it sits in that row's card.
+                if here == "themes" {
+                    card.append(&plate::rule(None));
+                    let page = crate::themes_page::view();
+                    page.set_margin_top(14);
+                    page.set_margin_bottom(14);
+                    page.set_margin_start(14);
+                    page.set_margin_end(14);
+                    card.append(&page);
+                }
                 // Settings › Privacy: the sites allowed to open pop-ups,
                 // each with a way to take it back (PopupSiteList).
                 if group == "Permissions" {
