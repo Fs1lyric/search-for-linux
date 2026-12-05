@@ -651,6 +651,11 @@ fn hook_pages(w: &Rc<Window>) {
                     .unwrap_or(false)
             })
         });
+        // A site asking who you are with a certificate
+        // (ClientCertificates.swift).
+        if let Some(b) = browser.upgrade() {
+            crate::client_certificates::watch(view, tab, b.space.borrow().clone());
+        }
         if let Some(session) = view.network_session() {
             crate::fetching::attach(&session);
         }

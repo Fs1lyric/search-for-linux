@@ -217,7 +217,9 @@ impl GeoClue {
         // The proxy's signals come on this (main) thread; the closure has to be
         // Send, so it finds this GeoClue again through the thread's own slot.
         CLUE.with(|c| *c.borrow_mut() = Rc::downgrade(self));
-        client.connect_g_signal(|_, _, signal, args| {
+        // The `None` is every signal, not one by name: gio takes a detail
+        // here once its GLib 2.72 calls are turned on (Cargo.toml).
+        client.connect_g_signal(None, |_, _, signal, args| {
             if signal != "LocationUpdated" {
                 return;
             }
