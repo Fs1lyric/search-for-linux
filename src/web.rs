@@ -69,6 +69,9 @@ fn session_of(key: &str) -> webkit6::NetworkSession {
                 }
                 crate::site_location::SiteLocation::provide();
                 session.set_itp_enabled(!crate::prefs::with(|p| p.keeps_sign_ins()));
+                // The proxy, if one is set (Proxy.swift): put on each
+                // session as it is made, never where one is read.
+                crate::proxy::attach(&session);
                 if let Some(cookies) = session.cookie_manager() {
                     cookies.set_persistent_storage(
                         &data.join("cookies.sqlite").to_string_lossy(),
@@ -176,6 +179,7 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
     let session = if shy {
         let session = webkit6::NetworkSession::new_ephemeral();
         crate::site_location::SiteLocation::provide();
+        crate::proxy::attach(&session);
         session
     } else {
         session(space)

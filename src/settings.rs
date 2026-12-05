@@ -403,6 +403,11 @@ pub fn page() -> String {
         if p == "keyboard" {
             body += &crate::shortcuts_page::html();
         }
+        // Settings › Privacy › Proxy (Proxy.swift): not one of upstream's
+        // index rows, so it is drawn here as the shortcuts are.
+        if p == "privacy" {
+            body += &crate::proxy::html();
+        }
         body += "</section>";
     }
     let dark = crate::style::dark();
@@ -416,6 +421,7 @@ pub fn page() -> String {
         )
     };
     let shortcuts_script = crate::shortcuts_page::SCRIPT;
+    let proxy_script = crate::proxy::SCRIPT;
     format!(
         r#"<!doctype html><html><head><meta charset=utf-8><title>Settings</title><style>
 *{{box-sizing:border-box}}
@@ -457,6 +463,7 @@ const tell=(key,value)=>window.webkit.messageHandlers.searchSettings.postMessage
 document.querySelectorAll('input[data-key]').forEach(i=>i.addEventListener('change',()=>tell(i.dataset.key,i.checked)));
 document.querySelectorAll('button[data-action]').forEach(b=>b.addEventListener('click',()=>{{tell('action',b.dataset.action);b.textContent='…'}}));
 {shortcuts_script}
+{proxy_script}
 document.querySelectorAll('select[data-key]').forEach(s=>s.addEventListener('change',()=>tell(s.dataset.key,s.value)));
 document.getElementById('find').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();
 document.querySelectorAll('.row').forEach(r=>r.classList.toggle('hidden',q&&!r.textContent.toLowerCase().includes(q)));
@@ -765,6 +772,8 @@ pub fn told(message: &str) -> Option<String> {
         "shortcut-default" => {
             return value.as_str().and_then(crate::shortcuts_page::put_back);
         }
+        // Settings › Privacy › Proxy's Apply (Proxy.swift).
+        "proxy-apply" => return crate::proxy::apply(value),
         _ => {}
     }
     if key == "unhide" {

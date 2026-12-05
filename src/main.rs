@@ -103,6 +103,7 @@ mod prefs;
 mod privacy;
 mod profile_badge;
 mod profiles;
+mod proxy;
 mod reader;
 mod recall;
 mod registrable;

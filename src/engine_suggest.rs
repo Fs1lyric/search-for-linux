@@ -203,16 +203,18 @@ pub fn parse(data: &[u8], asked: &str) -> Vec<String> {
     out
 }
 
-thread_local! {
-    /// One session for every question: nothing kept on disk, no cookies
-    /// either way, no credentials, no cache, and a short timeout.
-    static SESSION: soup::Session = {
+/// One session for every question: nothing kept on disk, no cookies
+/// either way, no credentials, no cache, and a short timeout. Kept by
+/// `proxy::kept`, so a proxy turned on mid-run is fetched through rather
+/// than ignored until the browser is started again (Proxy.swift).
+fn session() -> soup::Session {
+    crate::proxy::kept("suggest", || {
         use soup::prelude::*;
         let s = soup::Session::builder().max_conns_per_host(2).build();
         s.set_timeout(PATIENCE.ceil() as u32);
         s.set_idle_timeout(30);
         s
-    };
+    })
 }
 
 /// One question at a time: each new one waits out the pause and cancels the
@@ -262,7 +264,8 @@ impl EngineSuggester {
                 *me.cancel.borrow_mut() = Some(cancel.clone());
                 let started = std::time::Instant::now();
                 let weak = Rc::downgrade(&me);
-                SESSION.with(|s| {
+                {
+                    let s = session();
                     let m2 = message.clone();
                     s.send_and_read_async(
                         &message,
@@ -289,7 +292,7 @@ impl EngineSuggester {
                             }
                         },
                     );
-                });
+                }
             },
         );
         *self.timer.borrow_mut() = Some(id);
