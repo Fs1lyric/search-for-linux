@@ -76,6 +76,7 @@ mod markdown;
 mod me_card;
 mod media_keys;
 mod move_picked;
+mod opt_in;
 mod omnibox;
 mod one_window;
 mod page_drafts;

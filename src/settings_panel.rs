@@ -181,6 +181,16 @@ fn line(
                 Some(l.upcast())
             }
         }
+    } else if row.id == "news.updates" || row.id == "news.iphone" {
+        // Settings › About › News by email, and the iPhone beta
+        // (OptIn.swift's OptInSettingsField).
+        let b = browser.clone();
+        Some(crate::opt_in::settings_field(
+            row.id == "news.iphone",
+            move |url| {
+                b.open(Some(url), false);
+            },
+        ))
     } else if let Some((key, options)) = settings::choice_of(&row.id) {
         let now = crate::store::settings().string(&key).unwrap_or_default();
         let list = gtk::StringList::new(&[]);
