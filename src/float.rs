@@ -65,6 +65,7 @@ impl Float {
                 && crate::prefs::with(|p| p.floats_on_leave())
                 && f.floating.borrow().is_none()
                 && let Some(t) = b.tab(&id)
+                && !grounded::holds_url(t.page_address().as_deref())
                 && t.built().is_some_and(|v| v.is_playing_audio())
             {
                 f.lift(&id, true);
@@ -252,5 +253,36 @@ mod tests {
         assert!(!super::skip(10.0).contains("{{"));
         assert!(super::ON.contains("querySelectorAll('video')"));
         assert!(super::quietly().len() > super::ON.len());
+    }
+}
+
+/// Port of Float.swift's `enum Grounded`: the sites whose videos stay on
+/// the page, said on the site card's "Don't Float Videos Here" line. Off
+/// keeps nothing, as Autoplay's does.
+pub mod grounded {
+    const PREFIX: &str = "nofloat.";
+
+    pub fn holds(host: &str) -> bool {
+        crate::store::settings().bool(&format!("{PREFIX}{host}"))
+    }
+
+    pub fn holds_url(url: Option<&str>) -> bool {
+        host_of(url).is_some_and(|h| holds(&h))
+    }
+
+    pub fn set(on: bool, host: &str) {
+        let key = format!("{PREFIX}{host}");
+        if on {
+            crate::store::settings().set(&key, true);
+        } else {
+            crate::store::settings().remove(&key);
+        }
+    }
+
+    pub fn host_of(url: Option<&str>) -> Option<String> {
+        url::Url::parse(url?)
+            .ok()?
+            .host_str()
+            .map(|h| h.to_string())
     }
 }

@@ -9,8 +9,9 @@
 //! and a tab with nothing in it what to type.
 //!
 //! Owed: upstream edits in place (Browser.inlineEdit, suggestions hanging
-//! under the line) and puts the site card's button at its end (SiteCard.swift).
-//! Here the click raises ⌘L's field over the page until those are ported.
+//! under the line). Here the click raises ⌘L's field over the page until
+//! that is ported. The site card's button at the end of the line is here
+//! (site_card.rs).
 
 use crate::browser::{BrowserRef, Event};
 use crate::prefs::AddressWidth;
@@ -64,6 +65,31 @@ pub fn new(browser: &BrowserRef, height: i32, across: bool) -> gtk::Widget {
     });
     line.add_controller(click);
 
+    // The site card's own button at the end of the line (SiteCard.swift's
+    // `toggle`): a click shows the card for the tab in front, hung off the
+    // button, and the button again puts it away. The card is a popover
+    // here, so GTK's own autohide does the rest.
+    let card = gtk::Button::from_icon_name("dialog-information-symbolic");
+    card.add_css_class("flat");
+    card.add_css_class("address-card");
+    card.set_valign(gtk::Align::Center);
+    card.set_tooltip_text(Some("Site Information"));
+    let b = Rc::downgrade(browser);
+    let anchor = card.clone();
+    card.connect_clicked(move |_| {
+        let Some(b) = b.upgrade() else { return };
+        let Some(tab) = b.active() else { return };
+        if !crate::site_card::offers_site_information(&tab) {
+            return;
+        }
+        let under = anchor.clone();
+        let mine = tab.id.clone();
+        *b.site_card_anchor.borrow_mut() =
+            Box::new(move |want| (want == mine).then(|| under.clone().upcast()));
+        b.show_site_information(&tab);
+    });
+    line.append(&card);
+
     let show = {
         let line = line.clone();
         let text = text.clone();
@@ -82,6 +108,10 @@ pub fn new(browser: &BrowserRef, height: i32, across: bool) -> gtk::Widget {
                 .unwrap_or_default();
             let (s, empty) = said(&address);
             text.set_text(s);
+            card.set_visible(
+                b.active()
+                    .is_some_and(|t| crate::site_card::offers_site_information(&t)),
+            );
             if empty {
                 line.add_css_class("empty");
             } else {

@@ -651,6 +651,14 @@ fn hook_pages(w: &Rc<Window>) {
                     .unwrap_or(false)
             })
         });
+        // The page fetched something over plain http: the site card says so
+        // (SiteCard.swift's `hasOnlySecureContent`).
+        let t = Rc::downgrade(tab);
+        view.connect_insecure_content_detected(move |_, _| {
+            if let Some(t) = t.upgrade() {
+                t.insecure_content.set(true);
+            }
+        });
         // What the page records, for the pill and the row's dot
         // (RecordingIndicator.swift).
         crate::recording_indicator::watch(view, tab);
@@ -1241,6 +1249,24 @@ fn actions(w: &Rc<Window>) {
                 b1.close(&t.id);
             }
         });
+    });
+    let b1 = b.clone();
+    // The site card for the tab in front, from a command (Site
+    // Information… in the menu bar, and the headless checks).
+    add(win, "site-card", move || {
+        if let Some(t) = b1.active()
+            && crate::site_card::offers_site_information(&t)
+        {
+            b1.show_site_information(&t);
+        }
+    });
+    let b1 = b.clone();
+    // Site Information…: the site card, hung off the row or square the menu
+    // came up on (SiteCard.swift).
+    add_id(win, "tab-site-card", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.show_site_information(&t);
+        }
     });
     let b1 = b.clone();
     // Change Letter: the pin's square becomes a field of one character.

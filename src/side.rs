@@ -1638,6 +1638,17 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                 }),
                 Some(&format!("win.tab-copy::{id}")),
             );
+            // Site Information… (SiteCard.swift): the card hangs from the
+            // tab's own row, which `site_card_anchor` finds (Side::new).
+            if browser
+                .tab(&id)
+                .is_some_and(|t| crate::site_card::offers_site_information(&t))
+            {
+                menu.append(
+                    Some("Site Information…"),
+                    Some(&format!("win.tab-site-card::{id}")),
+                );
+            }
             let closing = gtk::gio::Menu::new();
             closing.append(
                 Some(if pinned { "Put Tab Away" } else { "Close Tab" }),

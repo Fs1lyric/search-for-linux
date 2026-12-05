@@ -30,6 +30,17 @@ impl Kind {
             Kind::Camera | Kind::Microphone | Kind::CameraAndMicrophone
         )
     }
+    /// What the site card's Site Permissions rows call it.
+    pub fn title(self) -> &'static str {
+        match self {
+            Kind::Camera => "Camera",
+            Kind::Microphone => "Microphone",
+            Kind::CameraAndMicrophone => "Camera and Microphone",
+            Kind::Location => "Location",
+            Kind::Notifications => "Notifications",
+        }
+    }
+
     pub fn wants(self) -> &'static str {
         match self {
             Kind::Camera => "camera",
@@ -89,6 +100,66 @@ pub fn remember(kind: Kind, origin: &str, allowed: bool) {
     }
 }
 
+/// What the site card's Site Permissions rows say a site was told
+/// (upstream's `CaptureChoices.Choice`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Ask,
+    Allow,
+    Refuse,
+    /// Kept under both spellings of the origin, and they disagree: the card
+    /// says so and asks you to pick one.
+    Different,
+}
+
+impl Choice {
+    pub fn title(self) -> &'static str {
+        match self {
+            Choice::Ask => "Ask",
+            Choice::Allow => "Allow",
+            Choice::Refuse => "Refuse",
+            Choice::Different => "Saved two ways",
+        }
+    }
+}
+
+/// What a site was told for one kind, as the card draws it.
+pub fn choice(kind: Kind, origin: &str) -> Choice {
+    let s = crate::store::settings();
+    let answers: Vec<bool> = keys(kind, origin)
+        .iter()
+        .filter_map(|k| s.object(k).and_then(|v| v.as_bool()))
+        .collect();
+    match (answers.contains(&true), answers.contains(&false)) {
+        (true, true) => Choice::Different,
+        (true, false) => Choice::Allow,
+        (false, true) => Choice::Refuse,
+        (false, false) => Choice::Ask,
+    }
+}
+
+/// A row of the card's Site Permissions: Ask takes the answer back, Allow
+/// and Refuse write it under every spelling (upstream's
+/// `Browser.setSitePermission`).
+pub fn set_site_permission(allowed: Option<bool>, kind: Kind, origin: &str) {
+    match allowed {
+        Some(allowed) => remember(kind, origin, allowed),
+        None => forget(kind, origin),
+    }
+}
+
+/// Every key this kind is kept under for this site, taken back.
+pub fn forget(kind: Kind, origin: &str) {
+    let s = crate::store::settings();
+    for k in keys(kind, origin) {
+        s.remove(&k);
+    }
+    if kind == Kind::CameraAndMicrophone {
+        forget(Kind::Camera, origin);
+        forget(Kind::Microphone, origin);
+    }
+}
+
 /// What the question says (PageQuestions' words).
 pub fn question(host: &str, wants: &str, screen: bool) -> String {
     if screen {
@@ -116,6 +187,46 @@ pub fn origin(url: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_site_was_told() {
+        let origin = "https://choice.example";
+        assert_eq!(choice(Kind::Location, origin), Choice::Ask);
+        set_site_permission(Some(true), Kind::Location, origin);
+        assert_eq!(choice(Kind::Location, origin), Choice::Allow);
+        set_site_permission(Some(false), Kind::Location, origin);
+        assert_eq!(choice(Kind::Location, origin), Choice::Refuse);
+        set_site_permission(None, Kind::Location, origin);
+        assert_eq!(choice(Kind::Location, origin), Choice::Ask);
+    }
+
+    #[test]
+    fn a_site_saved_two_ways_says_so() {
+        // Camera is kept under both spellings of a standard-port origin;
+        // one written by hand the other way round disagrees.
+        let origin = "https://two.example";
+        let both = keys(Kind::Camera, origin);
+        assert_eq!(both.len(), 2);
+        crate::store::settings().set(&both[0], true);
+        crate::store::settings().set(&both[1], false);
+        assert_eq!(choice(Kind::Camera, origin), Choice::Different);
+        // Picking one to keep clears both and writes it afresh.
+        set_site_permission(Some(true), Kind::Camera, origin);
+        assert_eq!(choice(Kind::Camera, origin), Choice::Allow);
+        forget(Kind::Camera, origin);
+    }
+
+    #[test]
+    fn every_choice_has_words() {
+        for c in [
+            Choice::Ask,
+            Choice::Allow,
+            Choice::Refuse,
+            Choice::Different,
+        ] {
+            assert!(!c.title().is_empty());
+        }
+    }
 
     #[test]
     fn keys_cover_both_spellings() {
