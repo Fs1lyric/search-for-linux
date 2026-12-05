@@ -491,6 +491,29 @@ fn hook_pages(w: &Rc<Window>) {
             }
             Some(tab.web().upcast())
         });
+        // The page closes itself — a sign-in, once done: its tab goes, and
+        // you land back on whoever opened it rather than wherever the row
+        // happens to put you (Browser.webViewDidClose). Left alone, the tab
+        // stayed on the blank page the sign-in ended on.
+        let t = Rc::downgrade(tab);
+        let shut = browser.clone();
+        view.connect_close(move |_| {
+            let (Some(t), Some(b)) = (t.upgrade(), shut.upgrade()) else {
+                return;
+            };
+            // A page lifted into its own small window: the window goes with it.
+            if let Some(little) = crate::little::holding(&t.id) {
+                little.close();
+                return;
+            }
+            if let Some(opener) = t.opener.borrow().clone()
+                && b.tab(&opener).is_some()
+            {
+                b.select(&opener);
+            }
+            *t.pin.borrow_mut() = None;
+            b.close(&t.id);
+        });
         let t = Rc::downgrade(tab);
         let home = browser.clone();
         let personal = browser
@@ -595,7 +618,9 @@ fn hook_pages(w: &Rc<Window>) {
             }
             false
         });
-        view.connect_decide_policy(|_, decision, kind| {
+        let t = Rc::downgrade(tab);
+        let dropper = browser.clone();
+        view.connect_decide_policy(move |_, decision, kind| {
             // The peek click on a link opens it over the page (Peek.swift).
             if (kind == webkit6::PolicyDecisionType::NavigationAction
                 || kind == webkit6::PolicyDecisionType::NewWindowAction)
@@ -625,6 +650,12 @@ fn hook_pages(w: &Rc<Window>) {
                 && r.is_main_frame_main_resource()
             {
                 decision.download();
+                // A tab opened only to send this file to disk never had a
+                // page: it goes rather than sitting there empty
+                // (Browser.dropEmpty).
+                if let (Some(t), Some(b)) = (t.upgrade(), dropper.upgrade()) {
+                    b.drop_empty(&t);
+                }
                 return true;
             }
             false

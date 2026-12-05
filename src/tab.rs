@@ -401,6 +401,19 @@ impl Tab {
         self.committed.borrow().clone().or_else(|| self.address())
     }
 
+    /// The page committed in this tab, if one ever was (Tab.committed).
+    pub fn committed_page(&self) -> Option<String> {
+        self.committed.borrow().clone()
+    }
+
+    /// The tab names no page at all: nothing in the field, no mark
+    /// (Tab.forget). A tab forgotten is not offered back by ⇧⌘T either.
+    pub fn forget(&self) {
+        *self.address.borrow_mut() = None;
+        *self.icon.borrow_mut() = None;
+        self.tell(Change::Address);
+    }
+
     /// Where the tab's page comes from, as said at rest: the address while it
     /// has no page, the page committed once it has.
     pub fn rest_address(&self) -> Option<String> {

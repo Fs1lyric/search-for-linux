@@ -576,4 +576,28 @@ mod tests {
             );
         });
     }
+
+    #[test]
+    fn a_tab_opened_for_a_file_goes_when_it_never_had_a_page() {
+        on_webkit(|| {
+            let (b, t) = browser();
+            let empty = crate::tab::Tab::new(false, "test-tab-edit");
+            *empty.opener.borrow_mut() = Some(t[1].id.clone());
+            b.tabs.borrow_mut().push(empty.clone());
+            b.set_active_for_test(&empty.id);
+            b.drop_empty(&empty);
+            assert!(b.tab(&empty.id).is_none(), "the empty tab went");
+            assert_eq!(
+                b.active().map(|a| a.id.clone()),
+                Some(t[1].id.clone()),
+                "back on whoever opened it"
+            );
+            // A pin is never dropped, however empty it looks.
+            *t[0].pin.borrow_mut() = Some("a-pin".to_string());
+            b.set_active_for_test(&t[0].id);
+            b.drop_empty(&t[0]);
+            assert!(b.tab(&t[0].id).is_some());
+            assert!(t[0].address().is_some(), "and it keeps its address");
+        });
+    }
 }
