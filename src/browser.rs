@@ -842,6 +842,9 @@ impl Browser {
     /// Closes a tab; the one it came from, or the next, comes to the front.
     /// A pin is put back to rest at its home rather than closed.
     pub fn close(&self, id: &str) {
+        // Its question, if it had one up, is refused as it goes
+        // (Browser.settleCapture(for:)).
+        crate::windows::settle_questions(id);
         self.switcher.borrow_mut().remove(id);
         self.tell(Event::Switcher);
         let Some(i) = self.index(id) else { return };

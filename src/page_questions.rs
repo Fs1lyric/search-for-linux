@@ -14,11 +14,26 @@ pub struct Ask {
     pub kind: Option<crate::capture_choices::Kind>,
     pub origin: String,
     pub shy: bool,
+    /// Where you are is answered for this page alone unless Always allow is
+    /// pressed (Browser.CaptureAsk.once).
+    pub once: bool,
+    /// Whether there is anything to keep: never in a private tab
+    /// (CaptureAsk.keeps).
+    pub keeps: bool,
+    /// When the card came up. A page can time a click to land where Allow is
+    /// about to be: the card takes none in its first half second
+    /// (CaptureAsk.shown).
+    pub shown: std::time::Instant,
+    /// The tab that asked, so a page going elsewhere takes its question with
+    /// it (Browser.decideTab).
+    pub tab: Option<String>,
 }
 
 pub struct Questions {
     pub ask_bar: gtk::Box,
     ask_text: gtk::Label,
+    allow: gtk::Button,
+    always: gtk::Button,
     pub waiting: std::cell::RefCell<Option<Ask>>,
     pub bar: gtk::Box,
     text: gtk::Label,
@@ -63,16 +78,24 @@ impl Questions {
         ask_text.add_css_class("question-text");
         let allow = gtk::Button::with_label("Allow");
         allow.add_css_class("question-keep");
+        // Where you are, answered for this page alone: Always allow beside it
+        // keeps the answer for the site (PageQuestions' buttons).
+        let always = gtk::Button::with_label("Always allow");
+        always.add_css_class("question-quiet");
+        always.set_visible(false);
         let deny = gtk::Button::with_label("Don't allow");
         deny.add_css_class("question-quiet");
         ask_bar.append(&ask_text);
         ask_bar.append(&allow);
+        ask_bar.append(&always);
         ask_bar.append(&deny);
         ask_bar.set_visible(false);
 
         let q = Rc::new(Questions {
             ask_bar,
             ask_text,
+            allow: allow.clone(),
+            always: always.clone(),
             waiting: std::cell::RefCell::new(None),
             bar,
             text,
@@ -85,7 +108,15 @@ impl Questions {
         let w = Rc::downgrade(&q);
         allow.connect_clicked(move |_| {
             if let Some(q) = w.upgrade() {
-                q.answer(true);
+                // Allow once for where you are: the answer is not kept.
+                let once = q.waiting.borrow().as_ref().is_some_and(|a| a.once);
+                q.answer_keeping(true, !once);
+            }
+        });
+        let w = Rc::downgrade(&q);
+        always.connect_clicked(move |_| {
+            if let Some(q) = w.upgrade() {
+                q.answer_keeping(true, true);
             }
         });
         let w = Rc::downgrade(&q);
@@ -198,6 +229,35 @@ impl Questions {
                 return true;
             }
             (Some(Kind::Notifications), false)
+        } else if let Some(cookies) =
+            request.downcast_ref::<webkit6::WebsiteDataAccessPermissionRequest>()
+        {
+            // A framed site asking for its own cookies on the page it is in
+            // (Browser.askedForStorageAccess): asked for, never kept, and
+            // refused outright when either site is missing or they are the
+            // same site, which has its cookies already.
+            let framed = cookies.requesting_domain().unwrap_or_default().to_string();
+            let under = cookies.current_domain().unwrap_or_default().to_string();
+            if framed.is_empty() || under.is_empty() || framed == under {
+                request.deny();
+                return true;
+            }
+            if let Some(old) = self.waiting.borrow_mut().take() {
+                old.request.deny();
+            }
+            self.ask_text
+                .set_text(&cc::cookies_question(&framed, &under));
+            self.show(Ask {
+                request: request.clone(),
+                kind: None,
+                origin: String::new(),
+                shy,
+                once: true,
+                keeps: false,
+                shown: std::time::Instant::now(),
+                tab: self.browser.active().map(|t| t.id.clone()),
+            });
+            return true;
         } else {
             request.deny();
             return true;
@@ -220,17 +280,47 @@ impl Questions {
             kind.map(|k| k.wants()).unwrap_or("screen"),
             screen,
         ));
-        *self.waiting.borrow_mut() = Some(Ask {
+        self.show(Ask {
             request: request.clone(),
             kind,
             origin,
             shy,
+            // Where you are is answered for this page alone unless Always
+            // allow is pressed; the rest is kept as it is answered.
+            once: kind == Some(Kind::Location),
+            keeps: !shy,
+            shown: std::time::Instant::now(),
+            tab: self.browser.active().map(|t| t.id.clone()),
         });
-        self.ask_bar.set_visible(true);
         true
     }
 
+    /// The card over the page, with the buttons this question needs.
+    fn show(&self, ask: Ask) {
+        self.allow
+            .set_label(if ask.once { "Allow once" } else { "Allow" });
+        self.always.set_visible(ask.once && ask.keeps);
+        *self.waiting.borrow_mut() = Some(ask);
+        self.ask_bar.set_visible(true);
+    }
+
     fn answer(&self, yes: bool) {
+        self.answer_keeping(yes, true);
+    }
+
+    /// An answer given, and whether the site keeps it: Allow once does not
+    /// (Browser.answerCapture's `keep`).
+    fn answer_keeping(&self, yes: bool, keep: bool) {
+        // A page can time a click to land where Allow is about to be: the
+        // card takes none in its first half second (CaptureAsk.shown).
+        if self
+            .waiting
+            .borrow()
+            .as_ref()
+            .is_some_and(|a| a.shown.elapsed() < std::time::Duration::from_millis(500))
+        {
+            return;
+        }
         self.ask_bar.set_visible(false);
         let Some(a) = self.waiting.borrow_mut().take() else {
             return;
@@ -240,8 +330,26 @@ impl Questions {
         } else {
             a.request.deny()
         }
-        if let (Some(k), false) = (a.kind, a.shy) {
+        if let (Some(k), false, true) = (a.kind, a.shy, keep) {
             crate::capture_choices::remember(k, &a.origin, yes);
+        }
+    }
+
+    /// A page going away, or going elsewhere: its question is refused rather
+    /// than left over another page, which would answer for a site that never
+    /// asked (Browser.cancelDisplay / settleCapture).
+    pub fn settle_capture(&self, tab: &str) {
+        let mine = self
+            .waiting
+            .borrow()
+            .as_ref()
+            .is_some_and(|a| a.tab.as_deref() == Some(tab));
+        if !mine {
+            return;
+        }
+        self.ask_bar.set_visible(false);
+        if let Some(a) = self.waiting.borrow_mut().take() {
+            a.request.deny();
         }
     }
 

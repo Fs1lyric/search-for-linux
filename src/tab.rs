@@ -323,6 +323,10 @@ impl Tab {
                         t.leaving_media();
                         t.hand_pause();
                         crate::page_drafts::committed(&t.id);
+                        // The page that asked for your camera, where you are
+                        // or its cookies has gone: its question goes with it
+                        // (Browser.cancelDisplay).
+                        crate::windows::settle_questions(&t.id);
                         *t.field.borrow_mut() = None;
                         *t.committed.borrow_mut() = v.uri().map(|s| s.to_string());
                         *t.failure.borrow_mut() = None;
