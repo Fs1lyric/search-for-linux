@@ -138,7 +138,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `BlockedPopups.swift` (249)
 - [x] `CleanLink.swift` (75)
 - [x] `ClientCertificates.swift` (322)
-- [ ] `Notifications.swift` (503)
+- [x] `Notifications.swift` (503)
 - [x] `PointerLock.swift` (213)
 - [x] `Privacy.swift` (157)
 - [x] `Proxy.swift` (395)

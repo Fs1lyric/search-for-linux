@@ -75,3 +75,17 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
 - `LiveRate.swift`: works around CoreMedia tearing the sound down and building it again whenever a live player's speed crosses exactly 1. That is a macOS media stack bug; GStreamer, which WebKitGTK plays through, changes rate without it.
 - `PaceFrames.swift`: times every display frame of a swipe or scroll in a window drawn but never seen, for the bench. It is test-run-only, driven by Bench.swift (Mac-only, dropped) through FoldFrames.stage (dropped already).
 - `FrameRate.swift`: lets a page animate at 120 Hz on a screen that can, where WebKit holds it to 60. WebKitGTK has no setting for a page's animation rate — it follows the GdkFrameClock of the monitor it is on — so there is nothing to choose between.
+- `Notifications.swift`'s two store-delegate calls, and the whole of its
+  `PageNotifications` half: `getDisplayedNotificationsForWorkerOrigin:`
+  (what a service worker's `getNotifications()` finds) and
+  `openWindow:fromServiceWorkerOrigin:` (its `clients.openWindow()`) are
+  calls on a WKWebsiteDataStore's private delegate, and
+  `notificationPermissionsForWebsiteDataStore:` with them. WebKitGTK has no
+  store delegate and answers a worker itself, so there is nothing to
+  implement them against. `PageNotifications` exists only because a Mac
+  gives a page's own `new Notification(…)` to the app through WebKit's C
+  notification provider, found with `dlsym` — WebKitGTK hands both a page's
+  and a worker's to the view's `show-notification` signal, which
+  site_notifications.rs takes, so the provider table, `WKNotificationManager…`
+  and the `_processPersistentNotification…` calls are all replaced by one
+  public signal (2026-12-05).
