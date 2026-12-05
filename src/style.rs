@@ -362,6 +362,23 @@ separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .optin-block { padding: 14px; border-radius: 11px; background: alpha(@search_wash, 0.55); }
 .optin-fine, .optin-fine label { font-size: 11px; color: @search_muted; }
 .dim { opacity: 0.55; }
+/* The welcome (Welcome.swift): the ground over the window, the headings,
+   the key rows, and the two small drawings of the window. */
+.welcome { background: @search_ground; }
+.welcome-name { font-size: 34px; font-weight: 500; color: @search_ink; }
+.welcome-heading { font-size: 26px; font-weight: 500; color: @search_ink; }
+.welcome-line { font-size: 14px; color: @search_muted; }
+.welcome-default { font-size: 13px; color: @search_ink; }
+.welcome-key { padding: 3px 7px; border-radius: 6px; background: @search_wash; font-size: 12px; font-weight: 500; color: @search_ink; }
+.welcome-card { padding: 14px 16px; border-radius: 12px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.welcome-card-title { font-size: 13.5px; color: @search_ink; }
+.welcome-card-line { font-size: 11.5px; color: @search_muted; }
+.welcome-way { padding: 10px; border-radius: 14px; background: transparent; box-shadow: inset 0 0 0 1px @search_hairline; }
+.welcome-way:hover { background: @search_hover; }
+.welcome-way.on { background: @search_wash; box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
+.welcome-way-picture { border-radius: 8px; }
+.welcome-way-name { font-size: 13px; color: @search_muted; }
+.welcome-way-name.on { font-weight: 500; color: @search_ink; }
 "#;
 
 thread_local! {
