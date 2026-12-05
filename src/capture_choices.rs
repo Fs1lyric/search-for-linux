@@ -299,13 +299,23 @@ mod tests {
         );
     }
 
+    // Forgetting takes back *every* site's answer, so it must not run beside
+    // the other tests that keep one: the webkit thread serialises them
+    // (see move_picked::tests::on_webkit).
     #[test]
     fn forget_choices_takes_back_every_site_answer_and_leaves_the_rest() {
+        crate::move_picked::tests::on_webkit(|| {
+            forget_choices();
+        });
+    }
+
+    fn forget_choices() {
         let s = crate::store::settings();
         remember(Kind::Camera, "https://one.example", true);
         remember(Kind::Notifications, "https://two.example", false);
         crate::float::grounded::set(true, "three.example");
-        s.set("field.top", "1");
+        let other = format!("kept.{}", crate::ids::uuid());
+        s.set(&other, "1");
         assert!(forget_all() >= 3);
         assert_eq!(choice(Kind::Camera, "https://one.example"), Choice::Ask);
         assert_eq!(
@@ -314,9 +324,9 @@ mod tests {
         );
         assert!(!crate::float::grounded::holds("three.example"));
         assert!(
-            s.object("field.top").is_some(),
+            s.object(&other).is_some(),
             "nothing else in settings is touched"
         );
-        s.remove("field.top");
+        s.remove(&other);
     }
 }
