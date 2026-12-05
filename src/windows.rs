@@ -135,7 +135,16 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let beside = crate::side_panel::Beside::new(&browser);
     let page_and_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     stage.root.set_hexpand(true);
-    page_and_panel.append(&stage.root);
+    // The bookmarks bar, in a thin row above the page and nowhere else:
+    // the page gives up a strip of its height to it (BookmarksBar.swift).
+    let page_and_bar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    let bookmarks_bar = crate::bookmarks_bar::bar(&browser);
+    crate::space_gradient::wears_wash(&browser, &bookmarks_bar);
+    page_and_bar.append(&bookmarks_bar);
+    stage.root.set_vexpand(true);
+    page_and_bar.append(&stage.root);
+    page_and_bar.set_hexpand(true);
+    page_and_panel.append(&page_and_bar);
     page_and_panel.append(&beside.root);
     {
         let (b, p) = (Rc::downgrade(&beside), page_and_panel.downgrade());
@@ -285,6 +294,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     crate::space_swipe::watch(&window, &browser);
     let b = browser.clone();
     window.connect_close_request(move |_| {
+        // Its downloads card goes with it; another window's stays
+        // (DownloadsFloat.hide(for:), upstream's willClose watch).
+        crate::downloads_float::hide_for(&b);
         crate::links::window_closed(&b);
         // The one on screen of a merged window takes its tucked ones with
         // it (OneWindow.swift).
