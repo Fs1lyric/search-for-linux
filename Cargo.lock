@@ -1145,6 +1145,7 @@ dependencies = [
  "aes",
  "cairo-rs",
  "cbc",
+ "gio",
  "gtk4",
  "libc",
  "libloading",

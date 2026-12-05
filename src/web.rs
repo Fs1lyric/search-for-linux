@@ -23,7 +23,9 @@ pub fn session(space: &str) -> webkit6::NetworkSession {
 }
 
 /// Which store a space draws on: its own, its profile's, or the shared one.
-fn key(space: &str) -> String {
+/// Public because a choice held against a store is held against this name
+/// (client_certificates.rs, upstream's `remembered`).
+pub fn key(space: &str) -> String {
     // Only a space signed out of the others has a store of its own; every
     // other space shares its profile's (Profiles.store). Personal's is the
     // store there always was; another profile's is a folder of its own, so

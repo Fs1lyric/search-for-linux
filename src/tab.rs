@@ -474,6 +474,11 @@ impl Tab {
 
     /// Goes somewhere: the page is built if it wasn't, and opens the address.
     pub fn go(&self, url: &str) {
+        // You went somewhere yourself: a certificate you cancelled on the
+        // page before is asked about again here (ClientCertificates.swift,
+        // `forgetCertificates`). What was chosen is kept.
+        crate::client_certificates::drop_asks(&self.id);
+        crate::client_certificates::declined_no_more(&self.id);
         *self.address.borrow_mut() = Some(url.to_string());
         *self.title.borrow_mut() = String::new();
         *self.failure.borrow_mut() = None;
@@ -531,6 +536,9 @@ impl Tab {
                 .unwrap_or_default();
         }
         *self.pending.borrow_mut() = Some(url);
+        // Put away or put down: what it was asked is taken down and
+        // answered with nothing sent. What it cancelled stays cancelled.
+        crate::client_certificates::drop_asks(&self.id);
         self.discard();
         self.tell(Change::Address);
     }

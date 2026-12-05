@@ -882,6 +882,11 @@ impl Browser {
         if let Some(v) = tab.built() {
             v.terminate_web_process();
         }
+        // Gone for good: a certificate question it was asked is answered
+        // with nothing sent, and what it cancelled or chose in private goes
+        // with it (ClientCertificates.swift).
+        crate::client_certificates::drop_asks(id);
+        crate::client_certificates::forget(id);
         if self.active_id.borrow().as_deref() == Some(id) {
             self.front_after_closing(i, &tab);
         }

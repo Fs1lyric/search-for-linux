@@ -11,6 +11,10 @@ aes = { version = "0.8", default-features = false }
 # (src/home_theme.rs), which wants cairo's own PNG writer.
 cairo-rs = { version = "0.22", features = ["png"] }
 cbc = { version = "0.1", default-features = false, features = ["alloc", "block-padding"] }
+# GTK's own gio, named here only to turn on the GLib 2.72 calls Search uses:
+# `g_tls_certificate_new_from_pkcs12`, which reads a client certificate and
+# its key out of one .p12 file (src/client_certificates.rs).
+gio = { version = "0.22", features = ["v2_72"] }
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_20"] }
 libc = "0.2.191"
 libloading = "0.9.1"
