@@ -700,3 +700,22 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   - Seeding a probe world for a headless check: the welcome is decided when the window is made,
     before `SEARCH_OPEN` runs, so `pref:welcomed=true` as a step is too late — write
     `welcomed` into `~/.config/search (WORLD)/settings.json` before the run instead.
+
+- 2026-12-05 (2): **B07 is done.** The part3 branch was already in master
+  (`git log origin/part3 ^master` is empty), so the tail was its five open files, and all five are
+  ported: proxy ← Proxy (an HTTP CONNECT or SOCKS5 proxy as one URI, stamped on every
+  `NetworkSession` as it is made and on every `soup::Session` Search fetches with, the password in
+  the keyring, the pane drawn into Settings › Privacy); client_certificates ← ClientCertificates
+  (identities read from `certificates/` as PKCS#12 or a PEM pair, since Linux has no keychain of
+  them, and WebKitGTK hands over no list of acceptable authorities, so every one of yours is
+  offered); site_notifications ← Notifications (one public signal, `show-notification`, in place of
+  upstream's dlsym'd provider table and private store delegate; posted over
+  org.freedesktop.Notifications); recording_indicator ← RecordingIndicator (the pill, fed by
+  WebKitGTK's own camera/microphone/display capture states rather than by B13's ExtensionCapture,
+  so it works for a website sharing its screen today, with side_icons' owed dot now in the row);
+  site_card ← SiteCard (a GtkPopover, so `SiteCardPanel`'s placement, follower, click monitor and
+  rounded mask all go; hung off the tab's own row through `Browser.site_card_anchor`, from the
+  tab's menu, the address line's new button or `win.site-card`). Grounded and Autoplay came with
+  it, since the card is what shows them. 716/716 pass; 149 of 220 ported.
+  **HAND-OFF:** the Browser.swift/Tab.swift sweep is what is left besides B13 — A4 (opening pages)
+  through A11 (the file:// side) are all untouched, A4 next. B13's 13 files are the other half.
