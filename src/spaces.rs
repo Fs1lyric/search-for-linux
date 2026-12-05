@@ -354,6 +354,15 @@ impl Browser {
         // while it wasn't in memory (Closing.swift).
         self.close_left_alone();
         self.ask_focus();
+        // The space's name said as you arrive, where nothing else on screen
+        // says it: a button per space names them all, and the icon beside
+        // the helm has a dot of its own (Spaces.switchSpace's announce).
+        let named = crate::prefs::with(|p| p.space_buttons() || p.doors_up()) || self.folded.get();
+        if named && let Some(space) = self.spaces().into_iter().find(|s| s.id == id) {
+            if let Some(me) = self.me.borrow().upgrade() {
+                me.announce(&space.name);
+            }
+        }
         self.tell(Event::Space);
     }
 
