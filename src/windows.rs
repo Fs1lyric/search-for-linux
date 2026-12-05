@@ -1189,9 +1189,13 @@ fn actions(w: &Rc<Window>) {
     let b1 = b.clone();
     add(win, "unhide-last", move || b1.undo_hiding());
     let b1 = b.clone();
+    // ⇧⌘M, Stop Sound in Tab: what the page is playing is paused, as
+    // upstream's pauseAllMediaPlayback does. (The tab's own Mute Tab, in its
+    // menu, is the other thing: sound off, the video playing on.)
     add(win, "mute", move || {
         if let Some(t) = b1.active() {
-            t.set_muted(!t.muted.get());
+            t.still();
+            b1.announce("Paused");
         }
     });
     let b1 = b.clone();
