@@ -283,6 +283,11 @@ impl Omnibox {
                 }
             }
             offers.truncate(8);
+            // Its last row: what was typed, when it isn't a page you have
+            // open (Browser.switcherFallback).
+            if let Some(fallback) = self.browser.switcher_fallback(typed) {
+                offers.push(fallback);
+            }
             self.picked.set(-1);
             while let Some(r) = self.list.first_child() {
                 self.list.remove(&r);

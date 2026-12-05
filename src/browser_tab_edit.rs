@@ -517,4 +517,63 @@ mod tests {
             assert_eq!(t[0].address().as_deref(), Some("https://one.example/"));
         });
     }
+
+    #[test]
+    fn the_switchers_last_row_says_where_the_words_go() {
+        on_webkit(|| {
+            let (b, t) = browser();
+            // Over a page: a new tab takes them.
+            let row = b.switcher_fallback("rust docs").expect("a row");
+            assert_eq!(row.title, "Search in a new tab");
+            assert_eq!(row.kind, crate::history::Kind::Search);
+            // An address says open, not search.
+            let row = b.switcher_fallback("example.net").expect("a row");
+            assert_eq!(row.title, "Open in a new tab");
+            assert_eq!(row.kind, crate::history::Kind::Known);
+            // On a blank tab that tab takes them.
+            let blank = crate::tab::Tab::new(false, "test-tab-edit");
+            b.tabs.borrow_mut().push(blank.clone());
+            b.set_active_for_test(&blank.id);
+            assert_eq!(
+                b.switcher_fallback("example.net").map(|r| r.title),
+                Some("Open in this tab".to_string())
+            );
+            // Nothing typed, nothing offered.
+            assert!(b.switcher_fallback("   ").is_none());
+            let _ = t;
+        });
+    }
+
+    #[test]
+    fn a_typed_address_that_redirects_is_kept_under_what_was_typed() {
+        on_webkit(|| {
+            let (b, t) = browser();
+            b.typed_to.borrow_mut().insert(
+                t[0].id.clone(),
+                (
+                    "https://twitter.com/".to_string(),
+                    std::time::Instant::now(),
+                ),
+            );
+            // Another site: what was typed is kept too.
+            assert_eq!(
+                b.typed_elsewhere(&t[0].id, "https://x.com/home"),
+                Some("https://twitter.com/".to_string())
+            );
+            // Taken away as the page came in: asked twice, said once.
+            assert_eq!(b.typed_elsewhere(&t[0].id, "https://x.com/home"), None);
+            // The same site, www and all: nothing to keep.
+            b.typed_to.borrow_mut().insert(
+                t[0].id.clone(),
+                (
+                    "https://twitter.com/".to_string(),
+                    std::time::Instant::now(),
+                ),
+            );
+            assert_eq!(
+                b.typed_elsewhere(&t[0].id, "https://www.twitter.com/x"),
+                None
+            );
+        });
+    }
 }

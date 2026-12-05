@@ -492,6 +492,7 @@ fn hook_pages(w: &Rc<Window>) {
             Some(tab.web().upcast())
         });
         let t = Rc::downgrade(tab);
+        let home = browser.clone();
         let personal = browser
             .upgrade()
             .is_some_and(|b| b.profile == crate::profiles::PERSONAL_ID);
@@ -501,6 +502,16 @@ fn hook_pages(w: &Rc<Window>) {
                 && !t.shy
             {
                 crate::history::with(|h| h.record(&uri, &t.title()));
+                // An address you typed that sent you to another site —
+                // twitter.com to x.com — is kept too, as Chrome keeps it, so
+                // its first letters finish it next time: otherwise only the
+                // site it went to was ever in History, and "tw" never became
+                // twitter.com again (Browser.typedTo).
+                if let Some(b) = home.upgrade()
+                    && let Some(typed) = b.typed_elsewhere(&t.id, &uri)
+                {
+                    crate::history::with(|h| h.record(&typed, &t.title()));
+                }
                 // A site's home page that says where its search is
                 // (OpenSearch): it joins the list (SiteSearch.learn).
                 // Personal's only, https only, and the home page only.
