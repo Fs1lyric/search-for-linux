@@ -484,8 +484,15 @@ fn hook_pages(w: &Rc<Window>) {
             {
                 return None;
             }
-            let behind = prefs::with(|p| !p.front_links_beside());
-            let tab = b.open(Some(&uri), behind && false);
+            // A link ⌃-clicked open (⌘-click upstream): behind the page it
+            // came from unless ⇧ was held too, which is what Browser's
+            // openClicked is given for `foreground`. Anything else the page
+            // asked for itself comes in front.
+            let state = gdk::ModifierType::from_bits_truncate(action.modifiers());
+            let by_hand = action.navigation_type() == webkit6::NavigationType::LinkClicked
+                && (state.contains(gdk::ModifierType::CONTROL_MASK) || action.mouse_button() == 2);
+            let behind = by_hand && !state.contains(gdk::ModifierType::SHIFT_MASK);
+            let tab = b.open(Some(&uri), behind);
             if clicked {
                 crate::popup_gesture::with(&opener.id, |g| g.opened(&tab.id));
             }
