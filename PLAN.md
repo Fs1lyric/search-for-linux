@@ -793,3 +793,33 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   **HAND-OFF: B13's 13 extension files are what is left of rule 6.** Bucket B's other groups
   (Apple Passwords, text substitution, the AppKit print sheet, and the NSView/NSEvent overrides
   GTK already answers elsewhere) stay parked.
+
+- 2026-12-06 (3): **what multi-window still owes, all of it portable and none of it waiting on
+  anything.** Bucket B's six functions are in (entry 2 above), but the sweep only ever read
+  `Browser.swift` and `Tab.swift`, so the one-window assumptions sitting in other files were never
+  on its list. In the order to take them:
+  - **`file.newWindow` is still `NotYet`** (`shortcuts.rs:392`, "One window (Windows/OneWindow): no
+    second one to open"). Ctrl+N does nothing, and there is no New Window command anywhere: a
+    second window only ever opened through the bookmarks bar's Open in New Window or the profiles
+    door. Upstream is `Browsers.newWindow()` (Windows.swift:166). Smallest job here —
+    `Action("new-window")`, one action in windows.rs over `windows::open_in`, one test — and until
+    it is done the new Move to Window submenu can only target a window opened from a bookmark.
+  - **`Twins.swift` (485 lines, B02, unported)** — "Same tabs in every window". Also a hole in
+    what entry 2 built: upstream's `moveToWindow` asks `showTwin` first, and with that mode on the
+    tab is in the target already, so that window goes to it and this one *keeps* its copy.
+    `move_to_window` has no `showTwin`, so it always detaches. Unreachable while Twins is
+    unported; a bug the moment Twins lands.
+  - **`can_undo_close` (`browser.rs:2942`)** — upstream turns ⌘Z down when a window has closed
+    since; the comment there still reads "there is one window here (see Twins)", which is no
+    longer true.
+  - **`takeFiles` / `leaveFiles`** — DROPPED.md says "One window here, so the files are always
+    this window's", which is stale: `become_primary` currently hands over no files at all. Which
+    window of a profile owns the session files while several are open is a data-correctness
+    question, so this is the one worth un-dropping first after Ctrl+N.
+  - **`link_chooser_panel.rs:531`** — a link opened in another space moves *this* window to that
+    space ("One window here"), where it should prefer a window already at it.
+  - **`little.rs:758`** — "One window has nowhere to go": a small window's row has no other
+    window to rehome into.
+  - **`comeBackIfShut`** (A2's STILL OPEN list) — parked as "a window shut to the dock: one window
+    here".
+  None of these block B13.
