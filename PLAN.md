@@ -770,3 +770,26 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   **HAND-OFF: B13's 13 unported extension files are what is left of rule 6** — `Extensions.swift`
   (2,950) and `ExtensionFetch.swift` (953) are the bulk — and then bucket B of SWEEP.md (the
   Mac-only halves, more than one window first) whenever the user wants it.
+
+- 2026-12-06 (2): **bucket B's multi-window group is done** (the user asked for it; the rest of
+  bucket B is still parked). `Browser::receive` takes a tab out of another window into this row
+  after the one in front; `move_to_window` carries it, with upstream's guards (no pin, not this
+  same window, not another profile's, and never the only tab here into a window of its own) and
+  its "Moved to <window>" word; `drag_out` is the drag's half of it. The tab menu gained **Move to
+  New Window**, and a **Move to Window** submenu when another window of the profile is open, over
+  the two new window actions in windows.rs. A tab let go over another window's column lands there
+  through that window's own DropTarget. `become_primary` runs when the oldest window closes: the
+  next oldest writes `space.current` and its rows (upstream's `takeFiles` handover has nothing to
+  do here — every window writes its own space's row, see DROPPED.md).
+  **`isPastEdge` is substituted, not ported**: Wayland tells a window neither where it is on
+  screen nor where the pointer is outside it, so GTK's `DragCancelReason::NoTarget` stands in for
+  it. SWEEP.md says so at bucket B.
+  Also **fixed a flake that was there before this work**:
+  `profiles::tests::personal_is_first_without_a_file_and_kept_where_moved` failed about three runs
+  in four (confirmed at HEAD in a throwaway worktree). Other tests' writes go to the disk thread's
+  queue, and one landing mid-test clobbered the profiles.json the test had written itself with
+  `std::fs::write`; it now drains the queue before writing and before each read.
+  737/737, five runs in a row.
+  **HAND-OFF: B13's 13 extension files are what is left of rule 6.** Bucket B's other groups
+  (Apple Passwords, text substitution, the AppKit print sheet, and the NSView/NSEvent overrides
+  GTK already answers elsewhere) stay parked.

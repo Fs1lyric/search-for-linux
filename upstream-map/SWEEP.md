@@ -186,8 +186,14 @@ Apple Passwords: `hangCodes`, `lookUpCodes`, `lookUpApple`, `connectApplePasswor
 `useApplePasswords`, `neverOfferApplePasswords`, `testOffer`, `beginApplePairing`,
 `endApplePairing`.
 Text substitution: `substitutes`, `toggleSubstitution`.
-More than one window: `moveToWindow`, `dragOut`, `isPastEdge`, `openInNewWindow`,
-`closeEmptyWindow`, `becomePrimary`.
+More than one window: **DONE 2026-12-06.** `moveToWindow` (+ `receive`), `dragOut`,
+`becomePrimary` are ported; `openInNewWindow` and `closeEmptyWindow` already were
+(`openInNewWindow` now also closes the blank tab the new window starts with, as upstream does).
+`isPastEdge` is **substituted, not ported**: Wayland tells a window neither where it sits on
+screen nor where the pointer is outside it, so the question goes to GTK instead — a drag that
+ends with `DragCancelReason::NoTarget` was let go where nothing of this application's took it,
+which is the same answer by another road (side.rs's `drag-cancel`). A tab let go over another
+window's column lands there through that window's own DropTarget.
 AppKit printing: `printPage`, `printing`, `printOperationDidRun` (export as PDF is ported; the
 print sheet is not).
 WebKit/AppKit plumbing with no WebKitGTK counterpart: `websiteConfiguration`, `windowFrame`,
