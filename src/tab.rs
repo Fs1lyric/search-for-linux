@@ -680,6 +680,26 @@ impl Tab {
         crate::shield::when_ready(move || load_and_verify(&view, &url));
     }
 
+    /// The same page, moved to one of its own sections: Settings › Privacy
+    /// chosen in the window writes `search://settings/privacy` into the
+    /// address, so the field, the session entry and a tab brought back next
+    /// time all say which section it was left on (Browser.settingsMoved).
+    /// The panel on screen is left alone — it moved itself, and `go` would
+    /// have it drawn again from nothing.
+    pub fn moved_to(&self, url: &str) {
+        if self.address().as_deref() == Some(url) {
+            return;
+        }
+        *self.address.borrow_mut() = Some(url.to_string());
+        if let Some(page) =
+            crate::internal_pages::InternalPage::from_url(url).filter(|p| p.native())
+        {
+            *self.title.borrow_mut() = page.title().to_string();
+        }
+        self.tell(Change::Address);
+        self.tell(Change::Title);
+    }
+
     /// Brought back from the last session: its address and title, loaded when
     /// it is first shown.
     pub fn restore(&self, url: &str, title: &str, name: Option<String>) {

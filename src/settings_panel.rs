@@ -60,9 +60,29 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
         let b = gtk::Button::with_label(title);
         b.add_css_class("settings-page");
         let (chosen, showing, redraw) = (id.clone(), showing.clone(), redraw.clone());
+        let (browser, root) = (browser.clone(), root.clone());
         b.connect_clicked(move |_| {
             *showing.borrow_mut() = chosen.clone();
             redraw();
+            // Where it is now, said in the address as well as on screen
+            // (Browser.settingsMoved): the field reads
+            // `search://settings/privacy`, and the tab comes back on that
+            // section next time rather than on the first one. The url the
+            // stage keeps against the drawn panel moves with it, so the
+            // panel that moved itself is not thrown away and drawn again.
+            let url = crate::internal_pages::InternalPage::new(
+                crate::internal_pages::Kind::Settings,
+                Some(&chosen),
+            )
+            .url();
+            root.set_widget_name(&url);
+            if let Some(held) = root.parent() {
+                held.set_widget_name(&url);
+            }
+            if let Some(tab) = browser.page_tab(crate::internal_pages::Kind::Settings) {
+                tab.moved_to(&url);
+            }
+            browser.save_soon();
         });
         nav.append(&b);
         buttons.borrow_mut().push((id.clone(), b));
@@ -251,5 +271,35 @@ mod tests {
         let all: Vec<_> = privacy.iter().flat_map(|(_, r)| r.clone()).collect();
         assert!(all.iter().any(|r| r.switch));
         assert!(all.iter().all(|r| !r.title.is_empty()));
+    }
+}
+
+#[cfg(test)]
+mod section_navigation_tests {
+    use super::*;
+
+    #[test]
+    fn choosing_a_section_updates_the_settings_tab_and_session_entry() {
+        crate::move_picked::tests::on_webkit(|| {
+            use crate::internal_pages::{InternalPage, Kind};
+
+            let browser = crate::browser::Browser::new("test-settings-section");
+            let tab = browser.show_page(&InternalPage::new(Kind::Settings, Some("general")));
+            let panel = panel(&browser, Some(Page::General));
+            let nav = panel.first_child().unwrap();
+            let mut child = nav.first_child();
+            while let Some(widget) = child {
+                let button = widget.clone().downcast::<gtk::Button>().unwrap();
+                if button.label().as_deref() == Some(Page::Privacy.title()) {
+                    button.emit_clicked();
+                    assert_eq!(tab.address().as_deref(), Some("search://settings/privacy"));
+                    let restored = crate::tab::Tab::from_entry(&tab.entry(), "test-settings-section");
+                    assert_eq!(restored.page(), Some(InternalPage::new(Kind::Settings, Some("privacy"))));
+                    return;
+                }
+                child = widget.next_sibling();
+            }
+            panic!("Privacy section is missing");
+        });
     }
 }
