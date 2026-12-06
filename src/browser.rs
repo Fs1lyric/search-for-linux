@@ -4051,6 +4051,85 @@ impl Browser {
         self.save_now();
     }
 
+    // MARK: - a tab to another window
+
+    /// A tab out of another window into this row, after the one in front,
+    /// and in front here (Browser.receive). It keeps its page: nothing is
+    /// loaded again.
+    pub fn receive(self: &Rc<Self>, tab: &TabRef) {
+        self.adopt_tab(tab);
+        let at = self
+            .active_id
+            .borrow()
+            .clone()
+            .and_then(|id| self.index(&id))
+            .map(|i| i + 1)
+            .unwrap_or_else(|| self.tabs.borrow().len());
+        self.tabs.borrow_mut().insert(at, tab.clone());
+        self.select(&tab.id);
+        self.tell(Event::Tabs);
+        self.save_now();
+    }
+
+    /// The tab's menu: Move to New Window, or to another window open. The
+    /// tab goes as it is, page and all, into the other window's row after
+    /// the tab in front there. Not a pin: pins are in every window already
+    /// (Browser.moveToWindow). Whether it moved.
+    pub fn move_to_window(self: &Rc<Self>, tab: &TabRef, target: Option<&BrowserRef>) -> bool {
+        if tab.pin.borrow().is_some()
+            || target.is_some_and(|t| Rc::ptr_eq(t, self))
+            || self.tab(&tab.id).is_none()
+            // A window of its own for the only tab here, and an empty one
+            // at that, would leave this window empty to make that one.
+            || (target.is_none() && self.tabs.borrow().len() < 2)
+            // A window of another profile is another browser: never there.
+            || target.is_some_and(|t| t.profile != self.profile)
+        {
+            return false;
+        }
+        let destination = match target {
+            Some(t) => t.clone(),
+            None => {
+                let Some(fresh) = crate::windows::open_beside(&self.space.borrow()) else {
+                    return false;
+                };
+                fresh
+            }
+        };
+        self.detach(tab);
+        destination.receive(tab);
+        crate::windows::show(&destination);
+        self.announce(&format!("Moved to {}", crate::windows::name_of(&destination)));
+        self.save_now();
+        true
+    }
+
+    /// A tab dragged off the column and let go outside this window: into a
+    /// window of its own, as in Chrome and Safari (Browser.dragOut). False
+    /// when it can't leave — a pin, or the only tab here — and then the
+    /// drag keeps the meaning it had.
+    ///
+    /// Upstream asks `isPastEdge` whether the pointer was let go outside
+    /// the window's frame. Wayland tells a window neither where it is on
+    /// screen nor where the pointer is outside it, so the question is put
+    /// to GTK instead: a drag that ends with `DragCancelReason::NoTarget`
+    /// was let go where nothing of this application's took it (see
+    /// side.rs), which is the same answer by another road.
+    pub fn drag_out(self: &Rc<Self>, tab: &TabRef) -> bool {
+        self.move_to_window(tab, None)
+    }
+
+    /// The oldest window closed, and this is the oldest now: the space it
+    /// shows is the one a new window opens at, and its rows are the ones
+    /// the session files keep (Browser.becomePrimary). Upstream also hands
+    /// over the session files themselves through `takeFiles`; every window
+    /// here writes its own space's row, so there is nothing to hand over
+    /// (upstream-map/DROPPED.md).
+    pub fn become_primary(self: &Rc<Self>) {
+        crate::store::settings().set("space.current", self.space.borrow().clone());
+        self.save_now();
+    }
+
     /// The window's last tab, an empty one, closed: with Settings › Tabs ›
     /// Keep the window when its last tab closes on, the tab stays and the
     /// field comes up, as in Arc (Browser.keepEmpty / closeEmptyWindow).
@@ -4275,6 +4354,80 @@ mod sweep_a3_tests {
             b.search_tabs_key();
             assert!(!b.editing.get());
             assert!(!b.summon_cycling.get());
+        });
+    }
+}
+
+#[cfg(test)]
+mod move_to_window_tests {
+    use super::Browser;
+
+    /// A tab moved to another window leaves this row and lands in that one,
+    /// in front there (Browser.moveToWindow).
+    #[test]
+    fn a_tab_moved_to_another_window_changes_rows() {
+        crate::move_picked::tests::on_webkit(|| {
+            let here = Browser::new("test-move-window-here");
+            let there = Browser::new("test-move-window-there");
+            let tab = here.open(Some("https://example.com/moved"), false);
+            let stay = here.open(Some("https://example.com/stays"), true);
+            assert!(here.move_to_window(&tab, Some(&there)));
+            assert!(here.tab(&tab.id).is_none(), "it left this window");
+            assert!(there.tab(&tab.id).is_some(), "it is in the other window");
+            assert_eq!(there.active().map(|t| t.id.clone()), Some(tab.id.clone()));
+            assert!(here.tab(&stay.id).is_some(), "the rest of the row stays");
+        });
+    }
+
+    /// Pins are in every window already, so one never moves; and a window
+    /// whose only tab is empty has nothing to send out.
+    #[test]
+    fn a_pin_and_a_lone_empty_tab_do_not_move() {
+        crate::move_picked::tests::on_webkit(|| {
+            let here = Browser::new("test-move-window-no");
+            let there = Browser::new("test-move-window-no-target");
+            let pinned = here.open(Some("https://example.com/pinned"), false);
+            here.pin(&pinned, true);
+            assert!(!here.move_to_window(&pinned, Some(&there)));
+            assert!(here.tab(&pinned.id).is_some());
+
+            let lone = Browser::new("test-move-window-lone");
+            let blank = lone.open(None, false);
+            assert!(!lone.move_to_window(&blank, None), "nothing to carry out");
+            // Into a window that is already open, a blank tab may go.
+            assert!(lone.move_to_window(&blank, Some(&there)));
+        });
+    }
+
+    /// The window it is already in is no move at all. (The other half of
+    /// upstream's guard, a window of another profile, would want a second
+    /// profile's space written into the test world's spaces.json, which
+    /// outlives the run and would poison the next test: the guard is in
+    /// `move_to_window`, unexercised here.)
+    #[test]
+    fn this_same_window_is_refused() {
+        crate::move_picked::tests::on_webkit(|| {
+            let here = Browser::new("test-move-window-profile");
+            let tab = here.open(Some("https://example.com/one"), false);
+            here.open(Some("https://example.com/two"), true);
+            assert!(!here.move_to_window(&tab, Some(&here)), "not to itself");
+        });
+    }
+
+    /// Let go outside the window, a tab goes to a window of its own
+    /// (Browser.dragOut). A pin, and a lone tab, stay.
+    #[test]
+    fn let_go_outside_the_window_carries_the_tab_out() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = Browser::new("test-drag-out");
+            let tab = b.open(Some("https://example.com/out"), false);
+            assert!(!b.drag_out(&tab), "the only tab stays");
+            b.open(Some("https://example.com/kept"), true);
+            let pinned = b.open(Some("https://example.com/pin"), true);
+            b.pin(&pinned, true);
+            assert!(!b.drag_out(&pinned), "a pin never leaves");
+            assert!(b.drag_out(&tab), "with another tab behind it, out it goes");
+            assert!(b.tab(&tab.id).is_none());
         });
     }
 }

@@ -651,8 +651,21 @@ impl Browser {
             return;
         };
         let window = crate::windows::open_in(&app, &self.space.borrow());
-        for url in urls {
-            window.browser.open(Some(url), true);
+        for (i, url) in urls.iter().enumerate() {
+            window.browser.open(Some(url), i > 0);
+        }
+        // The empty tab a new window starts with goes once the pages are in
+        // (upstream's `for blank in fresh.tabs where blank.isBlank`).
+        let blanks: Vec<_> = window
+            .browser
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.is_blank() && t.pin.borrow().is_none())
+            .cloned()
+            .collect();
+        for blank in blanks {
+            window.browser.close(&blank.id);
         }
     }
 

@@ -1661,6 +1661,38 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                     Some(&format!("win.tabs-pair-picked::{id}")),
                 );
             }
+            // Another window, or a new one (TabBar's "Move to New Window").
+            // A pin is in every window already, so it never moves.
+            if !pinned {
+                let others: Vec<(usize, String)> = crate::windows::all()
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| !std::rc::Rc::ptr_eq(&w.browser, &browser))
+                    .filter(|(_, w)| w.browser.profile == browser.profile)
+                    .map(|(i, w)| (i, crate::windows::name_of(&w.browser)))
+                    .collect();
+                let may_make_one = browser.tabs.borrow().len() > 1;
+                if others.is_empty() {
+                    if may_make_one {
+                        menu.append(
+                            Some("Move to New Window"),
+                            Some(&format!("win.tab-move-window::{id}")),
+                        );
+                    }
+                } else {
+                    let to = gtk::gio::Menu::new();
+                    if may_make_one {
+                        to.append(Some("New Window"), Some(&format!("win.tab-move-window::{id}")));
+                    }
+                    for (which, name) in others {
+                        to.append(
+                            Some(&name),
+                            Some(&format!("win.tab-move-to-window::{id}|{which}")),
+                        );
+                    }
+                    menu.append_submenu(Some("Move to Window"), &to);
+                }
+            }
             let closing = gtk::gio::Menu::new();
             // Several picked: every one of them, closed as one act, so a
             // single ⇧⌘T brings them back (TabBar's "Close N Tabs").
@@ -1728,10 +1760,23 @@ impl Side {
             crate::tab_drag::shared().start(&b, &id, origin);
             crate::pin_drop::carry(Some(&id));
         });
-        let id = tab.id.clone();
-        source.connect_drag_cancel(move |_, _, _| {
+        let (id, b) = (tab.id.clone(), self.browser.clone());
+        source.connect_drag_cancel(move |_, _, reason| {
             crate::tab_drag::shared().call_off(&id);
             crate::pin_drop::carry(None);
+            // Let go where nothing of this application's took it: out into
+            // a window of its own (Browser.dragOut). Wayland tells a window
+            // nothing about where the pointer is outside it, so GTK's own
+            // "no target" stands in for upstream's isPastEdge.
+            if reason == gdk::DragCancelReason::NoTarget
+                && let Some(t) = b.tab(&id)
+            {
+                let b = b.clone();
+                glib::idle_add_local_once(move || {
+                    b.move_to_window(&t, None);
+                });
+                return true;
+            }
             false
         });
         let id = tab.id.clone();
@@ -1768,6 +1813,20 @@ impl Side {
             }
             if moved == onto {
                 return false;
+            }
+            // Dragged in from another window of this profile: it comes over
+            // here first, and then lands where it was let go
+            // (Browser.moveToWindow, the drop half).
+            if browser.tab(&moved).is_none()
+                && let Some((from, t)) = crate::windows::all()
+                    .iter()
+                    .filter(|w| !std::rc::Rc::ptr_eq(&w.browser, &browser))
+                    .find_map(|w| w.browser.tab(&moved).map(|t| (w.browser.clone(), t)))
+                && from.move_to_window(&t, Some(&browser))
+                && let Some(to) = browser.index(&onto)
+            {
+                browser.move_tab(&moved, to);
+                return true;
             }
             let (Some(m), Some(o)) = (browser.tab(&moved), browser.tab(&onto)) else {
                 return false;

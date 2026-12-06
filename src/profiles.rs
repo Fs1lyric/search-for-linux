@@ -432,9 +432,15 @@ mod tests {
                 home: new_id(),
             };
             let file = Profiles::file();
+            // Writes queued by other tests go to the disk thread, and one
+            // landing in the middle of this test would clobber the bytes it
+            // puts there itself: everything asked for so far is written
+            // first, and again before each read below.
+            crate::store::Disk::drain();
             let saved = std::fs::read(&file).ok();
             std::fs::create_dir_all(file.parent().unwrap()).unwrap();
             std::fs::write(&file, serde_json::to_vec(&[other.clone()]).unwrap()).unwrap();
+            crate::store::Disk::drain();
             assert_eq!(
                 Profiles::read()
                     .iter()
@@ -449,6 +455,7 @@ mod tests {
                 serde_json::to_vec(&[other.clone(), renamed]).unwrap(),
             )
             .unwrap();
+            crate::store::Disk::drain();
             let read = Profiles::read();
             assert_eq!(read[1].id, PERSONAL_ID);
             assert_eq!(read[1].name, "Me");

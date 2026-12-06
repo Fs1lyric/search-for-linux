@@ -56,6 +56,32 @@ pub fn of(browser: &BrowserRef) -> Option<Rc<Window>> {
     all().into_iter().find(|w| Rc::ptr_eq(&w.browser, browser))
 }
 
+/// A window of its own for a tab carried out of this one, at `space`
+/// (Browsers.open, called from Browser.moveToWindow with no target).
+///
+/// With no application to open it under — a test, where there are browsers
+/// but no windows — the row is made without one, so what the move did to
+/// the two rows can still be read.
+pub fn open_beside(space: &str) -> Option<BrowserRef> {
+    match gtk::gio::Application::default().and_downcast::<gtk::Application>() {
+        Some(app) => Some(open_in(&app, space).browser.clone()),
+        None => Some(Browser::new(space)),
+    }
+}
+
+/// What a window is called where one is named — its space, as the window
+/// menu's rows name them (Browser.windowName).
+pub fn name_of(browser: &BrowserRef) -> String {
+    let space = browser.space.borrow().clone();
+    browser
+        .space_list
+        .borrow()
+        .iter()
+        .find(|s| s.id == space)
+        .map(|s| s.name.clone())
+        .unwrap_or_else(|| "New Window".to_string())
+}
+
 /// Browsers.show: that window brought to the front.
 pub fn show(browser: &BrowserRef) {
     if let Some(w) = of(browser) {
@@ -304,6 +330,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     window.connect_close_request(move |_| {
         // Its downloads card goes with it; another window's stays
         // (DownloadsFloat.hide(for:), upstream's willClose watch).
+        let was_oldest = all().first().is_some_and(|w| Rc::ptr_eq(&w.browser, &b));
         crate::downloads_float::hide_for(&b);
         crate::links::window_closed(&b);
         // The one on screen of a merged window takes its tucked ones with
@@ -315,6 +342,11 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         // (LittleWindow.rehome).
         if let Some(heir) = all().first().map(|w| w.browser.clone()) {
             crate::little::rehome(&b, &heir);
+            // The oldest window closed: the next oldest is the oldest now,
+            // and a new window opens at its space (Browser.becomePrimary).
+            if was_oldest {
+                heir.become_primary();
+            }
         }
         crate::one_window::tidy();
         b.save_now();
@@ -1352,6 +1384,28 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add(win, "tabs-close-picked", move || b1.close_picked_tabs());
+    // Another window, or a new one: the tab goes as it is
+    // (Browser.moveToWindow, TabBar's "Move to New Window").
+    let b1 = b.clone();
+    add_id(win, "tab-move-window", move |id| {
+        if let Some(t) = b1.tab(id) {
+            b1.move_to_window(&t, None);
+        }
+    });
+    let b1 = b.clone();
+    add_id(win, "tab-move-to-window", move |arg| {
+        // "<tab id>|<the window's place in the list>".
+        let Some((id, which)) = arg.rsplit_once('|') else {
+            return;
+        };
+        let Ok(which) = which.parse::<usize>() else {
+            return;
+        };
+        let Some(t) = b1.tab(id) else { return };
+        if let Some(target) = all().get(which).map(|w| w.browser.clone()) {
+            b1.move_to_window(&t, Some(&target));
+        }
+    });
     let b1 = b.clone();
     add_id(win, "tab-duplicate", move |id| {
         if let Some(a) = b1.tab(id).and_then(|t| t.address()) {
