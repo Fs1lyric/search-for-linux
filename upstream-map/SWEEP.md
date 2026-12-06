@@ -174,7 +174,10 @@ there is no read root to work out.
 `relist` (B10: Passwords.swift), `activateForExtension`, `extensionHost`,
 `extensionConfiguration`, `extensionScheme`, `extensionName`,
 `routeExtensionReturn`, `routeRuleRedirect`, `handOverExtensionReturn` (B13),
-`settingsMoved` (ShortcutsPage / the Settings pages still owed).
+`settingsMoved`: DONE 2026-12-06 — a nav pill writes
+`search://settings/<section>` through `Tab::moved_to` (address, title and the
+session entry, with the stage's url moved against the drawn panel so the panel
+that moved itself is not drawn again).
 `takeFiles` / `leaveFiles`: DROPPED.md (one window here).
 
 ## B. Mac-only — later, by the user's word (2026-12-03)

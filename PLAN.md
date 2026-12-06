@@ -759,3 +759,14 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   it, since the card is what shows them. 716/716 pass; 149 of 220 ported.
   **HAND-OFF:** the Browser.swift/Tab.swift sweep is what is left besides B13 — A4 (opening pages)
   through A11 (the file:// side) are all untouched, A4 next. B13's 13 files are the other half.
+
+- 2026-12-06: **the sweep is closed.** A12's last portable piece, `settingsMoved`, is done:
+  choosing a Settings section writes `search://settings/<section>` into the tab through a new
+  `Tab::moved_to` (address + title + the session entry, and the url the stage keeps against the
+  drawn panel moves with it, so a panel that moved itself is not thrown away and drawn again).
+  733/733 pass. The rest of A12 waits on B13 alone (`activateForExtension`, `extensionHost`,
+  `extensionConfiguration`, `extensionScheme`, `extensionName`, `routeExtensionReturn`,
+  `routeRuleRedirect`, `handOverExtensionReturn`); B10's and B11's halves of it are already in.
+  **HAND-OFF: B13's 13 unported extension files are what is left of rule 6** — `Extensions.swift`
+  (2,950) and `ExtensionFetch.swift` (953) are the bulk — and then bucket B of SWEEP.md (the
+  Mac-only halves, more than one window first) whenever the user wants it.
