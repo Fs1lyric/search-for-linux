@@ -316,6 +316,85 @@ pub mod motion {
         Some(if out { 0.26 } else { 0.22 })
     }
     pub const FADE: f64 = 0.2;
+
+    /// Whether the machine is short of power, so the two springs become a
+    /// short ease-out (upstream's `Motion.light`).
+    ///
+    /// A Mac asks Low Power Mode and the thermal state. The Linux pair:
+    /// power-profiles-daemon's own `power-saver` profile, which is what
+    /// GNOME's battery-saver switch sets, and a thermal zone that has
+    /// passed a trip point. Both read through `power_saving` below, which
+    /// caches, since `quick` and friends are asked for on nearly every row.
+    ///
+    /// Unless it is turned off in Settings › General (light_motion).
+    pub fn light() -> bool {
+        if !crate::prefs::with(|p| p.light_motion()) {
+            return false;
+        }
+        crate::power::saving()
+    }
+
+    /// glide: spring 0.34 damping 0.82 (light: ease-out 0.16).
+    pub fn glide_curve() -> Option<crate::motion_run::Curve> {
+        spring_or_light(0.34, 0.82)
+    }
+
+    /// settle: spring 0.30 damping 0.86 (light: ease-out 0.16).
+    pub fn settle_curve() -> Option<crate::motion_run::Curve> {
+        spring_or_light(0.30, 0.86)
+    }
+
+    /// quick: ease-out 0.14. No spring, so `light` leaves it alone — it is
+    /// already over before a missed frame would show.
+    pub fn quick_curve() -> Option<crate::motion_run::Curve> {
+        if reduced() {
+            None
+        } else {
+            Some(crate::motion_run::Curve::EaseOut(0.14))
+        }
+    }
+
+    /// A fade of its own length rather than one of the curves above.
+    pub fn fade_curve(seconds: f64) -> Option<crate::motion_run::Curve> {
+        if reduced() {
+            None
+        } else {
+            Some(crate::motion_run::Curve::EaseOut(seconds))
+        }
+    }
+
+    /// The folded column coming out over the page and going back
+    /// (upstream's `Motion.folding`): the slide, if Settings › Appearance ›
+    /// Slide the column in and out is on, else the short springs.
+    pub fn folding(out: bool) -> Option<crate::motion_run::Curve> {
+        if reduced() {
+            return None;
+        }
+        if let Some(seconds) = slide(slides(), out) {
+            return Some(if out {
+                crate::motion_run::Curve::EaseOut(seconds)
+            } else {
+                crate::motion_run::Curve::EaseIn(seconds)
+            });
+        }
+        let (response, damping) = fold(out);
+        Some(crate::motion_run::Curve::Spring { response, damping })
+    }
+
+    /// Settings › Appearance › Slide the column in and out.
+    pub fn slides() -> bool {
+        crate::prefs::with(|p| p.slides_column())
+    }
+
+    fn spring_or_light(response: f64, damping: f64) -> Option<crate::motion_run::Curve> {
+        if reduced() {
+            None
+        } else if light() {
+            Some(crate::motion_run::Curve::EaseOut(0.16))
+        } else {
+            Some(crate::motion_run::Curve::Spring { response, damping })
+        }
+    }
 }
 
 /// Search's mark: a rounded bar with an S cut out of it.
