@@ -303,25 +303,42 @@ pub fn history_panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     counted.append(&spacer());
     let sweeps = gtk::Box::new(gtk::Orientation::Vertical, 10);
     sweeps.set_hexpand(true);
-    sweeps.set_visible(false);
     // Opened by History › Clear Browsing Data… rather than by its own tab:
     // the sweeps are up from the first frame (Browser.recallMode .clearing).
     let asked = CLEARING_NEXT.with(|c| c.replace(false));
     let clearing = Rc::new(Cell::new(asked));
-    counted.set_visible(!asked);
-    sweeps.set_visible(asked);
+    // One gives way to the other on settle, the count fading out as the
+    // sweeps fade in and the panel's height following (HistoryPanel's
+    // `.animation(Motion.settle, value: clearing)`, the sweeps'
+    // `.transition(.opacity)`).
+    let foot = gtk::Stack::new();
+    foot.set_hexpand(true);
+    foot.set_hhomogeneous(false);
+    foot.set_vhomogeneous(false);
+    foot.set_interpolate_size(true);
+    foot.set_transition_type(gtk::StackTransitionType::Crossfade);
+    foot.add_named(&counted, Some("history"));
+    foot.add_named(&sweeps, Some("clearing"));
+    foot.set_visible_child_name(if asked { "clearing" } else { "history" });
+    let show: Rc<dyn Fn(bool)> = {
+        let foot = foot.clone();
+        Rc::new(move |clearing: bool| {
+            let light = crate::design::motion::light();
+            let secs = crate::design::motion::settle(light).unwrap_or(0.0);
+            foot.set_transition_duration((secs * 1000.0).round() as u32);
+            foot.set_visible_child_name(if clearing { "clearing" } else { "history" });
+        })
+    };
     {
-        let (counted, sweeps, clearing) = (counted.clone(), sweeps.clone(), clearing.clone());
+        let (show, clearing) = (show.clone(), clearing.clone());
         counted
             .clone()
             .append(&plate::pill("Clear…", false, move || {
                 clearing.set(true);
-                counted.set_visible(false);
-                sweeps.set_visible(true);
+                show(true);
             }));
     }
-    plate.foot.append(&counted);
-    plate.foot.append(&sweeps);
+    plate.foot.append(&foot);
     plate.show_foot();
 
     let draw: Rc<RefCell<Option<Rc<dyn Fn()>>>> = Rc::new(RefCell::new(None));
@@ -339,11 +356,10 @@ pub fn history_panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     {
         let card = plate::card();
         let back = {
-            let (counted, sweeps, clearing) = (counted.clone(), sweeps.clone(), clearing.clone());
+            let (show, clearing) = (show.clone(), clearing.clone());
             move || {
                 clearing.set(false);
-                sweeps.set_visible(false);
-                counted.set_visible(true);
+                show(false);
             }
         };
         let scopes = history_scopes(browser);
