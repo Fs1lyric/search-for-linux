@@ -7,6 +7,22 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 
 const SHEET: &str = r#"
+/* Upstream draws every label in the Mac's own interface face, at the sizes
+   Design.swift gives in points (.font(.system(size:))). A point there is a
+   CSS pixel here, so the sizes below are upstream's own; what they need is
+   a face to be drawn in. Left to GTK the window would wear whatever the
+   desktop is set to — a mono face on a tiled rice, a 15px body on another
+   machine — and nothing would sit where it was measured to.
+
+   San Francisco is not on a Linux machine, so the stack names it first for
+   whoever has it, then Inter, which it was drawn against, then the
+   desktop's own sans. 13px is SwiftUI's own body size, the one upstream
+   leaves unsaid. */
+window.search,
+window.search * {
+  font-family: "SF Pro Text", "SF Pro Display", Inter, "Inter Variable", "Helvetica Neue", sans-serif;
+}
+window.search { font-size: 13px; }
 window.search { background: @search_frame; color: @search_ink; }
 window.search.launcher { background: transparent; }
 .link-chooser { padding: 6px; background: @search_ground; border-radius: 14px; box-shadow: 0 8px 24px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
