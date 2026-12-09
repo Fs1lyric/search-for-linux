@@ -34,7 +34,11 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     held.set_vexpand(true);
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
     held.set_child(Some(&body));
-    root.append(&nav);
+    // Upstream draws the chosen page's white as one rounded rect that
+    // slides to the row you pick (PageRow's `matchedGeometryEffect`), not a
+    // background that turns on in one row and off in another.
+    let white = crate::chosen::Chosen::around(&nav, "settings-chosen");
+    root.append(&white.holder);
     root.append(&held);
 
     let pages = settings::pages_with_rows();
@@ -56,14 +60,28 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     };
 
     let buttons: Rc<RefCell<Vec<(String, gtk::Button)>>> = Rc::new(RefCell::new(vec![]));
+    // Where the white stands, and how it gets there: the row's own place in
+    // the rail, read after GTK has laid the rail out.
+    let place: Rc<dyn Fn()> = {
+        let (white, buttons, showing) = (white.clone(), buttons.clone(), showing.clone());
+        Rc::new(move || {
+            let here = showing.borrow().clone();
+            match buttons.borrow().iter().find(|(id, _)| *id == here) {
+                Some((_, button)) => white.at(button, crate::design::motion::rail_curve()),
+                None => white.none(),
+            }
+        })
+    };
     for (id, title) in &pages {
         let b = gtk::Button::with_label(title);
         b.add_css_class("settings-page");
         let (chosen, showing, redraw) = (id.clone(), showing.clone(), redraw.clone());
         let (browser, root) = (browser.clone(), root.clone());
+        let slide = place.clone();
         b.connect_clicked(move |_| {
             *showing.borrow_mut() = chosen.clone();
             redraw();
+            slide();
             // Where it is now, said in the address as well as on screen
             // (Browser.settingsMoved): the field reads
             // `search://settings/privacy`, and the tab comes back on that
@@ -171,6 +189,18 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     };
     *draw.borrow_mut() = Some(paint.clone());
     paint();
+    {
+        // Nothing is laid out until the rail is on screen, so the white takes
+        // its first place there rather than here.
+        let place = place.clone();
+        nav.connect_map(move |nav| {
+            let (place, nav) = (place.clone(), nav.clone());
+            gtk::glib::idle_add_local_once(move || {
+                let _ = &nav;
+                place();
+            });
+        });
+    }
     root.upcast()
 }
 
@@ -286,7 +316,9 @@ mod section_navigation_tests {
             let browser = crate::browser::Browser::new("test-settings-section");
             let tab = browser.show_page(&InternalPage::new(Kind::Settings, Some("general")));
             let panel = panel(&browser, Some(Page::General));
-            let nav = panel.first_child().unwrap();
+            // The rail is an overlay now — the white that slides under the
+            // rows is its child, the rows are over it.
+            let nav = panel.first_child().unwrap().last_child().unwrap();
             let mut child = nav.first_child();
             while let Some(widget) = child {
                 let button = widget.clone().downcast::<gtk::Button>().unwrap();

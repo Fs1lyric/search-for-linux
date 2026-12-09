@@ -553,6 +553,12 @@ pub fn cancel(widget: &impl IsA<gtk::Widget>, name: &'static str) {
     }
 }
 
+/// Whether `name` is running on this widget: a widget that is put away
+/// and brought back mid-animation should not be snapped home.
+pub fn running(widget: &impl IsA<gtk::Widget>, name: &'static str) -> bool {
+    RUNNING.with(|r| r.borrow().contains_key(&key(widget, name)))
+}
+
 /// Run `curve` from `from` to `to`, handing each frame's value to `step`,
 /// and `step(to)` on the last frame.
 ///

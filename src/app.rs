@@ -133,6 +133,25 @@ pub fn script(w: &std::rc::Rc<crate::windows::Window>, steps: &str) {
     run_steps(w.clone(), steps, 0);
 }
 
+/// The first widget under `root` wearing `class`, breadth first: a test
+/// run's way to a piece of the window the Window struct doesn't hold.
+fn found(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    let mut queue = std::collections::VecDeque::from([root.clone()]);
+    while let Some(widget) = queue.pop_front() {
+        // Only one on screen: a panel drawn for a tab that was put away
+        // is still in the tree, with nothing laid out in it.
+        if widget.has_css_class(class) && widget.is_mapped() {
+            return Some(widget);
+        }
+        let mut child = widget.first_child();
+        while let Some(c) = child {
+            child = c.next_sibling();
+            queue.push_back(c);
+        }
+    }
+    None
+}
+
 fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usize) {
     let Some(step) = steps.get(i).cloned() else {
         return;
@@ -342,8 +361,48 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                     .collect::<Vec<_>>()
                     .join(" | ")
             ),
+            // Where Settings' rail white stands this frame, so a slide
+            // down the rail can be told from a jump.
+            "rail" => match found(w.window.upcast_ref(), "settings-chosen") {
+                Some(mark) => eprintln!(
+                    "say rail: y={} height={} opacity={:.3} reduced={} moving={}",
+                    mark.margin_top(),
+                    mark.height(),
+                    mark.opacity(),
+                    crate::design::motion::reduced(),
+                    crate::motion_run::running(&mark, "chosen"),
+                ),
+                None => eprintln!("say rail: none"),
+            },
             _ => eprintln!("say: {arg}?"),
         },
+        // `page:PAGE`: a press on one of Settings' rail rows, named as the
+        // url names it (`general`, `privacy`), so what the press animates
+        // can be timed. The step after it follows at once.
+        "page" => {
+            let title = crate::settings::page_title_of(&arg);
+            if let Some(button) = found(w.window.upcast_ref(), "settings-page")
+                .and_then(|first| {
+                    let mut at = Some(first);
+                    while let Some(widget) = at {
+                        if widget
+                            .downcast_ref::<gtk::Button>()
+                            .and_then(|b| b.label())
+                            .is_some_and(|l| l == title)
+                        {
+                            return widget.downcast::<gtk::Button>().ok();
+                        }
+                        at = widget.next_sibling();
+                    }
+                    None
+                })
+            {
+                button.emit_clicked();
+            } else {
+                eprintln!("page: no such row: {arg}");
+            }
+            delay = 0.0;
+        }
         // `link:URL`: an address handed over as another app would.
         "link" => crate::links::take(&arg),
         // The whole (Xvfb) screen, popovers and other windows included.

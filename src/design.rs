@@ -354,6 +354,23 @@ pub mod motion {
         }
     }
 
+    /// The rail's white as it moves to the page you pick (Settings'
+    /// `slide`): the column's glide, a touch longer and with a little give
+    /// at the end, so the eye follows it down the rail. A plain ease in Low
+    /// Power Mode, as glide, and none with Reduce animations.
+    pub fn rail_curve() -> Option<crate::motion_run::Curve> {
+        if reduced() {
+            None
+        } else if light() {
+            Some(crate::motion_run::Curve::EaseOut(0.2))
+        } else {
+            Some(crate::motion_run::Curve::Spring {
+                response: 0.45,
+                damping: 0.72,
+            })
+        }
+    }
+
     /// A fade of its own length rather than one of the curves above.
     pub fn fade_curve(seconds: f64) -> Option<crate::motion_run::Curve> {
         if reduced() {

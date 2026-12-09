@@ -135,8 +135,11 @@ window.search.edge { background: @search_ground; }
 .settings { background: @search_ground; }
 .settings-nav { padding: 48px 12px; background: @search_frame; }
 .settings-page { font-size: 13px; color: @search_muted; padding: 6px 10px; border-radius: 8px; background: none; border: none; box-shadow: none; }
-.settings-page:hover { background: @search_wash; color: @search_ink; }
-.settings-page.on { background: @search_wash; color: @search_ink; font-weight: 500; }
+.settings-page:hover { background: @search_hover; color: @search_ink; }
+.settings-page.on { background: none; color: @search_ink; font-weight: 500; }
+/* The white behind the chosen row, which slides rather than switching
+   rows (PageRow's chosen background: ground, radius 8, a 3px shadow). */
+.settings-chosen { background: @search_ground; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
 .password-site { padding: 10px 14px; }
 .password-site:hover { background: @search_hover; }
 .password-site.open { background: alpha(@search_wash, 0.6); }
