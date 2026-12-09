@@ -509,8 +509,17 @@ impl LittleWindow {
     /// A line said for a moment, as the browser's window says it: an
     /// address copied.
     pub fn say(&self, text: &str) {
+        // It rises from the bottom as it fades in, and goes back down, on
+        // settle (LittleNote's `.transition(.move(edge: .bottom)
+        // .combined(with: .opacity))`, `.animation(Motion.settle, value:
+        // note.text)`).
         self.note.set_text(text);
-        self.note.set_visible(true);
+        crate::motion_run::show_moved(
+            &self.note,
+            true,
+            crate::motion_run::Edge::Bottom,
+            crate::design::motion::settle_curve(),
+        );
         if let Some(old) = self.hush.borrow_mut().take() {
             old.remove();
         }
@@ -520,7 +529,12 @@ impl LittleWindow {
             move || {
                 if let Some(l) = me.upgrade() {
                     l.hush.borrow_mut().take();
-                    l.note.set_visible(false);
+                    crate::motion_run::show_moved(
+                        &l.note,
+                        false,
+                        crate::motion_run::Edge::Bottom,
+                        crate::design::motion::settle_curve(),
+                    );
                 }
             },
         );
