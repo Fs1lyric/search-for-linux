@@ -418,8 +418,24 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 ),
                 None => eprintln!("say seg: none"),
             },
+            // The first switch on show: on or off, and where its knob stands.
+            "sw" => match found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok()) {
+                Some(b) => {
+                    let (on, x) = crate::switch::reading(&b);
+                    eprintln!("say sw: on={on} knob={x}");
+                }
+                None => eprintln!("say sw: none"),
+            },
             _ => eprintln!("say: {arg}?"),
         },
+        // `sw`: a press on the first switch on show, so the knob's move can
+        // be timed. The step after it follows at once.
+        "sw" => {
+            if let Some(b) = found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok()) {
+                b.emit_clicked();
+            }
+            delay = 0.0;
+        }
         // `seg:N`: a press on the Nth word of the first Segmented on show,
         // so the white's slide can be timed. The step after it follows at
         // once.
