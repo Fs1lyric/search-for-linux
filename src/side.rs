@@ -583,6 +583,7 @@ impl Side {
             // The page's count hung from the icon (UnreadBadge.swift).
             let icon = mark(tab, 16);
             b.set_child(Some(&crate::unread_badge::hang(
+                &tab.id,
                 &icon,
                 crate::unread_badge::unread(tab),
                 16,

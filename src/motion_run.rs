@@ -21,7 +21,7 @@
 
 use gtk::prelude::*;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 /// How a value travels from 0 to 1.
@@ -161,6 +161,26 @@ pub fn show_moved(widget: &impl IsA<gtk::Widget>, shown: bool, edge: Edge, curve
         let (x, y) = travel(edge, width, height, progress);
         style.translate(x, y);
     });
+}
+
+thread_local! {
+    /// What was drawn last time, by kind and key (see `arrived`).
+    static THERE: RefCell<HashSet<(&'static str, String)>> = RefCell::new(HashSet::new());
+}
+
+/// For a view drawn afresh on every redraw (a pin, a tab row): whether the
+/// piece called `kind` on `key` is `here` now and was not last time — the
+/// moment SwiftUI would run its insertion transition, and the only one.
+pub fn arrived(kind: &'static str, key: &str, here: bool) -> bool {
+    THERE.with(|t| {
+        let mut t = t.borrow_mut();
+        if here {
+            t.insert((kind, key.to_string()))
+        } else {
+            t.remove(&(kind, key.to_string()));
+            false
+        }
+    })
 }
 
 /// `.transition(.scale(scale:anchor:).combined(with: .opacity))`: it grows
@@ -632,6 +652,18 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_piece_arrives_only_the_first_time_it_is_drawn() {
+        // The pin is drawn again on every refresh; the badge comes in once,
+        // when the count arrives, and again only after it has gone.
+        assert!(arrived("test", "t1", true));
+        assert!(!arrived("test", "t1", true));
+        assert!(!arrived("test", "t1", false));
+        assert!(arrived("test", "t1", true));
+        assert!(!arrived("test", "t2", false));
+        assert!(arrived("other", "t1", true), "kinds are kept apart");
+    }
 
     #[test]
     fn an_edge_moves_the_view_off_its_own_frame() {

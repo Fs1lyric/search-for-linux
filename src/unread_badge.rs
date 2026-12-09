@@ -45,7 +45,12 @@ pub fn unread(tab: &crate::tab::Tab) -> Option<String> {
 /// The count hung from the top right of a pin's icon, as an app's hangs from
 /// its icon in the Dock: red, ringed in the square's own grey, drawn only (a
 /// click on it is a click on the pin). `icon`: the icon's side.
-pub fn hang(over: &gtk::Widget, count: Option<String>, icon: i32) -> gtk::Widget {
+/// `key` names the pin across redraws: the badge grows in from 0.6 as it
+/// fades in, on quick, the first time a count is hung there
+/// (`.transition(.scale(scale: 0.6).combined(with: .opacity))`), and is
+/// simply there on every redraw after.
+pub fn hang(key: &str, over: &gtk::Widget, count: Option<String>, icon: i32) -> gtk::Widget {
+    let fresh = crate::motion_run::arrived("unread", key, count.is_some());
     let Some(count) = count else {
         return over.clone();
     };
@@ -66,6 +71,16 @@ pub fn hang(over: &gtk::Widget, count: Option<String>, icon: i32) -> gtk::Widget
     badge.set_margin_end(-(icon as f64 * 0.3) as i32);
     badge.set_margin_top(-(icon as f64 * 0.25) as i32);
     o.add_overlay(&badge);
+    if fresh {
+        badge.set_visible(false);
+        crate::motion_run::show_scaled(
+            &badge,
+            true,
+            0.6,
+            crate::motion_run::Anchor::Center,
+            crate::design::motion::quick_curve(),
+        );
+    }
     o.set_accessible_role(gtk::AccessibleRole::Group);
     badge.update_property(&[gtk::accessible::Property::Label(&format!("{count} unread"))]);
     o.upcast()
@@ -74,6 +89,7 @@ pub fn hang(over: &gtk::Widget, count: Option<String>, icon: i32) -> gtk::Widget
 #[cfg(test)]
 mod tests {
     use super::*;
+
 
     #[test]
     fn counts_at_the_front() {
