@@ -49,6 +49,51 @@ replaces it and shares no code with it.
 - Twins.swift waits for more than one window (Windows/OneWindow).
 - Translate.swift: no on-device translator on Linux (see DROPPED.md; Bergamot is the way in).
 
+## Motion parity (opened 2026-12-09)
+
+The curves were already upstream's (`design::motion`, `motion_run`), but only 15 of 167 modules
+asked for them and `style.rs` tweened colours alone: everything that upstream fades, slides or
+scales into place simply appeared. Measured against every `withAnimation`/`.animation`/
+`.transition` in the upstream tree.
+
+Done:
+- `motion_run`: `show_moved` (SwiftUI's `.move(edge:)` with opacity), `show_scaled`
+  (`.scale(scale:anchor:)` with opacity), `Curve::EaseInOut` for keyframes, `fade_out_then`.
+- **An animation started after a quiet moment landed finished**: `run` read the frame clock's
+  time before the first tick, and on a window that had been sitting still that time is long
+  past. The first tick is the start now. This alone made most motion snap in ordinary use.
+- The column slides in and out beside the page (its pane's position on glide) and the strip
+  moves off the window's top; the announcement rises from the foot.
+- The failure page fades; the stage's said line rises.
+- The downloads button grows from 0.6 and pulses once per download (`pulse_shape`, with its test).
+- The field comes on its spring and goes quickly, with its card of offers, its site chip
+  (from the leading edge) and its "Search …" row.
+- The sheets over the page: the dim fades, the card grows from 0.97 (What's New, the hidden
+  panel from its top, the style panel from its top corner).
+- `src/style.rs` pins the interface face and upstream's 13px body, so labels the sheet does not
+  name no longer wear the desktop's own font.
+
+Left, by how much upstream animates and how often it is seen:
+| Module | Upstream animations | What is missing |
+|---|---:|---|
+| `settings.rs` | 28 | the rail's sliding selection (spring 0.45/0.72), the segmented control, the switches (settle) |
+| `spaces.rs`, `space_swipe.rs` | 16 | the space dot's push, the swipe between spaces |
+| `split.rs`, `split_tab_item.rs` | 14 | the drag preview and the halves |
+| `import_panel.rs` | 12 | its steps |
+| `bookmarks.rs`, `bookmarks_bar.rs` | 11 | folders opening, a bookmark moving (settle) |
+| `recall.rs` | 7 | history ↔ clearing (settle) |
+| `player.rs`, `tab_switcher.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | mostly opacity on quick |
+| not ported at all | — | `SplitView`, `SideIcons`, `Passwords`, `AgentBanner`, `AtRestLine`, `UpdateNotice`, `Bench`, `IPhoneAsk`, `ExtensionPopup`, `ExtensionsUI` |
+
+Testing it: the probe takes `pref:sidebar=true` (the step after it follows at once) and
+`say:chrome`, which prints the column's width and the column's and strip's opacity, so a slide
+can be told from a jump without looking at a picture:
+
+```
+SEARCH_PROBE=w1 SEARCH_OPEN='url:https://example.com;wait:8;pref:sidebar=true;wait:0.05;say:chrome;quit' tools/headless.sh ./target/release/search
+say chrome: column=74 side=true/1.000 strip=true/0.678 reduced=false
+```
+
 ## Stack
 
 | Mac (upstream)             | Linux (this port)                                   |
@@ -503,7 +548,7 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   DropTarget → Stage → pair; split::drop_layer draws SplitDropHint + SplitDropPreview. Headless drags:
   `x:press X Y;x:glide X0 Y0 X1 Y1;wait:1.5;…;x:release` (glide runs async so XDND works).
   Not checked: Escape cancel mid-drag, pair parting in the column (needs a pair in the test world).
-  Not ported: the hint/preview fade (Motion.quick). Pins/SideIcons markers wait for those batches.
+  The hint and preview crossfade on Motion.quick. Pins/SideIcons markers wait for those batches.
   HAND-OFF: TabOffers, PinDrop, PinPreview, SideIcons, SidePanel, then B04 → B13.
 - 2026-11-26 (10): tab_offers ← TabOffers (address typed in the tab itself, column row + strip tab, list
   under it as a popover; Rename in place). pin_drop ← PinDrop (+ Browser's pin/unpin translated, replacing
