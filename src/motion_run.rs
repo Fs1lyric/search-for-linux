@@ -268,6 +268,33 @@ pub fn fade_visible(widget: &impl IsA<gtk::Widget>, shown: bool, curve: Option<C
     );
 }
 
+/// Fade a view away and do something once it is gone — a panel whose
+/// contents are thrown away on close cannot be taken apart until then.
+pub fn fade_out_then(widget: &impl IsA<gtk::Widget>, curve: Option<Curve>, after: impl Fn() + 'static) {
+    let widget = widget.as_ref();
+    if curve.is_none() || !widget.is_visible() {
+        widget.set_visible(false);
+        widget.set_opacity(1.0);
+        after();
+        return;
+    }
+    run(
+        widget,
+        "opacity",
+        curve,
+        widget.opacity(),
+        0.0,
+        move |w, value| {
+            w.set_opacity(value.clamp(0.0, 1.0));
+            if value <= 0.0 {
+                w.set_visible(false);
+                w.set_opacity(1.0);
+                after();
+            }
+        },
+    );
+}
+
 pub fn shake(widget: &impl IsA<gtk::Widget>) {
     let widget = widget.as_ref();
     let style = Transform::new(widget);

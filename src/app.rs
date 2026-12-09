@@ -108,6 +108,20 @@ pub fn run() {
     app.run();
 }
 
+/// A card over the page with the window dimmed behind it, coming and going
+/// the way App.swift's `sheet` does: the dim fades, the card grows from
+/// 0.97 with it, both on Motion.settle.
+pub fn sheet_shown(over: &impl gtk::prelude::IsA<gtk::Widget>, card: &impl gtk::prelude::IsA<gtk::Widget>, shown: bool) {
+    crate::motion_run::fade_visible(over, shown, crate::design::motion::settle_curve());
+    crate::motion_run::show_scaled(
+        card,
+        true,
+        0.97,
+        crate::motion_run::Anchor::Center,
+        crate::design::motion::settle_curve(),
+    );
+}
+
 /// Steps for a headless run (SEARCH_OPEN="url:…;wait:2;cmd:new-tab;type:…;shot:path;quit").
 pub fn script(w: &std::rc::Rc<crate::windows::Window>, steps: &str) {
     let sep = if steps.contains('\n') { '\n' } else { ';' };

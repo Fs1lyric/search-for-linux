@@ -329,7 +329,18 @@ impl Style {
         *self.styling.borrow_mut() = Some(host);
         self.size.set(kept_size());
         self.rebuild();
-        self.root.set_visible(true);
+        // The page stays in view behind it: the dim fades up and the panel
+        // grows from its top corner (App.swift's styling overlay).
+        crate::motion_run::fade_visible(&self.root, true, crate::design::motion::settle_curve());
+        if let Some(panel) = self.panel.borrow().as_ref() {
+            crate::motion_run::show_scaled(
+                panel,
+                true,
+                0.97,
+                crate::motion_run::Anchor::TopTrailing,
+                crate::design::motion::settle_curve(),
+            );
+        }
     }
 
     pub fn close(&self) {
@@ -340,10 +351,17 @@ impl Style {
             id.remove();
         }
         *self.styling.borrow_mut() = None;
-        if let Some(p) = self.panel.borrow_mut().take() {
-            self.root.remove(&p);
-        }
-        self.root.set_visible(false);
+        let root = self.root.clone();
+        let panel = self.panel.clone();
+        crate::motion_run::fade_out_then(
+            &self.root,
+            crate::design::motion::settle_curve(),
+            move || {
+                if let Some(p) = panel.borrow_mut().take() {
+                    root.remove(&p);
+                }
+            },
+        );
     }
 
     /// StylePanel's body.

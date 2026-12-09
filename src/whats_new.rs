@@ -805,6 +805,13 @@ thread_local! {
     static CARDS: RefCell<Vec<gtk::Box>> = const { RefCell::new(Vec::new()) };
 }
 
+/// The card and the dim behind it going away together.
+fn shut_sheet(over: &gtk::Box) {
+    if let Some(card) = over.first_child() {
+        crate::app::sheet_shown(over, &card, false);
+    }
+}
+
 /// The card over one window, built hidden. Shown at launch when it is due
 /// (`due`), and again by Search › What's New… (`show_again`).
 pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
@@ -821,7 +828,7 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
 
     let shut = {
         let over = over.clone();
-        move || over.set_visible(false)
+        move || shut_sheet(&over)
     };
     let b = browser.clone();
     let notes_tab = browser.clone();
@@ -850,8 +857,10 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
 /// the card was already seen once (showAgain).
 pub fn show_again() {
     CARDS.with(|c| {
-        if let Some(card) = c.borrow().last() {
-            card.set_visible(true);
+        if let Some(over) = c.borrow().last() {
+            if let Some(card) = over.first_child() {
+                crate::app::sheet_shown(over, &card, true);
+            }
         }
     });
 }

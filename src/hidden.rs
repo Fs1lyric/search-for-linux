@@ -180,13 +180,29 @@ impl Hidden {
         if on {
             self.opened.set(leading(&here_veils(&self.browser)));
             self.rebuild();
-            self.root.set_visible(true);
+            crate::motion_run::fade_visible(&self.root, true, crate::design::motion::settle_curve());
+            if let Some(panel) = self.panel.borrow().as_ref() {
+                crate::motion_run::show_scaled(
+                    panel,
+                    true,
+                    0.97,
+                    crate::motion_run::Anchor::Top,
+                    crate::design::motion::settle_curve(),
+                );
+            }
         } else {
             stop_peeking(&self.browser);
-            if let Some(p) = self.panel.borrow_mut().take() {
-                self.root.remove(&p);
-            }
-            self.root.set_visible(false);
+            let root = self.root.clone();
+            let panel = self.panel.clone();
+            crate::motion_run::fade_out_then(
+                &self.root,
+                crate::design::motion::settle_curve(),
+                move || {
+                    if let Some(p) = panel.borrow_mut().take() {
+                        root.remove(&p);
+                    }
+                },
+            );
         }
     }
 
