@@ -27,7 +27,8 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     // The pages down the side, as upstream's own list has them.
     let nav = gtk::Box::new(gtk::Orientation::Vertical, 2);
     nav.add_css_class("settings-nav");
-    nav.set_size_request(190, -1);
+    // SettingsPanel.rail, and the rail's own padding of 8.
+    nav.set_size_request(196, -1);
     let held = gtk::ScrolledWindow::new();
     held.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
     held.set_hexpand(true);
@@ -38,6 +39,9 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     // slides to the row you pick (PageRow's `matchedGeometryEffect`), not a
     // background that turns on in one row and off in another.
     let white = crate::chosen::Chosen::around(&nav, "settings-chosen");
+    // The rail's own wash goes on the holder: the rows are drawn over the
+    // white, so a background on them would hide it.
+    white.holder.add_css_class("settings-rail");
     root.append(&white.holder);
     root.append(&held);
 
@@ -73,8 +77,23 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
         })
     };
     for (id, title) in &pages {
-        let b = gtk::Button::with_label(title);
+        // PageRow: the page's icon, then its title, 9 apart and leading,
+        // not a word in the middle of the rail.
+        let b = gtk::Button::new();
         b.add_css_class("settings-page");
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 9);
+        let icon = gtk::Image::from_icon_name(
+            settings::Page::named(id).map_or("emblem-system-symbolic", |p| p.icon()),
+        );
+        icon.set_pixel_size(16);
+        icon.add_css_class("settings-page-icon");
+        row.append(&icon);
+        let label = gtk::Label::new(Some(title));
+        label.set_xalign(0.0);
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.add_css_class("settings-page-title");
+        row.append(&label);
+        b.set_child(Some(&row));
         let (chosen, showing, redraw) = (id.clone(), showing.clone(), redraw.clone());
         let (browser, root) = (browser.clone(), root.clone());
         let slide = place.clone();
@@ -204,6 +223,19 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     root.upcast()
 }
 
+/// The page a rail row stands for, read off the row itself: its button
+/// holds an icon and a label rather than a label of its own.
+pub fn rail_title(button: &gtk::Button) -> Option<String> {
+    let mut child = button.child()?.first_child();
+    while let Some(widget) = child {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            return Some(label.text().to_string());
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
 /// One row: its title, what it says under, and the switch, menu or button
 /// at the end.
 fn line(
@@ -322,7 +354,7 @@ mod section_navigation_tests {
             let mut child = nav.first_child();
             while let Some(widget) = child {
                 let button = widget.clone().downcast::<gtk::Button>().unwrap();
-                if button.label().as_deref() == Some(Page::Privacy.title()) {
+                if rail_title(&button).as_deref() == Some(Page::Privacy.title()) {
                     button.emit_clicked();
                     assert_eq!(tab.address().as_deref(), Some("search://settings/privacy"));
                     let restored = crate::tab::Tab::from_entry(&tab.entry(), "test-settings-section");

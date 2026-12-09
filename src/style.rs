@@ -133,10 +133,13 @@ window.search.edge { background: @search_ground; }
 .site-offer:hover { background: @search_hover; }
 .offer-key { font-size: 11px; font-weight: 500; color: @search_muted; padding: 0 6px; min-height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px @search_hairline; }
 .settings { background: @search_ground; }
-.settings-nav { padding: 48px 12px; background: @search_frame; }
-.settings-page { font-size: 13px; color: @search_muted; padding: 6px 10px; border-radius: 8px; background: none; border: none; box-shadow: none; }
+.settings-rail { background: alpha(@search_wash, 0.45); }
+.settings-nav { padding: 8px; background: none; }
+.settings-page { font-size: 13px; color: @search_muted; padding: 0 10px; min-height: 30px; border-radius: 8px; background: none; border: none; box-shadow: none; }
+.settings-page .settings-page-icon { -gtk-icon-size: 16px; }
 .settings-page:hover { background: @search_hover; color: @search_ink; }
-.settings-page.on { background: none; color: @search_ink; font-weight: 500; }
+.settings-page.on { background: none; color: @search_ink; }
+.settings-page.on .settings-page-title { font-weight: 500; }
 /* The white behind the chosen row, which slides rather than switching
    rows (PageRow's chosen background: ground, radius 8, a 3px shadow). */
 .settings-chosen { background: @search_ground; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }

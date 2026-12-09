@@ -387,7 +387,7 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                     while let Some(widget) = at {
                         if widget
                             .downcast_ref::<gtk::Button>()
-                            .and_then(|b| b.label())
+                            .and_then(crate::settings_panel::rail_title)
                             .is_some_and(|l| l == title)
                         {
                             return widget.downcast::<gtk::Button>().ok();

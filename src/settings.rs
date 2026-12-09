@@ -111,6 +111,37 @@ impl Page {
         }
     }
 
+    /// The row's icon in the rail (SettingsPanel.Page.icon), as the icon
+    /// name GTK knows it by.
+    pub fn icon(self) -> &'static str {
+        match self {
+            // gearshape
+            Page::General => "emblem-system-symbolic",
+            // paintbrush
+            Page::Appearance => "applications-graphics-symbolic",
+            // photo.artframe
+            Page::Themes => "image-x-generic-symbolic",
+            // square.on.square
+            Page::Tabs => "view-paged-symbolic",
+            // globe
+            Page::Browsing => "web-browser-symbolic",
+            // square.stack
+            Page::Spaces => "view-grid-symbolic",
+            // key
+            Page::Passwords => "dialog-password-symbolic",
+            // hand.raised
+            Page::Privacy => "security-high-symbolic",
+            // sparkles
+            Page::Ai => "starred-symbolic",
+            // puzzlepiece.extension
+            Page::Extensions => "application-x-addon-symbolic",
+            // keyboard
+            Page::Keyboard => "input-keyboard-symbolic",
+            // info.circle
+            Page::About => "help-about-symbolic",
+        }
+    }
+
     pub fn title(self) -> &'static str {
         match self {
             Page::General => "General",
