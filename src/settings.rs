@@ -255,6 +255,114 @@ fn choice(id: &str) -> Option<(String, Vec<(String, String)>)> {
     })
 }
 
+/// A row upstream draws as its Segmented: the words, which one stands now,
+/// whether it has the width to itself (`wide: true`, drawn under the row's
+/// words), and the line upstream puts under it (Sleep's pace).
+pub struct SegmentedRow {
+    pub options: Vec<(String, String)>,
+    pub now: usize,
+    pub wide: bool,
+    pub note: Option<String>,
+}
+
+/// Settings.swift's Segmented rows that have two sides on Linux: Tabs show,
+/// Address width, Sleep tabs (SleepChoice over `tabs.sleep` and
+/// `tabs.sleep.pace`) and Float the video on its own (FloatOwn over
+/// `float.leave` and `float.away`).
+pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
+    use prefs::*;
+    let pick = |all: &[(&str, &str)], now: &str, wide: bool, note: Option<String>| {
+        let options: Vec<(String, String)> =
+            all.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let now = options.iter().position(|(r, _)| r == now).unwrap_or(0);
+        Some(SegmentedRow { options, now, wide, note })
+    };
+    match id {
+        "glyph" => {
+            let all: Vec<(&str, &str)> = Glyph::ALL.iter().map(|g| (g.raw(), g.title())).collect();
+            pick(&all, prefs::with(|p| p.glyph()).raw(), false, None)
+        }
+        "address.width" => {
+            let all: Vec<(&str, &str)> =
+                AddressWidth::ALL.iter().map(|g| (g.raw(), g.title())).collect();
+            pick(&all, prefs::with(|p| p.address_width()).raw(), false, None)
+        }
+        "tabs.sleep" => {
+            let (on, pace) = prefs::with(|p| (p.sleeps_tabs(), p.sleep_pace()));
+            let mut all = vec![("never", "Never")];
+            all.extend(SleepPace::ALL.iter().map(|g| (g.raw(), g.title())));
+            let note = if on {
+                format!("{}, a tab rests and wakes when you go back to it.", pace.detail().replace('.', ""))
+            } else {
+                "Every tab keeps its page, however long you leave it.".to_string()
+            };
+            pick(&all, if on { pace.raw() } else { "never" }, true, Some(note))
+        }
+        "float.own" => {
+            let now = match float_own() {
+                FloatOwn::Never => "never",
+                FloatOwn::Tabs => "tabs",
+                FloatOwn::TabsOrApps => "tabsOrApps",
+            };
+            pick(
+                &[("never", "Never"), ("tabs", "Switching tabs"), ("tabsOrApps", "Tabs or apps")],
+                now,
+                true,
+                None,
+            )
+        }
+        _ => None,
+    }
+}
+
+/// A word picked in one of `segmented_of`'s rows: every key it stands for.
+/// A word the row does not offer changes nothing.
+pub fn set_segmented(id: &str, raw: &str) {
+    use prefs::*;
+    if !segmented_of(id).is_some_and(|s| s.options.iter().any(|(r, _)| r == raw)) {
+        return;
+    }
+    match id {
+        "glyph" => {
+            if let Some(g) = Glyph::from_raw(raw) {
+                prefs::with(|p| p.set_glyph(g));
+            }
+        }
+        "address.width" => {
+            if let Some(w) = AddressWidth::from_raw(raw) {
+                prefs::with(|p| p.set_address_width(w));
+            }
+        }
+        "tabs.sleep" => prefs::with(|p| match SleepPace::from_raw(raw) {
+            Some(pace) => {
+                p.set_sleeps_tabs(true);
+                p.set_sleep_pace(pace);
+            }
+            None => p.set_sleeps_tabs(false),
+        }),
+        "float.own" => set_float_own(match raw {
+            "tabs" => FloatOwn::Tabs,
+            "tabsOrApps" => FloatOwn::TabsOrApps,
+            _ => FloatOwn::Never,
+        }),
+        _ => {}
+    }
+}
+
+/// Segmented rows whose other side is the Mac's alone (DROPPED.md), with
+/// what the row says in place of the choice.
+pub fn one_sided(id: &str) -> Option<&'static str> {
+    match id {
+        // LiquidTab: GTK has no glass material to bend what is under it.
+        "window.glass.style" => Some("Frosted: Liquid Glass is the Mac's"),
+        // NativePiP: WebKitGTK has no picture-in-picture window of its own.
+        "float.style" => Some("Search's own window"),
+        // FrameRate: pages follow the screen's own rate under WebKitGTK.
+        "pages.120" => Some("At the screen's own rate"),
+        _ => None,
+    }
+}
+
 /// A row's line where Linux reads differently from upstream's own, or where
 /// upstream draws a note beside the switch (ScreenshotsSwitch).
 fn detail(it: &Item) -> String {
@@ -1033,5 +1141,62 @@ mod tests {
         assert!(crate::prefs::with(|p| p.shows_reading()));
         super::told(r#"{"key":"nonsense.key","value":true}"#);
         assert!(crate::store::settings().object("nonsense.key").is_none());
+    }
+
+    /// The rows upstream draws as its Segmented (Settings.swift's
+    /// `case "address.width"`, `"tabs.sleep"`, `"float.own"`): each offers
+    /// upstream's words, starts on the setting as it is, and a pick writes
+    /// every key the row stands for. Both of these tests take ARC_TURN, as
+    /// they move preferences the Arc tests read.
+    #[test]
+    fn segmented_rows_offer_upstreams_words_and_write_their_keys() {
+        let _turn = ARC_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let titles = |id: &str| {
+            super::segmented_of(id)
+                .map(|s| s.options.into_iter().map(|(_, t)| t).collect::<Vec<_>>())
+                .unwrap_or_default()
+        };
+        assert_eq!(titles("address.width"), ["Small", "Medium"]);
+        assert_eq!(titles("tabs.sleep"), ["Never", "Later", "Normal", "Sooner"]);
+        assert_eq!(titles("float.own"), ["Never", "Switching tabs", "Tabs or apps"]);
+        assert!(super::segmented_of("tabs.sleep").unwrap().wide);
+        assert!(super::segmented_of("float.own").unwrap().wide);
+        assert!(!super::segmented_of("address.width").unwrap().wide);
+
+        super::set_segmented("tabs.sleep", "never");
+        assert!(!crate::prefs::with(|p| p.sleeps_tabs()));
+        assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 0);
+        super::set_segmented("tabs.sleep", "sooner");
+        assert!(crate::prefs::with(|p| p.sleeps_tabs()));
+        assert_eq!(crate::prefs::with(|p| p.sleep_pace()), crate::prefs::SleepPace::Sooner);
+        assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 3);
+        assert_eq!(
+            super::segmented_of("tabs.sleep").unwrap().note.as_deref(),
+            Some("After ten minutes away, a tab rests and wakes when you go back to it.")
+        );
+        super::set_segmented("tabs.sleep", "normal");
+
+        super::set_segmented("float.own", "tabsOrApps");
+        assert_eq!(super::float_own(), super::FloatOwn::TabsOrApps);
+        super::set_segmented("float.own", "tabs");
+        assert_eq!(super::segmented_of("float.own").unwrap().now, 1);
+
+        super::set_segmented("address.width", "medium");
+        assert_eq!(crate::prefs::with(|p| p.address_width()), crate::prefs::AddressWidth::Medium);
+        super::set_segmented("address.width", "small");
+        super::set_segmented("address.width", "nonsense");
+        assert_eq!(crate::prefs::with(|p| p.address_width()), crate::prefs::AddressWidth::Small);
+    }
+
+    /// Glass style, the floating video's style and 120 Hz pages have one
+    /// side on Linux (DROPPED.md: LiquidTab, NativePiP, FrameRate), so they
+    /// are not offered as a choice: the row says why instead.
+    #[test]
+    fn rows_with_one_side_on_linux_say_so_rather_than_offer_a_choice() {
+        for id in ["window.glass.style", "float.style", "pages.120"] {
+            assert!(super::segmented_of(id).is_none(), "{id}");
+            assert!(super::one_sided(id).is_some(), "{id}");
+        }
+        assert!(super::one_sided("address.width").is_none());
     }
 }
