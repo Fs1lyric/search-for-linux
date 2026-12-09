@@ -17,7 +17,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The choices upstream draws as its sliding Segmented rather than a menu.
-const SEGMENTED: [&str; 1] = ["glyph"];
 
 /// `search://settings`, and `search://settings/privacy` opening on that
 /// page.
@@ -275,26 +274,33 @@ fn line(
                 b.open(Some(url), false);
             },
         ))
-    } else if let Some((key, options)) = settings::choice_of(&row.id)
-        && SEGMENTED.contains(&row.id.as_str())
-    {
+    } else if let Some(seg) = settings::segmented_of(&row.id) {
         // Upstream draws these as its own Segmented, whose white slides to
-        // the word you pick (Settings.swift's `case "glyph"`).
-        let now = crate::store::settings().string(&key).unwrap_or_default();
-        let on = options.iter().position(|(raw, _)| *raw == now).unwrap_or(0);
-        let titles: Vec<String> = options.iter().map(|(_, t)| t.clone()).collect();
-        let raws: Vec<String> = options.iter().map(|(r, _)| r.clone()).collect();
+        // the word you pick (Settings.swift's `case "glyph"`,
+        // `"address.width"`, `"tabs.sleep"`, `"float.own"`).
+        let titles: Vec<String> = seg.options.iter().map(|(_, t)| t.clone()).collect();
+        let raws: Vec<String> = seg.options.iter().map(|(r, _)| r.clone()).collect();
         let again = redraw.clone();
-        let id = format!("settings.{}", row.id);
-        Some(crate::segmented::segmented(&id, &titles, on, false, move |i| {
-            let Some(raw) = raws.get(i) else { return };
-            settings::told(&format!(
-                r#"{{"key":{},"value":{}}}"#,
-                serde_json::to_string(&key).unwrap_or_default(),
-                serde_json::to_string(raw).unwrap_or_default()
-            ));
-            again();
-        }))
+        let id = row.id.clone();
+        let control = crate::segmented::segmented(
+            &format!("settings.{}", row.id),
+            &titles,
+            seg.now,
+            seg.wide,
+            move |i| {
+                let Some(raw) = raws.get(i) else { return };
+                settings::set_segmented(&id, raw);
+                again();
+            },
+        );
+        if seg.wide {
+            return wide_line(row, control, seg.note.as_deref());
+        }
+        Some(control)
+    } else if let Some(said) = settings::one_sided(&row.id) {
+        // The Mac's other side went with it (DROPPED.md): say which side
+        // this is rather than offer a choice of one.
+        Some(plate::foot_text(said, true).upcast())
     } else if let Some((key, options)) = settings::choice_of(&row.id) {
         let now = crate::store::settings().string(&key).unwrap_or_default();
         let list = gtk::StringList::new(&[]);
@@ -337,6 +343,30 @@ fn line(
         Some(&row.detail).filter(|d| !d.is_empty()).map(|x| &**x),
         control.as_ref(),
     )
+}
+
+/// A row whose control has the width to itself (upstream's `wide`): the
+/// control under the words, at most 340 across, and its line under that.
+fn wide_line(row: &settings::Row, control: gtk::Widget, note: Option<&str>) -> gtk::Box {
+    let line = plate::line(
+        &row.title,
+        Some(&row.detail).filter(|d| !d.is_empty()).map(|x| &**x),
+        None,
+    );
+    if let Some(words) = line.first_child().and_then(|w| w.downcast::<gtk::Box>().ok()) {
+        let under = gtk::Box::new(gtk::Orientation::Vertical, 7);
+        under.set_margin_top(7);
+        control.set_size_request(340, -1);
+        control.set_halign(gtk::Align::Start);
+        under.append(&control);
+        if let Some(note) = note {
+            let l = plate::foot_text(note, false);
+            l.set_xalign(0.0);
+            under.append(&l);
+        }
+        words.append(&under);
+    }
+    line
 }
 
 #[cfg(test)]
