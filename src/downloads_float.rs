@@ -48,7 +48,17 @@ pub fn door(browser: &BrowserRef) -> gtk::Widget {
         let pop = pop.clone();
         move |browser: &BrowserRef| {
             let hanging = browser.downloads_hanging();
-            button.set_visible(shows(hanging));
+            // The button arrives and leaves the way upstream's does:
+            // .transition(.scale(scale: 0.6).combined(with: .opacity)) on
+            // Motion.quick.
+            crate::motion_run::show_scaled(
+                &button,
+                shows(hanging),
+                0.6,
+                crate::motion_run::Anchor::Center,
+                crate::design::motion::quick_curve(),
+            );
+            pulse(&button);
             set_icon(&button);
             if !hanging || !button.is_visible() {
                 pop.popdown();
@@ -195,6 +205,68 @@ pub fn hide_for(browser: &BrowserRef) {
             pop.popdown();
         }
     });
+}
+
+/// The pulse the button gives as a download begins (FetchDoor.pulse): how
+/// big it swells, how long it takes to get there, and how long to come back.
+/// A quick file's ring is gone before anyone looks, so the swell is what
+/// says a download started at all. Nothing with Reduce animations on.
+pub fn pulse_shape(reduced: bool, light: bool) -> (f64, f64, f64) {
+    let seconds = if light { 0.16 } else { 0.3 };
+    (
+        if reduced { 1.0 } else { 1.35 },
+        seconds * 0.4,
+        seconds * 0.6,
+    )
+}
+
+thread_local! {
+    /// How many downloads had begun when the button last pulsed, so each
+    /// new one pulses once (upstream's `trigger: fetches.started`).
+    static PULSED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Swell and settle, once per download that begins.
+fn pulse(button: &gtk::Button) {
+    let started = crate::fetching::started();
+    if PULSED.with(|p| p.replace(started)) >= started {
+        return;
+    }
+    let (peak, up, down) = pulse_shape(
+        crate::design::motion::reduced(),
+        crate::design::motion::light(),
+    );
+    if peak == 1.0 || !button.is_visible() {
+        return;
+    }
+    let style = crate::motion_run::Transform::new(button.upcast_ref::<gtk::Widget>());
+    let back = button.clone();
+    crate::motion_run::run(
+        button,
+        "pulse",
+        Some(crate::motion_run::Curve::EaseInOut(up)),
+        1.0,
+        peak,
+        move |_, scale| {
+            style.scaled(scale, crate::motion_run::Anchor::Center);
+            if (scale - peak).abs() < 0.0001 {
+                settle_pulse(&back, peak, down);
+            }
+        },
+    );
+}
+
+/// The way back down from the swell.
+fn settle_pulse(button: &gtk::Button, peak: f64, down: f64) {
+    let style = crate::motion_run::Transform::new(button.upcast_ref::<gtk::Widget>());
+    crate::motion_run::run(
+        button,
+        "pulse-back",
+        Some(crate::motion_run::Curve::EaseInOut(down)),
+        peak,
+        1.0,
+        move |_, scale| style.scaled(scale, crate::motion_run::Anchor::Center),
+    );
 }
 
 /// An arrow at rest, the circle while a file comes in, and the arrow alone
@@ -385,6 +457,9 @@ mod tests {
         let was = crate::prefs::with(|p| p.always_shows_downloads());
         crate::prefs::with(|p| p.set_always_shows_downloads(false));
         // Nothing coming in, the button out of the row: away.
+        assert_eq!(pulse_shape(false, false), (1.35, 0.3 * 0.4, 0.3 * 0.6));
+        assert_eq!(pulse_shape(false, true), (1.35, 0.16 * 0.4, 0.16 * 0.6));
+        assert_eq!(pulse_shape(true, false).0, 1.0, "no swell with Reduce animations on");
         assert!(!shows(false));
         // ⇧⌘J with nothing coming in: the card needs a button to hang from.
         assert!(shows(true));

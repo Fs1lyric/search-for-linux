@@ -33,6 +33,10 @@ pub enum Curve {
     EaseIn(f64),
     /// SwiftUI's `.spring(response:dampingFraction:)`.
     Spring { response: f64, damping: f64 },
+    /// A keyframe's own cubic, smooth at both ends (SwiftUI's
+    /// `CubicKeyframe` with no velocity given): the downloads button's pulse
+    /// is two of them.
+    EaseInOut(f64),
 }
 
 impl Curve {
@@ -50,6 +54,10 @@ impl Curve {
         match self {
             Curve::EaseOut(d) => ease_out(t / d),
             Curve::EaseIn(d) => 1.0 - ease_out(1.0 - t / d),
+            Curve::EaseInOut(d) => {
+                let x = t / d;
+                x * x * (3.0 - 2.0 * x)
+            }
             Curve::Spring { response, damping } => spring_at(response, damping, t),
         }
     }
@@ -59,7 +67,7 @@ impl Curve {
     /// spent on nothing.
     pub fn length(self) -> f64 {
         match self {
-            Curve::EaseOut(d) | Curve::EaseIn(d) => d,
+            Curve::EaseOut(d) | Curve::EaseIn(d) | Curve::EaseInOut(d) => d,
             Curve::Spring { response, damping } => spring_length(response, damping),
         }
     }
@@ -276,7 +284,7 @@ pub fn shake(widget: &impl IsA<gtk::Widget>) {
     );
 }
 
-pub(crate) struct Transform(gtk::StyleContext, gtk::CssProvider);
+pub struct Transform(gtk::StyleContext, gtk::CssProvider);
 
 impl Transform {
     pub fn new(widget: &gtk::Widget) -> Self {
@@ -605,6 +613,14 @@ mod tests {
         }
         // Half way out, half the frame.
         assert_eq!(travel(Edge::Bottom, 200.0, 40.0, 0.5), (0.0, 20.0));
+    }
+
+    #[test]
+    fn a_keyframes_cubic_is_slow_at_both_ends() {
+        let c = Curve::EaseInOut(1.0);
+        assert!(close(c.at(0.5), 0.5, 1e-9));
+        assert!(c.at(0.25) < 0.25, "it should still be gathering speed");
+        assert!(c.at(0.75) > 0.75, "and easing off by then");
     }
 
     #[test]

@@ -61,6 +61,18 @@ pub struct Stage {
     panes: RefCell<Option<Rc<crate::pane_stage::PaneStage>>>,
 }
 
+/// The line that says one thing, coming up from the foot of the page and
+/// going back down (App.swift: move(edge: .bottom) with opacity, on
+/// Motion.settle).
+fn rise(line: &gtk::Box, shown: bool) {
+    crate::motion_run::show_moved(
+        line,
+        shown,
+        crate::motion_run::Edge::Bottom,
+        crate::design::motion::settle_curve(),
+    );
+}
+
 impl Stage {
     pub fn new(browser: &BrowserRef) -> Rc<Stage> {
         let root = gtk::Overlay::new();
@@ -227,9 +239,9 @@ impl Stage {
                 self.said_text.set_text(&text);
                 self.said_show
                     .set_visible(self.browser.announced_file.borrow().is_some());
-                self.said.set_visible(true);
+                rise(&self.said, true);
             }
-            None => self.said.set_visible(false),
+            None => rise(&self.said, false),
         }
     }
 
@@ -302,7 +314,7 @@ impl Stage {
                 }
                 self.pages.set_visible_child_name(&name);
                 *self.shown.borrow_mut() = Some(t.id.clone());
-                self.failure.set_visible(false);
+                crate::motion_run::fade_visible(&self.failure, false, crate::design::motion::quick_curve());
             }
             Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
@@ -321,7 +333,7 @@ impl Stage {
                     view.grab_focus();
                 }
                 let failed = t.failure.borrow().clone();
-                self.failure.set_visible(failed.is_some());
+                crate::motion_run::fade_visible(&self.failure, failed.is_some(), crate::design::motion::quick_curve());
                 if let Some(f) = failed {
                     self.failure_text.set_text(&f);
                 }
@@ -329,7 +341,7 @@ impl Stage {
             _ => {
                 self.pages.set_visible_child_name("blank");
                 *self.shown.borrow_mut() = None;
-                self.failure.set_visible(false);
+                crate::motion_run::fade_visible(&self.failure, false, crate::design::motion::quick_curve());
             }
         }
         self.loading();
@@ -361,7 +373,7 @@ impl Stage {
         stage.show(&tabs, Some(pair.clone()), focused.as_deref());
         self.pages.set_visible_child_name("panes");
         *self.split_name.borrow_mut() = Some("panes".into());
-        self.failure.set_visible(false);
+        crate::motion_run::fade_visible(&self.failure, false, crate::design::motion::quick_curve());
         if let Some(f) = focused
             .as_ref()
             .and_then(|f| self.browser.tab(f))
@@ -497,7 +509,7 @@ impl Stage {
         self.line.set_visible(on);
         self.line.set_fraction(t.progress.get());
         let failed = t.failure.borrow().clone();
-        self.failure.set_visible(failed.is_some());
+        crate::motion_run::fade_visible(&self.failure, failed.is_some(), crate::design::motion::quick_curve());
         if let Some(f) = failed {
             self.failure_text.set_text(&f);
         }
