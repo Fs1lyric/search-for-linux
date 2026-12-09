@@ -361,6 +361,20 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                     .collect::<Vec<_>>()
                     .join(" | ")
             ),
+            // Where the switcher's faint rectangle stands this frame.
+            "pick" => match found(w.window.upcast_ref(), "tab-card-chosen") {
+                Some(mark) => eprintln!(
+                    "say pick: x={} y={} width={} height={} opacity={:.3} moving={} realized={}",
+                    mark.margin_start(),
+                    mark.margin_top(),
+                    mark.width(),
+                    mark.height(),
+                    mark.opacity(),
+                    crate::motion_run::running(&mark, "chosen"),
+                    mark.is_realized(),
+                ),
+                None => eprintln!("say pick: none"),
+            },
             // Where Settings' rail white stands this frame, so a slide
             // down the rail can be told from a jump.
             "rail" => match found(w.window.upcast_ref(), "settings-chosen") {
@@ -515,6 +529,30 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 }
                 _ => {}
             }
+        }
+        // `switcher:step|back|move DIR|finish`: ⌃Tab's grid, driven without
+        // a keyboard, so what it animates can be timed. The step after it
+        // follows at once.
+        "switcher" => {
+            let (what, a) = arg.split_once(' ').unwrap_or((&arg, ""));
+            match what {
+                "step" => w.browser.recent_step(false),
+                "back" => w.browser.recent_step(true),
+                "move" => {
+                    use crate::tab_switcher::Direction;
+                    let dir = match a {
+                        "left" => Direction::Left,
+                        "up" => Direction::Up,
+                        "down" => Direction::Down,
+                        _ => Direction::Right,
+                    };
+                    w.browser.switcher.borrow_mut().move_by(dir);
+                    w.browser.tell(crate::browser::Event::Switcher);
+                }
+                "finish" => w.browser.recent_finish(),
+                _ => {}
+            }
+            delay = 0.0;
         }
         // `profile:NAME`: a profile made, as Settings › New Profile… would
         // (for checking profiles in one window, which needs two).

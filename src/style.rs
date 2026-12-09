@@ -49,9 +49,15 @@ window.search.edge { background: @search_ground; }
 .tab-shortcut-number { font-size: 11px; font-weight: 500; font-feature-settings: "tnum"; color: alpha(@search_ink, 0.65); }
 .tab-lift { background: @search_ground; border: 1px solid @search_hairline; border-radius: 9px; padding: 0 9px; font-size: 12px; color: @search_ink; box-shadow: 0 4px 12px alpha(black, 0.18); }
 .tab-switcher-shade { background: alpha(black, 0.12); }
-.tab-switcher { padding: 16px; border-radius: 18px; background: alpha(@search_ground, 0.92); box-shadow: 0 10px 40px alpha(black, 0.2), inset 0 0 0 1px @search_hairline; }
+/* The panel is the grid's holder, not the grid: the picked card's
+   rectangle lies between the two, so a background on the grid would cover
+   it. Upstream's own: ground, radius 12, 12 of padding, a hairline round
+   it, and nothing see-through (TabSwitcher.grid). */
+.tab-switcher-panel { padding: 12px; border-radius: 12px; background: @search_ground; box-shadow: inset 0 0 0 1px @search_hairline; }
 .tab-card { padding: 8px; border-radius: 12px; }
-.tab-card.picked { background: @greys_frame_hover; box-shadow: inset 0 0 0 2px alpha(@search_ink, 0.35); }
+/* The picked card wears nothing of its own: the faint rectangle behind the
+   grid is the pick, and it slides (TabSwitcher.grid). */
+.tab-card-chosen { background: @search_faint; border-radius: 8px; }
 .tab-card-picture { border-radius: 7px; background: @greys_frame_hover; }
 .tab-card-title { font-size: 12px; color: @search_ink; }
 .fold-column { background: @search_frame; padding-right: 0; box-shadow: 4px 0 18px alpha(black, 0.12); }

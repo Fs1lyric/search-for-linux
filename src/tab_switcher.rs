@@ -504,7 +504,7 @@ use gtk::prelude::*;
 /// The grid over the page: up to five cards to a line, each its page's
 /// picture with its mark and title under it, the picked one ringed.
 pub fn overlay(browser: &BrowserRef) -> gtk::Widget {
-    let (shade, grid, moons) = parts();
+    let (shade, grid, moons, white) = parts();
     MOONS.with(|m| m.borrow_mut().push((browser.clone(), moons)));
     // A click outside the cards: the switcher goes.
     let click = gtk::GestureClick::new();
@@ -523,7 +523,7 @@ pub fn overlay(browser: &BrowserRef) -> gtk::Widget {
             return;
         }
         let Some(b) = b.upgrade() else { return };
-        draw(&b, &s, &grid);
+        draw(&b, &s, &grid, &white);
     });
     shade.upcast()
 }
@@ -535,7 +535,7 @@ thread_local! {
 }
 
 /// The shade, the grid of cards, and the panel of moons beside it.
-fn parts() -> (gtk::Box, gtk::Grid, gtk::Box) {
+fn parts() -> (gtk::Box, gtk::Grid, gtk::Box, std::rc::Rc<crate::chosen::Chosen>) {
     let shade = gtk::Box::new(gtk::Orientation::Vertical, 0);
     shade.add_css_class("tab-switcher-shade");
     shade.set_visible(false);
@@ -555,14 +555,19 @@ fn parts() -> (gtk::Box, gtk::Grid, gtk::Box) {
     moons.add_css_class("tab-switcher-moons");
     moons.set_valign(gtk::Align::Center);
     moons.set_visible(false);
-    beside.append(&grid);
+    // The picked card's faint rectangle lies behind the grid and slides to
+    // the card you step to (TabSwitcher.grid's offset on Motion.glide), it
+    // is not a ring that turns on in one card and off in another.
+    let white = crate::chosen::Chosen::around(&grid, "tab-card-chosen");
+    white.holder.add_css_class("tab-switcher-panel");
+    beside.append(&white.holder);
     beside.append(&moons);
     shade.set_hexpand(true);
     shade.set_vexpand(true);
     shade.set_halign(gtk::Align::Fill);
     shade.set_valign(gtk::Align::Fill);
     shade.append(&beside);
-    (shade, grid, moons)
+    (shade, grid, moons, white)
 }
 
 /// The switcher over a small window (Little.swift's TabSwitcherOverlay):
@@ -574,7 +579,7 @@ pub fn moon_overlay(
     read: impl Fn() -> (bool, Vec<String>, Vec<String>, Option<String>, usize) + 'static,
     planet: impl Fn() -> Option<BrowserRef> + 'static,
 ) -> (gtk::Widget, std::rc::Rc<dyn Fn()>) {
-    let (shade, grid, moons) = parts();
+    let (shade, grid, moons, white) = parts();
     let s = shade.clone();
     let again = move || {
         let (visible, cards, moon_ids, selected, per) = read();
@@ -591,14 +596,21 @@ pub fn moon_overlay(
             selected.as_deref(),
         );
         if !visible {
+            white.none();
             return;
         }
         let Some(browser) = planet else { return };
+        let mut picked = None;
         for (n, id) in cards.into_iter().enumerate() {
-            if let Some(card) = tab_card(&browser, &id, selected.as_deref() == Some(id.as_str())) {
+            let on = selected.as_deref() == Some(id.as_str());
+            if let Some(card) = tab_card(&browser, &id, on) {
                 grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
+                if on {
+                    picked = Some(card);
+                }
             }
         }
+        slide_to(&white, picked);
     };
     (shade.upcast(), std::rc::Rc::new(again))
 }
@@ -677,7 +689,12 @@ fn draw_moons(
     }
 }
 
-fn draw(browser: &BrowserRef, shade: &gtk::Box, grid: &gtk::Grid) {
+fn draw(
+    browser: &BrowserRef,
+    shade: &gtk::Box,
+    grid: &gtk::Grid,
+    white: &std::rc::Rc<crate::chosen::Chosen>,
+) {
     let (visible, cards, selected, moons, per) = {
         let s = browser.switcher.borrow();
         (
@@ -707,15 +724,32 @@ fn draw(browser: &BrowserRef, shade: &gtk::Box, grid: &gtk::Grid) {
         grid.remove(&c);
     }
     if !visible {
+        white.none();
         return;
     }
+    let mut picked = None;
     for (n, id) in cards.into_iter().enumerate() {
-        let Some(card) = tab_card(browser, &id, selected.as_deref() == Some(id.as_str())) else {
+        let on = selected.as_deref() == Some(id.as_str());
+        let Some(card) = tab_card(browser, &id, on) else {
             continue;
         };
         // Five to a line.
         grid.attach(&card, (n % 5) as i32, (n / 5) as i32, 1, 1);
+        if on {
+            picked = Some(card);
+        }
     }
+    slide_to(white, picked);
+}
+
+/// The faint rectangle to the card picked, once the grid it was attached to
+/// has been laid out — until then a card has no place to slide to.
+fn slide_to(white: &std::rc::Rc<crate::chosen::Chosen>, picked: Option<gtk::Box>) {
+    let Some(card) = picked else {
+        white.none();
+        return;
+    };
+    white.when_laid_out(&card, crate::design::motion::glide_curve());
 }
 
 /// One tab's card: its page's picture with its mark and title under it,

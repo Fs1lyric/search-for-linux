@@ -82,6 +82,38 @@ impl Chosen {
         });
     }
 
+    /// The same, but for a row that has only just been built or shown: GTK
+    /// gives a widget its place during the layout pass, so until that pass
+    /// has run a button's bounds are nonsense (a grid that has not been laid
+    /// out hands back 16x16 at -8,-8). Waits one paint, as
+    /// `RowPositions::settle` does, and puts the white where the button
+    /// landed.
+    pub fn when_laid_out(
+        self: &Rc<Self>,
+        button: &impl IsA<gtk::Widget>,
+        curve: Option<motion_run::Curve>,
+    ) {
+        let button = button.clone().upcast::<gtk::Widget>();
+        if self.row.width() > 0 && button.width() > 0 {
+            self.at(&button, curve);
+            return;
+        }
+        let Some(clock) = self.holder.frame_clock() else {
+            self.at(&button, curve);
+            return;
+        };
+        let me = self.clone();
+        let handler = Rc::new(std::cell::RefCell::new(None));
+        let own = handler.clone();
+        *handler.borrow_mut() = Some(clock.connect_after_paint(move |clock| {
+            if let Some(id) = own.borrow_mut().take() {
+                clock.disconnect(id);
+            }
+            me.at(&button, curve);
+        }));
+        self.holder.queue_allocate();
+    }
+
     /// Where the white stands, for the probe and for tests.
     pub fn reading(&self) -> (i32, i32, i32, i32, f64) {
         (
