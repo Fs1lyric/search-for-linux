@@ -17,10 +17,7 @@
 //! frames came before it — a dropped frame moves the animation on, it doesn't
 //! change where it lands.
 //!
-//! Not ported: SwiftUI's velocity hand-over, where a spring interrupted
-//! mid-flight starts the next one at the speed it already had. A new
-//! animation on the same widget cancels the old one and starts from where it
-//! stood (`Running::replace`).
+//! An interrupted spring carries its velocity into its replacement.
 
 use gtk::prelude::*;
 use std::cell::RefCell;
@@ -51,18 +48,8 @@ impl Curve {
             return 1.0;
         }
         match self {
-            // SwiftUI's ease-out is a cubic Bézier (0, 0, 0.58, 1); the
-            // quadratic below is within a percent of it over the whole run
-            // and is what Core Animation's own kCAMediaTimingFunctionEaseOut
-            // amounts to.
-            Curve::EaseOut(d) => {
-                let x = t / d;
-                1.0 - (1.0 - x) * (1.0 - x)
-            }
-            Curve::EaseIn(d) => {
-                let x = t / d;
-                x * x
-            }
+            Curve::EaseOut(d) => ease_out(t / d),
+            Curve::EaseIn(d) => 1.0 - ease_out(1.0 - t / d),
             Curve::Spring { response, damping } => spring_at(response, damping, t),
         }
     }
@@ -78,20 +65,394 @@ impl Curve {
     }
 }
 
+/// Invert the time coordinate of cubic-bezier(0, 0, 0.58, 1).
+fn ease_out(x: f64) -> f64 {
+    let (mut low, mut high) = (0.0, 1.0);
+    for _ in 0..24 {
+        let u = (low + high) * 0.5;
+        let time = u * u * (1.74 - 0.74 * u);
+        if time < x {
+            low = u;
+        } else {
+            high = u;
+        }
+    }
+    let u = (low + high) * 0.5;
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Which edge a view comes in from and goes back out past, SwiftUI's
+/// `.move(edge:)`. Leading and trailing are the window's own, left and
+/// right; nothing in Search mirrors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    Top,
+    Bottom,
+    Leading,
+    Trailing,
+}
+
+/// How far off its place a view sits `progress` of the way home: a whole
+/// frame away at 0, exactly where it belongs at 1.
+fn travel(edge: Edge, width: f64, height: f64, progress: f64) -> (f64, f64) {
+    let away = 1.0 - progress;
+    match edge {
+        Edge::Top => (0.0, -height * away),
+        Edge::Bottom => (0.0, height * away),
+        Edge::Leading => (-width * away, 0.0),
+        Edge::Trailing => (width * away, 0.0),
+    }
+}
+
+/// The corner or side a scale grows out of, SwiftUI's `.scale(anchor:)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anchor {
+    Center,
+    Top,
+    TopTrailing,
+    Leading,
+    BottomLeading,
+}
+
+impl Anchor {
+    /// The same point in CSS's terms, for `transform-origin`.
+    fn origin(self) -> &'static str {
+        match self {
+            Anchor::Center => "50% 50%",
+            Anchor::Top => "50% 0%",
+            Anchor::TopTrailing => "100% 0%",
+            Anchor::Leading => "0% 50%",
+            Anchor::BottomLeading => "0% 100%",
+        }
+    }
+}
+
+/// `from` at no progress, 1 at home.
+fn grown(from: f64, progress: f64) -> f64 {
+    from + (1.0 - from) * progress
+}
+
+/// The fraction of the way in a view already is, so a transition reversed
+/// mid-flight carries on from where it stands rather than jumping to the
+/// end. Opacity travels with the move and the scale, so it is the fraction.
+fn standing(widget: &gtk::Widget, shown: bool) -> f64 {
+    if !widget.is_visible() {
+        return if shown { 0.0 } else { 1.0 };
+    }
+    widget.opacity().clamp(0.0, 1.0)
+}
+
+/// Show or hide a view the way upstream's
+/// `.transition(.move(edge:).combined(with: .opacity))` does: it slides in
+/// from that edge of its own frame as it fades in, and back out past it as
+/// it fades away. Hidden for good once it is gone, so it takes no room.
+pub fn show_moved(widget: &impl IsA<gtk::Widget>, shown: bool, edge: Edge, curve: Option<Curve>) {
+    let widget = widget.as_ref();
+    let (width, height) = frame(widget);
+    slide(widget, shown, curve, move |style, progress| {
+        let (x, y) = travel(edge, width, height, progress);
+        style.translate(x, y);
+    });
+}
+
+/// `.transition(.scale(scale:anchor:).combined(with: .opacity))`: it grows
+/// from `scale` out of that anchor as it fades in, and shrinks back to it.
+pub fn show_scaled(
+    widget: &impl IsA<gtk::Widget>,
+    shown: bool,
+    scale: f64,
+    anchor: Anchor,
+    curve: Option<Curve>,
+) {
+    let widget = widget.as_ref();
+    slide(widget, shown, curve, move |style, progress| {
+        let s = grown(scale, progress);
+        style.scaled(s, anchor);
+    });
+}
+
+/// What the two above share: the fade, the visibility either side of it, and
+/// a transform per frame. With Reduce animations on (`curve` is None) the
+/// view is simply there or gone, with no transform left on it.
+fn slide<F>(widget: &gtk::Widget, shown: bool, curve: Option<Curve>, each: F)
+where
+    F: Fn(&Transform, f64) + 'static,
+{
+    if curve.is_none() {
+        cancel(widget, "slide");
+        widget.set_opacity(1.0);
+        widget.set_visible(shown);
+        return;
+    }
+    let from = standing(widget, shown);
+    if !widget.is_visible() {
+        if !shown {
+            return;
+        }
+        widget.set_opacity(0.0);
+        widget.set_visible(true);
+    }
+    let style = Transform::new(widget);
+    each(&style, from);
+    run(
+        widget,
+        "slide",
+        curve,
+        from,
+        if shown { 1.0 } else { 0.0 },
+        move |w, progress| {
+            w.set_opacity(progress.clamp(0.0, 1.0));
+            each(&style, progress);
+            if !shown && progress == 0.0 {
+                w.set_visible(false);
+                w.set_opacity(1.0);
+            }
+        },
+    );
+}
+
+/// A view's own frame, for how far it has to travel. Asked of the layout
+/// when it has none yet, since a view coming in for the first time has not
+/// been given a size.
+fn frame(widget: &gtk::Widget) -> (f64, f64) {
+    if widget.width() > 0 && widget.height() > 0 {
+        return (widget.width() as f64, widget.height() as f64);
+    }
+    let (_, width, _, _) = widget.measure(gtk::Orientation::Horizontal, -1);
+    let (_, height, _, _) = widget.measure(gtk::Orientation::Vertical, width);
+    (width as f64, height as f64)
+}
+
+pub fn quick_opacity(widget: &impl IsA<gtk::Widget>, to: f64) {
+    let widget = widget.as_ref();
+    run(
+        widget,
+        "opacity",
+        crate::design::motion::quick_curve(),
+        widget.opacity(),
+        to,
+        |w, value| w.set_opacity(value),
+    );
+}
+
+/// Fade from the current presentation value so reversing never flashes.
+pub fn fade_visible(widget: &impl IsA<gtk::Widget>, shown: bool, curve: Option<Curve>) {
+    let widget = widget.as_ref();
+    if !widget.is_visible() {
+        if !shown {
+            return;
+        }
+        widget.set_opacity(0.0);
+        widget.set_visible(true);
+    }
+    run(
+        widget,
+        "opacity",
+        curve,
+        widget.opacity(),
+        if shown { 1.0 } else { 0.0 },
+        move |w, value| {
+            w.set_opacity(value.clamp(0.0, 1.0));
+            if !shown && value == 0.0 {
+                w.set_visible(false);
+            }
+        },
+    );
+}
+
+pub fn shake(widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.as_ref();
+    let style = Transform::new(widget);
+    run(
+        widget,
+        "shake",
+        crate::design::motion::fade_curve(0.5),
+        0.0,
+        1.0,
+        move |_, travel| {
+            let x = (travel * PI * 6.0).sin() * 7.0 * (1.0 - travel);
+            style.translate(x, 0.0);
+        },
+    );
+}
+
+pub(crate) struct Transform(gtk::StyleContext, gtk::CssProvider);
+
+impl Transform {
+    pub fn new(widget: &gtk::Widget) -> Self {
+        let style = Self(widget.style_context(), gtk::CssProvider::new());
+        style
+            .0
+            .add_provider(&style.1, gtk::STYLE_PROVIDER_PRIORITY_USER + 2);
+        style
+    }
+
+    pub fn scale(&self, x: f64, y: f64) {
+        self.1
+            .load_from_string(&format!("* {{ transform: scale({x:.5}, {y:.5}); }}"));
+    }
+
+    /// A scale about one corner or side rather than the middle.
+    pub fn scaled(&self, s: f64, anchor: Anchor) {
+        self.1.load_from_string(&format!(
+            "* {{ transform: scale({s:.5}, {s:.5}); transform-origin: {}; }}",
+            anchor.origin()
+        ));
+    }
+
+    pub fn translate(&self, x: f64, y: f64) {
+        self.1.load_from_string(&format!(
+            "* {{ transform: translate({x:.3}px, {y:.3}px); }}"
+        ));
+    }
+}
+
+impl Drop for Transform {
+    fn drop(&mut self) {
+        self.0.remove_provider(&self.1);
+    }
+}
+
+/// The tab answers a press immediately and settles when released.
+pub fn tab_give(widget: &gtk::Widget) {
+    let scale = std::rc::Rc::new(std::cell::Cell::new(1.0));
+    widget.connect_state_flags_changed(move |w, before| {
+        let pressed = w.state_flags().contains(gtk::StateFlags::ACTIVE);
+        if pressed == before.contains(gtk::StateFlags::ACTIVE) {
+            return;
+        }
+        if !crate::prefs::with(|p| p.tabs_give()) && scale.get() == 1.0 {
+            return;
+        }
+        let down =
+            pressed && !crate::design::motion::reduced() && crate::prefs::with(|p| p.tabs_give());
+        let curve = if down {
+            crate::design::motion::quick_curve()
+        } else {
+            crate::design::motion::settle_curve()
+        };
+        let scale = scale.clone();
+        let style = Transform::new(w);
+        run(
+            w,
+            "press",
+            curve,
+            scale.get(),
+            if down {
+                crate::design::motion::GIVE
+            } else {
+                1.0
+            },
+            move |w, value| {
+                scale.set(value);
+                style.scale(value, value);
+                if down {
+                    w.add_css_class("tab-held");
+                } else {
+                    w.remove_css_class("tab-held");
+                }
+            },
+        );
+    });
+}
+
+/// Positions before a strip or column rebuild, in its own coordinate system.
+#[derive(Default)]
+pub struct RowPositions(HashMap<String, gtk::graphene::Rect>);
+
+impl RowPositions {
+    pub fn capture(parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)]) -> Self {
+        if !parent.is_mapped() || crate::design::motion::reduced() {
+            return Self::default();
+        }
+        Self(
+            rows.iter()
+                .filter_map(|(id, row)| {
+                    if row.width() == 0 {
+                        return None;
+                    }
+                    Some((id.clone(), row.compute_bounds(parent)?))
+                })
+                .collect(),
+        )
+    }
+
+    pub fn settle(self, parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)]) {
+        if self.0.is_empty() {
+            return;
+        }
+        let Some(curve) = crate::design::motion::settle_curve() else {
+            return;
+        };
+        let parent = parent.as_ref();
+        // GTK assigns the new rows their positions during layout. Read them
+        // after that pass, before starting the next frame's transforms.
+        let Some(clock) = parent.frame_clock() else {
+            return;
+        };
+        let rows: Vec<_> = rows
+            .iter()
+            .map(|(id, row)| (self.0.get(id).copied(), row.downgrade()))
+            .collect();
+        let weak = parent.downgrade();
+        let handler = std::rc::Rc::new(RefCell::new(None));
+        let own = handler.clone();
+        *handler.borrow_mut() = Some(clock.connect_after_paint(move |clock| {
+            if let Some(id) = own.borrow_mut().take() {
+                clock.disconnect(id);
+            }
+            let Some(parent) = weak.upgrade() else { return };
+            for (old, row) in &rows {
+                let Some(row) = row.upgrade().filter(|w| w.is_mapped()) else {
+                    continue;
+                };
+                let Some(new) = row.compute_bounds(&parent) else {
+                    continue;
+                };
+                if let Some(old) = old {
+                    let dx = f64::from(old.x() - new.x());
+                    let dy = f64::from(old.y() - new.y());
+                    if dx.abs() < 0.5 && dy.abs() < 0.5 {
+                        continue;
+                    }
+                    let style = Transform::new(&row);
+                    run(
+                        &row,
+                        "placement",
+                        Some(curve),
+                        1.0,
+                        0.0,
+                        move |_, remaining| {
+                            style.translate(dx * remaining, dy * remaining);
+                        },
+                    );
+                } else {
+                    row.set_opacity(0.0);
+                    quick_opacity(&row, 1.0);
+                }
+            }
+        }));
+        parent.queue_allocate();
+    }
+}
+
 /// A unit-mass spring let go at 0, arriving at 1, in SwiftUI's terms.
 fn spring_at(response: f64, damping: f64, t: f64) -> f64 {
-    let w0 = 2.0 * PI / response;
-    let zeta = damping;
-    if zeta < 1.0 {
-        let wd = w0 * (1.0 - zeta * zeta).sqrt();
-        let decay = (-zeta * w0 * t).exp();
-        1.0 - decay * ((wd * t).cos() + (zeta * w0 / wd) * (wd * t).sin())
+    spring_value(response, damping, 0.0, 1.0, 0.0, t)
+}
+
+fn spring_value(response: f64, damping: f64, from: f64, to: f64, velocity: f64, t: f64) -> f64 {
+    let omega = 2.0 * PI / response;
+    let offset = from - to;
+    let decay = damping * omega;
+    let initial = velocity + decay * offset;
+    let displacement = if damping < 1.0 {
+        let frequency = omega * (1.0 - damping * damping).sqrt();
+        offset * (frequency * t).cos() + initial * (frequency * t).sin() / frequency
     } else {
-        // Critically damped (fold's way back in, damping 1.0): no overshoot,
-        // so nothing is arriving to settle.
-        let decay = (-w0 * t).exp();
-        1.0 - decay * (1.0 + w0 * t)
-    }
+        offset + initial * t
+    };
+    to + (-decay * t).exp() * displacement
 }
 
 /// Where a spring's tail is cut: the first whole frame (at 120Hz) by which
@@ -113,12 +474,36 @@ fn spring_length(response: f64, damping: f64) -> f64 {
     t
 }
 
+type MotionKey = (usize, &'static str);
+
+struct Running {
+    id: gtk::TickCallbackId,
+    velocity: std::rc::Rc<std::cell::Cell<f64>>,
+}
+
+// GTK can discard a tick callback when its widget is destroyed.
+struct Registration(MotionKey, std::rc::Rc<std::cell::Cell<f64>>);
+
+impl Drop for Registration {
+    fn drop(&mut self) {
+        let _ = RUNNING.try_with(|running| {
+            let mut running = running.borrow_mut();
+            if running
+                .get(&self.0)
+                .is_some_and(|r| std::rc::Rc::ptr_eq(&r.velocity, &self.1))
+            {
+                running.remove(&self.0);
+            }
+        });
+    }
+}
+
 thread_local! {
     /// What is running, by the name it was started under, so a second
     /// animation of the same thing replaces the first rather than fighting
     /// it. Keyed by widget pointer and name, since one widget may have its
     /// opacity and its scale moving at once.
-    static RUNNING: RefCell<HashMap<(usize, &'static str), gtk::TickCallbackId>> =
+    static RUNNING: RefCell<HashMap<MotionKey, Running>> =
         RefCell::new(HashMap::new());
 }
 
@@ -129,7 +514,7 @@ fn key(widget: &impl IsA<gtk::Widget>, name: &'static str) -> (usize, &'static s
 /// Stop `name` on this widget, if it is running, without putting it home.
 pub fn cancel(widget: &impl IsA<gtk::Widget>, name: &'static str) {
     if let Some(id) = RUNNING.with(|r| r.borrow_mut().remove(&key(widget, name))) {
-        id.remove();
+        id.id.remove();
     }
 }
 
@@ -145,13 +530,18 @@ where
     W: IsA<gtk::Widget> + Clone + 'static,
     F: Fn(&W, f64) + 'static,
 {
-    cancel(widget, name);
+    let key = key(widget, name);
+    let previous = RUNNING.with(|running| running.borrow_mut().remove(&key));
+    let initial_velocity = previous.map_or(0.0, |running| {
+        running.id.remove();
+        running.velocity.get()
+    });
     let Some(curve) = curve else {
         step(widget, to);
         return;
     };
     let length = curve.length();
-    if length <= 0.0 || !widget.as_ref().is_realized() {
+    if (from == to && initial_velocity == 0.0) || length <= 0.0 || !widget.as_ref().is_realized() {
         step(widget, to);
         return;
     }
@@ -161,28 +551,78 @@ where
         return;
     };
     step(widget, from);
-    let owner = widget.clone();
-    let id = widget.as_ref().add_tick_callback(move |w, clock| {
-        // frame_time is microseconds since an arbitrary start.
+    let velocity = std::rc::Rc::new(std::cell::Cell::new(initial_velocity));
+    let registration = Registration(key, velocity.clone());
+    let sample = move |t| match curve {
+        Curve::Spring { response, damping } => {
+            spring_value(response, damping, from, to, initial_velocity, t)
+        }
+        _ => from + (to - from) * curve.at(t),
+    };
+    let id = widget.add_tick_callback(move |w, clock| {
         let t = (clock.frame_time() - start) as f64 / 1_000_000.0;
-        let done = t >= length;
-        let value = from + (to - from) * curve.at(t);
-        step(&owner, if done { to } else { value });
-        if done {
-            RUNNING.with(|r| {
-                r.borrow_mut().remove(&(w.as_ptr() as usize, name));
-            });
+        let value = sample(t);
+        let speed = (sample(t + 0.00001) - value) / 0.00001;
+        registration.1.set(speed);
+        let _keep_registration = &registration;
+        let settled = initial_velocity == 0.0 || (value - to).abs() < 0.001 && speed.abs() < 0.02;
+        if t >= length && settled || t >= 4.0 || crate::design::motion::reduced() {
+            step(w, to);
             gtk::glib::ControlFlow::Break
         } else {
+            step(w, value);
             gtk::glib::ControlFlow::Continue
         }
     });
-    RUNNING.with(|r| r.borrow_mut().insert(key(widget, name), id));
+    RUNNING.with(|r| r.borrow_mut().insert(key, Running { id, velocity }));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edge_moves_the_view_off_its_own_frame() {
+        // SwiftUI's .move(edge:) slides the view fully past the named edge:
+        // at no progress it is a whole width or height away, at home it is 0.
+        assert_eq!(travel(Edge::Top, 200.0, 40.0, 0.0), (0.0, -40.0));
+        assert_eq!(travel(Edge::Bottom, 200.0, 40.0, 0.0), (0.0, 40.0));
+        assert_eq!(travel(Edge::Leading, 200.0, 40.0, 0.0), (-200.0, 0.0));
+        assert_eq!(travel(Edge::Trailing, 200.0, 40.0, 0.0), (200.0, 0.0));
+        for edge in [Edge::Top, Edge::Bottom, Edge::Leading, Edge::Trailing] {
+            assert_eq!(travel(edge, 200.0, 40.0, 1.0), (0.0, 0.0), "{edge:?} stops short");
+        }
+        // Half way out, half the frame.
+        assert_eq!(travel(Edge::Bottom, 200.0, 40.0, 0.5), (0.0, 20.0));
+    }
+
+    #[test]
+    fn a_scale_grows_from_its_anchor_to_one() {
+        assert!(close(grown(0.97, 0.0), 0.97, 1e-9));
+        assert!(close(grown(0.97, 1.0), 1.0, 1e-9));
+        assert!(close(grown(0.85, 0.5), 0.925, 1e-9));
+        // The anchor is the origin the shape grows out of, in CSS's terms.
+        assert_eq!(Anchor::Center.origin(), "50% 50%");
+        assert_eq!(Anchor::Top.origin(), "50% 0%");
+        assert_eq!(Anchor::TopTrailing.origin(), "100% 0%");
+        assert_eq!(Anchor::Leading.origin(), "0% 50%");
+        assert_eq!(Anchor::BottomLeading.origin(), "0% 100%");
+    }
+
+    #[test]
+    fn ease_out_matches_the_standard_bezier_midpoint() {
+        assert!((Curve::EaseOut(1.0).at(0.5) - 0.68464).abs() < 0.0001);
+        assert!((Curve::EaseIn(1.0).at(0.5) - 0.31536).abs() < 0.0001);
+    }
+
+    #[test]
+    fn reversing_a_spring_keeps_its_velocity() {
+        let dt = 0.000001;
+        for damping in [0.82, 1.0] {
+            let x = spring_value(0.34, damping, 0.6, 0.0, 3.0, dt);
+            assert!(((x - 0.6) / dt - 3.0).abs() < 0.001);
+        }
+    }
 
     fn close(a: f64, b: f64, within: f64) -> bool {
         (a - b).abs() < within
@@ -193,8 +633,14 @@ mod tests {
         for curve in [
             Curve::EaseOut(0.14),
             Curve::EaseIn(0.22),
-            Curve::Spring { response: 0.34, damping: 0.82 },
-            Curve::Spring { response: 0.13, damping: 1.0 },
+            Curve::Spring {
+                response: 0.34,
+                damping: 0.82,
+            },
+            Curve::Spring {
+                response: 0.13,
+                damping: 1.0,
+            },
         ] {
             assert_eq!(curve.at(0.0), 0.0, "{curve:?} starts away from 0");
             assert_eq!(curve.at(-1.0), 0.0, "{curve:?} before it began");
@@ -207,16 +653,22 @@ mod tests {
     fn ease_out_is_quick_off_the_mark_and_ease_in_is_slow() {
         // Half way through its 0.14s, upstream's quick is most of the way
         // there; an ease-in of the same length has hardly left.
-        assert!(close(Curve::EaseOut(0.14).at(0.07), 0.75, 0.01));
-        assert!(close(Curve::EaseIn(0.14).at(0.07), 0.25, 0.01));
+        assert!(close(Curve::EaseOut(0.14).at(0.07), 0.68464, 0.01));
+        assert!(close(Curve::EaseIn(0.14).at(0.07), 0.31536, 0.01));
     }
 
     #[test]
     fn glide_and_settle_overshoot_the_way_a_spring_does() {
         // damping 0.82 and 0.86 are under 1, so both pass 1.0 and come back.
         for curve in [
-            Curve::Spring { response: 0.34, damping: 0.82 },
-            Curve::Spring { response: 0.30, damping: 0.86 },
+            Curve::Spring {
+                response: 0.34,
+                damping: 0.82,
+            },
+            Curve::Spring {
+                response: 0.30,
+                damping: 0.86,
+            },
         ] {
             let peak = (1..400)
                 .map(|i| curve.at(i as f64 / 1000.0))
@@ -230,7 +682,10 @@ mod tests {
     #[test]
     fn the_folds_way_back_in_never_overshoots() {
         // Damping 1: nothing is arriving to settle (Motion.fold(out: false)).
-        let curve = Curve::Spring { response: 0.13, damping: 1.0 };
+        let curve = Curve::Spring {
+            response: 0.13,
+            damping: 1.0,
+        };
         let peak = (1..400)
             .map(|i| curve.at(i as f64 / 1000.0))
             .fold(0.0f64, f64::max);
@@ -239,12 +694,26 @@ mod tests {
 
     #[test]
     fn a_spring_runs_longer_than_its_response_but_not_for_ever() {
-        let glide = Curve::Spring { response: 0.34, damping: 0.82 };
+        let glide = Curve::Spring {
+            response: 0.34,
+            damping: 0.82,
+        };
         // Upstream's own note: glide takes about half a second to settle.
         assert!(glide.length() > 0.34, "glide ended at its response");
-        assert!(close(glide.length(), 0.5, 0.15), "glide ran {}s", glide.length());
+        assert!(
+            close(glide.length(), 0.5, 0.15),
+            "glide ran {}s",
+            glide.length()
+        );
         // The short fold springs are over far sooner.
-        assert!(Curve::Spring { response: 0.13, damping: 1.0 }.length() < 0.3);
+        assert!(
+            Curve::Spring {
+                response: 0.13,
+                damping: 1.0
+            }
+            .length()
+                < 0.3
+        );
     }
 
     #[test]
