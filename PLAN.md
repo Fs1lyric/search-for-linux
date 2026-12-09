@@ -73,16 +73,25 @@ Done:
 - `src/style.rs` pins the interface face and upstream's 13px body, so labels the sheet does not
   name no longer wear the desktop's own font.
 
+Done since (2026-12-09, the "not smooth and sexy" pass):
+- `src/chosen.rs`: SwiftUI's `matchedGeometryEffect(id: "chosen")` by hand — one mark behind a
+  row of buttons, moved to the chosen one on the control's curve. `when_laid_out` waits a paint
+  for a row built this frame. Use it wherever upstream slides a background between siblings.
+- Settings' rail white slides to the page you pick (`rail_curve`, spring 0.45/0.72), and the
+  rail itself is PageRow's: icon, leading title, 196 wide, the wash on the holder.
+- ⌃Tab's pick is the faint rectangle behind the cards, sliding on glide, on a panel that is
+  opaque as upstream's is.
+
 Left, by how much upstream animates and how often it is seen:
 | Module | Upstream animations | What is missing |
 |---|---:|---|
-| `settings.rs` | 28 | the rail's sliding selection (spring 0.45/0.72), the segmented control, the switches (settle) |
+| `settings.rs` | 28 | the segmented control, the switches (settle) — the rail's selection is done |
 | `spaces.rs`, `space_swipe.rs` | 16 | the space dot's push, the swipe between spaces |
 | `split.rs`, `split_tab_item.rs` | 14 | the drag preview and the halves |
 | `import_panel.rs` | 12 | its steps |
 | `bookmarks.rs`, `bookmarks_bar.rs` | 11 | folders opening, a bookmark moving (settle) |
 | `recall.rs` | 7 | history ↔ clearing (settle) |
-| `player.rs`, `tab_switcher.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | mostly opacity on quick |
+| `player.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | mostly opacity on quick |
 | not ported at all | — | `SplitView`, `SideIcons`, `Passwords`, `AgentBanner`, `AtRestLine`, `UpdateNotice`, `Bench`, `IPhoneAsk`, `ExtensionPopup`, `ExtensionsUI` |
 
 Testing it: the probe takes `pref:sidebar=true` (the step after it follows at once) and
