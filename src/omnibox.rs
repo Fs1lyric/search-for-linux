@@ -233,7 +233,21 @@ impl Omnibox {
 
     fn sync(&self) {
         let on = self.browser.editing.get() || self.browser.active().is_none_or(|t| t.is_blank());
-        self.root.set_visible(on);
+        // The field comes on its spring and goes quickly: once Return is
+        // pressed the page is on its way, and the field is not what there is
+        // to watch (App.swift). It grows from just under full size, out of
+        // its top edge (Omnibox.swift's .scale(0.98, anchor: .top)).
+        crate::motion_run::show_scaled(
+            &self.root,
+            on,
+            0.98,
+            crate::motion_run::Anchor::Top,
+            if on {
+                crate::design::motion::settle_curve()
+            } else {
+                crate::design::motion::quick_curve()
+            },
+        );
         if !on {
             return;
         }
@@ -295,7 +309,13 @@ impl Omnibox {
             for s in &offers {
                 self.list.append(&row(s));
             }
-            self.list_card.set_visible(!offers.is_empty());
+            crate::motion_run::show_scaled(
+                &self.list_card,
+                !offers.is_empty(),
+                0.97,
+                crate::motion_run::Anchor::Center,
+                crate::design::motion::quick_curve(),
+            );
             *self.offers.borrow_mut() = offers;
             if !self.offers.borrow().is_empty() {
                 self.pick(1);
@@ -382,10 +402,22 @@ impl Omnibox {
             self.chip.remove(&c);
         }
         let Some(site) = self.browser.site_chip.borrow().clone() else {
-            self.chip.set_visible(false);
+            crate::motion_run::show_scaled(
+            &self.chip,
+            false,
+            0.9,
+            crate::motion_run::Anchor::Leading,
+            crate::design::motion::quick_curve(),
+        );
             return;
         };
-        self.chip.set_visible(true);
+        crate::motion_run::show_scaled(
+            &self.chip,
+            true,
+            0.9,
+            crate::motion_run::Anchor::Leading,
+            crate::design::motion::quick_curve(),
+        );
         self.chip.append(&site_mark(&site));
         let name = gtk::Label::new(Some(&site.name));
         name.add_css_class("site-chip-name");
@@ -404,10 +436,14 @@ impl Omnibox {
             self.site_row.remove(&c);
         }
         let Some(site) = self.browser.site_offer.borrow().clone() else {
-            self.site_row.set_visible(false);
+            crate::motion_run::fade_visible(
+                &self.site_row,
+                false,
+                crate::design::motion::quick_curve(),
+            );
             return;
         };
-        self.site_row.set_visible(true);
+        crate::motion_run::fade_visible(&self.site_row, true, crate::design::motion::quick_curve());
         let b = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         b.add_css_class("site-offer");
         b.append(&site_mark(&site));
@@ -445,8 +481,13 @@ impl Omnibox {
         for s in offers.iter() {
             self.list.append(&row(s));
         }
-        self.list_card
-            .set_visible(!offers.is_empty() || self.site_row.is_visible());
+        crate::motion_run::show_scaled(
+                &self.list_card,
+                !offers.is_empty() || self.site_row.is_visible(),
+                0.97,
+                crate::motion_run::Anchor::Center,
+                crate::design::motion::quick_curve(),
+            );
     }
 
     /// Browser.askEngine: the engine's words under the field's own rows; until
