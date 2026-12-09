@@ -172,9 +172,15 @@ fn draw(card: &gtk::Popover, browser: &BrowserRef, tab: &TabRef, page: Page) {
     card.set_child(Some(&child));
 }
 
-/// Draw it again, on the page asked for: a step in, or Back.
+/// Draw it again, on the page asked for: a step in, or Back. The new page
+/// fades in on quick (SiteCard's `.transition(.opacity)` with
+/// `.animation(Motion.quick, value: deeper)`).
 fn turn(card: &gtk::Popover, browser: &BrowserRef, tab: &TabRef, page: Page) {
     draw(card, browser, tab, page);
+    if let Some(child) = card.child() {
+        child.set_opacity(0.0);
+        crate::motion_run::quick_opacity(&child, 1.0);
+    }
 }
 
 /// The site's name over the lines, as a menu's section header is drawn.
