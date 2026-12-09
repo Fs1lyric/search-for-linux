@@ -388,8 +388,34 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 ),
                 None => eprintln!("say rail: none"),
             },
+            // Where the first Segmented's white stands this frame.
+            "seg" => match found(w.window.upcast_ref(), "seg-white") {
+                Some(mark) => eprintln!(
+                    "say seg: x={} width={} opacity={:.3} moving={}",
+                    mark.margin_start(),
+                    mark.width(),
+                    mark.opacity(),
+                    crate::motion_run::running(&mark, "chosen"),
+                ),
+                None => eprintln!("say seg: none"),
+            },
             _ => eprintln!("say: {arg}?"),
         },
+        // `seg:N`: a press on the Nth word of the first Segmented on show,
+        // so the white's slide can be timed. The step after it follows at
+        // once.
+        "seg" => {
+            if let Some(row) = found(w.window.upcast_ref(), "seg-row") {
+                let mut at = row.first_child();
+                for _ in 0..arg.parse::<usize>().unwrap_or(0) {
+                    at = at.and_then(|x| x.next_sibling());
+                }
+                if let Some(b) = at.and_then(|x| x.downcast::<gtk::Button>().ok()) {
+                    b.emit_clicked();
+                }
+            }
+            delay = 0.0;
+        }
         // `page:PAGE`: a press on one of Settings' rail rows, named as the
         // url names it (`general`, `privacy`), so what the press animates
         // can be timed. The step after it follows at once.

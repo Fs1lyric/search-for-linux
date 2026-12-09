@@ -16,8 +16,12 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// The choices upstream draws as its sliding Segmented rather than a menu.
+const SEGMENTED: [&str; 1] = ["glyph"];
+
 /// `search://settings`, and `search://settings/privacy` opening on that
 /// page.
+
 pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::Widget {
     let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     root.add_css_class("settings");
@@ -273,6 +277,26 @@ fn line(
                 b.open(Some(url), false);
             },
         ))
+    } else if let Some((key, options)) = settings::choice_of(&row.id)
+        && SEGMENTED.contains(&row.id.as_str())
+    {
+        // Upstream draws these as its own Segmented, whose white slides to
+        // the word you pick (Settings.swift's `case "glyph"`).
+        let now = crate::store::settings().string(&key).unwrap_or_default();
+        let on = options.iter().position(|(raw, _)| *raw == now).unwrap_or(0);
+        let titles: Vec<String> = options.iter().map(|(_, t)| t.clone()).collect();
+        let raws: Vec<String> = options.iter().map(|(r, _)| r.clone()).collect();
+        let again = redraw.clone();
+        let id = format!("settings.{}", row.id);
+        Some(crate::segmented::segmented(&id, &titles, on, false, move |i| {
+            let Some(raw) = raws.get(i) else { return };
+            settings::told(&format!(
+                r#"{{"key":{},"value":{}}}"#,
+                serde_json::to_string(&key).unwrap_or_default(),
+                serde_json::to_string(raw).unwrap_or_default()
+            ));
+            again();
+        }))
     } else if let Some((key, options)) = settings::choice_of(&row.id) {
         let now = crate::store::settings().string(&key).unwrap_or_default();
         let list = gtk::StringList::new(&[]);

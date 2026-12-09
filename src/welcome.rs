@@ -329,30 +329,17 @@ fn bring(
             .unwrap_or_else(|| sources[0].clone());
         let inner = gtk::Box::new(gtk::Orientation::Vertical, 14);
         if sources.len() > 1 {
-            let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            row.add_css_class("linked");
-            row.add_css_class("segmented");
-            row.set_halign(gtk::Align::Start);
-            let mut first: Option<gtk::ToggleButton> = None;
-            for which in &sources {
-                let b = gtk::ToggleButton::with_label(which.name());
-                b.set_active(*which == now);
-                if let Some(head) = &first {
-                    b.set_group(Some(head));
-                    b.set_active(*which == now);
-                } else {
-                    first = Some(b.clone());
-                }
-                let (state, which, again) = (state.clone(), which.clone(), redraw.clone());
-                b.connect_toggled(move |b| {
-                    if b.is_active() && *state.source.borrow() != Some(which.clone()) {
-                        *state.source.borrow_mut() = Some(which.clone());
-                        *state.brought.borrow_mut() = None;
-                        again();
-                    }
-                });
-                row.append(&b);
-            }
+            // Welcome.swift's Segmented: the white slides to the browser
+            // picked.
+            let titles: Vec<String> = sources.iter().map(|w| w.name().to_string()).collect();
+            let on = sources.iter().position(|w| *w == now).unwrap_or(0);
+            let (state, sources, again) = (state.clone(), sources.clone(), redraw.clone());
+            let row = crate::segmented::segmented("welcome.source", &titles, on, false, move |i| {
+                let Some(which) = sources.get(i) else { return };
+                *state.source.borrow_mut() = Some(which.clone());
+                *state.brought.borrow_mut() = None;
+                again();
+            });
             inner.append(&row);
         } else {
             let from = plate::foot_text(&format!("From {}", now.name()), false);
@@ -530,28 +517,17 @@ fn hold(state: &Rc<State>, redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
     let wear = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let says = plate::foot_text("Tabs wear", false);
     wear.append(&says);
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-    row.add_css_class("linked");
-    row.add_css_class("segmented");
-    let mut first: Option<gtk::ToggleButton> = None;
-    for g in prefs::Glyph::ALL.iter().copied() {
-        let b = gtk::ToggleButton::with_label(g.title());
-        b.set_active(g == glyph);
-        if let Some(head) = &first {
-            b.set_group(Some(head));
-            b.set_active(g == glyph);
-        } else {
-            first = Some(b.clone());
+    // Welcome.swift's Segmented, as Settings' own.
+    let titles: Vec<String> = prefs::Glyph::ALL.iter().map(|g| g.title().to_string()).collect();
+    let on = prefs::Glyph::ALL.iter().position(|g| *g == glyph).unwrap_or(0);
+    let again = redraw.clone();
+    let row = crate::segmented::segmented("welcome.glyph", &titles, on, false, move |i| {
+        let g = prefs::Glyph::ALL[i];
+        if prefs::with(|p| p.glyph()) != g {
+            prefs::with(|p| p.set_glyph(g));
+            again();
         }
-        let again = redraw.clone();
-        b.connect_toggled(move |b| {
-            if b.is_active() && prefs::with(|p| p.glyph()) != g {
-                prefs::with(|p| p.set_glyph(g));
-                again();
-            }
-        });
-        row.append(&b);
-    }
+    });
     wear.append(&row);
     column.append(&wear);
     column.append(&arc_card(state, redraw));

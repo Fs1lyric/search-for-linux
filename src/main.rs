@@ -19,6 +19,7 @@ mod browser_tab_edit;
 mod browser_tab_groups;
 mod capture_choices;
 mod chosen;
+mod segmented;
 mod clean_link;
 mod client_certificates;
 mod column_menu;

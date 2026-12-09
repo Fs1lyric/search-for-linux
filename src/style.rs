@@ -570,13 +570,14 @@ pub fn apply() {
     };
     let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
     let css = format!(
-        "{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}",
         design::css(dark()),
         SHEET,
         glass,
         crate::accounts::CSS,
         crate::little::CSS,
         crate::space_gradient::CSS,
+        crate::segmented::CSS,
         tweened_css(design::motion::reduced())
     );
     PROVIDER.with(|p| {
@@ -630,11 +631,12 @@ mod tests {
     #[test]
     fn every_tweened_selector_is_one_the_sheet_styles() {
         let sheets = format!(
-            "{}{}{}{}",
+            "{}{}{}{}{}",
             SHEET,
             crate::accounts::CSS,
             crate::little::CSS,
-            crate::space_gradient::CSS
+            crate::space_gradient::CSS,
+            crate::segmented::CSS
         );
         for selector in TWEENED {
             for part in selector.split_whitespace() {
