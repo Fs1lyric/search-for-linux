@@ -428,6 +428,30 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             },
             _ => eprintln!("say: {arg}?"),
         },
+        // `scroll:PX`: the innermost scroller on show that has somewhere to
+        // go (Settings' page, a list) moved PX down from its top, so a row
+        // under the fold can be shot. The step after it follows at once.
+        "scroll" => {
+            let mut queue = std::collections::VecDeque::from([w.window.clone().upcast::<gtk::Widget>()]);
+            let mut last: Option<gtk::ScrolledWindow> = None;
+            while let Some(x) = queue.pop_front() {
+                if let Some(sc) = x.downcast_ref::<gtk::ScrolledWindow>() {
+                    let a = sc.vadjustment();
+                    if sc.is_mapped() && a.upper() > a.page_size() {
+                        last = Some(sc.clone());
+                    }
+                }
+                let mut c = x.first_child();
+                while let Some(y) = c {
+                    c = y.next_sibling();
+                    queue.push_back(y);
+                }
+            }
+            if let Some(sc) = last {
+                sc.vadjustment().set_value(arg.parse().unwrap_or(0.0));
+            }
+            delay = 0.0;
+        }
         // `sw`: a press on the first switch on show, so the knob's move can
         // be timed. The step after it follows at once.
         "sw" => {
