@@ -1,0 +1,80 @@
+name: release
+
+# A tag publishes a release with a prebuilt binary; a manual run just builds
+# the tarball and leaves it as an artifact, so the packaging can be checked
+# without cutting a version.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  tarball:
+    runs-on: ubuntu-24.04
+    # Arch, as in ci.yml: the only distro with WebKitGTK 6.0 on GTK 4.20+,
+    # which is what the binary links against.
+    container: archlinux:latest
+    steps:
+      - name: Install the toolchain and WebKitGTK
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed \
+            base-devel git rust pkgconf \
+            webkitgtk-6.0 gtk4 libsecret libsoup3
+
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release
+        run: cargo build --release
+
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          case "$GITHUB_REF" in refs/tags/*) ;; *) version="$(git rev-parse --short HEAD)" ;; esac
+          name="search-for-linux-$version-x86_64"
+          mkdir -p "dist/$name"
+          strip target/release/search
+          install -m755 target/release/search "dist/$name/search"
+          install -m755 packaging/tarball-install.sh "dist/$name/install.sh"
+          install -m644 packaging/search.svg "dist/$name/search.svg"
+          install -m644 packaging/app.searchbrowser.Search.desktop "dist/$name/"
+          install -m644 LICENSE README.md "dist/$name/"
+          tar -czf "dist/$name.tar.gz" -C dist "$name"
+          ( cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256" )
+          ls -la dist
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: What it links against
+        run: |
+          pacman -S --noconfirm --needed binutils
+          readelf -d target/release/search | grep NEEDED
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.name }}
+          path: dist/*.tar.gz*
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          generate_release_notes: true
+          body: |
+            Prebuilt for x86_64, built on Arch against WebKitGTK 6.0 and GTK 4.20+.
+
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/master/install-binary.sh | bash
+            ```
+
+            Or download the tarball, unpack it and run `./install.sh`. You still
+            need WebKitGTK 6.0 on the system (`sudo pacman -S webkitgtk-6.0`).

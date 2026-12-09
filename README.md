@@ -50,6 +50,18 @@ Still in progress: a function-by-function pass over the two biggest upstream fil
 
 ## Getting it
 
+### The quick way: a prebuilt binary
+
+x86_64, built in CI on Arch against WebKitGTK 6.0 and GTK 4.20+:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Fs1lyric/search-for-linux/master/install-binary.sh | bash
+```
+
+That pulls the newest release's tarball and installs it for this user — no clone, no Rust toolchain. Pass a tag (`... | bash -s v0.1.0`) to pin a version, or grab the tarball from [Releases](https://github.com/Fs1lyric/search-for-linux/releases), unpack it and run `./install.sh`. WebKitGTK 6.0 still has to be on the system (`sudo pacman -S webkitgtk-6.0`); the binary links against the system's copy, so a distro with an older GTK needs the source build below.
+
+### From source
+
 You need WebKitGTK 6.0, GTK 4.20 or newer, and a Rust toolchain. Arch has all three today:
 
 ```sh
