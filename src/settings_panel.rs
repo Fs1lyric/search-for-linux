@@ -250,13 +250,11 @@ fn line(
     let control: Option<gtk::Widget> = if row.switch {
         match prefs::with(|p| p.bool_by_key(&row.id)) {
             Some(on) => {
-                let s = gtk::Switch::new();
-                s.set_active(on);
-                s.set_valign(gtk::Align::Center);
+                // Upstream's own Switch: an ink capsule whose knob settles
+                // across (Settings.swift's `Switch`).
                 let key = row.id.clone();
-                s.connect_state_set(move |_, on| {
+                let s = crate::switch::switch(on, move |on| {
                     prefs::with(|p| p.set_bool_by_key(&key, on));
-                    gtk::glib::Propagation::Proceed
                 });
                 Some(s.upcast())
             }
