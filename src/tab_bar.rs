@@ -283,7 +283,7 @@ impl TabBar {
         }
         // A window the page asked for was refused (BlockedPopups' PopupSign).
         if !editing && !compact {
-            if let Some(sign) = crate::blocked_popups::sign(&self.browser, t) {
+            if let Some(sign) = crate::blocked_popups::sign("popup-sign-strip", &self.browser, t) {
                 b.append(&sign);
             }
         }

@@ -1107,7 +1107,7 @@ impl Side {
             row.append(&crate::at_rest::title_at_rest(&title, rest, true, &row));
         }
         // The sign for a window this page was refused (BlockedPopups.swift).
-        if let Some(sign) = crate::blocked_popups::sign(&self.browser, tab) {
+        if let Some(sign) = crate::blocked_popups::sign("popup-sign-column", &self.browser, tab) {
             row.append(&sign);
         }
         if tab.loading.get() && !editing {

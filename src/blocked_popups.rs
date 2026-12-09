@@ -194,8 +194,10 @@ impl Browser {
 
 /// The sign beside a tab's title while its page has had a window refused:
 /// quiet, the size of the other marks there, and gone with the page.
-pub fn sign(browser: &std::rc::Rc<Browser>, tab: &TabRef) -> Option<gtk::Widget> {
+/// `place` keeps the column's sign and the strip's apart, each arriving once.
+pub fn sign(place: &'static str, browser: &std::rc::Rc<Browser>, tab: &TabRef) -> Option<gtk::Widget> {
     if tab.blocked_popups.borrow().is_empty() {
+        crate::motion_run::arrived(place, &tab.id, false);
         return None;
     }
     let count = tab.blocked_popups.borrow().len();
@@ -216,6 +218,20 @@ pub fn sign(browser: &std::rc::Rc<Browser>, tab: &TabRef) -> Option<gtk::Widget>
     menu.add_css_class("popup-menu");
     menu.set_child(Some(&blocked_menu(browser, tab, &menu)));
     button.set_popover(Some(&menu));
+    // The first refusal brings the sign in from half its size as it fades
+    // in, on quick (BlockedPopupsSign's `.transition(.scale(scale: 0.5)
+    // .combined(with: .opacity))`); the tab's row is drawn again after, and
+    // there it simply stands.
+    if crate::motion_run::arrived(place, &tab.id, true) {
+        button.set_visible(false);
+        crate::motion_run::show_scaled(
+            &button,
+            true,
+            0.5,
+            crate::motion_run::Anchor::Center,
+            crate::design::motion::quick_curve(),
+        );
+    }
     Some(button.upcast())
 }
 
