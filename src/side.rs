@@ -130,10 +130,31 @@ pub struct Side {
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
     space_row: gtk::Box,
+    /// What the space row was last drawn from (each space's id, name and
+    /// icon, and the profile badge), and its buttons by space: a switch of
+    /// space alone moves `live` between them, so the grey tweens from one
+    /// to the other (SpaceButton's `.animation(Motion.quick, value:
+    /// current)`) rather than every button being thrown away and made again.
+    space_drawn: RefCell<(String, Vec<(String, gtk::Button)>)>,
     band: gtk::Box,
     helm: gtk::Box,
     line: gtk::Widget,
     foot: gtk::Box,
+}
+
+/// What the space row is drawn from, as one string: the same string, the
+/// same buttons, and only `live` moves.
+fn space_row_key<'a>(spaces: impl Iterator<Item = (&'a str, &'a str, &'a str)>, badge: bool) -> String {
+    let mut key = String::from(if badge { "badge" } else { "" });
+    for (id, name, symbol) in spaces {
+        key.push('\u{1f}');
+        key.push_str(id);
+        key.push('\u{1e}');
+        key.push_str(name);
+        key.push('\u{1e}');
+        key.push_str(symbol);
+    }
+    key
 }
 
 /// A space's menu in the column (SpaceMenu.menu): Rename, Colour…
@@ -254,6 +275,7 @@ impl Side {
             browser: browser.clone(),
             rows: RefCell::new(vec![]),
             space_row,
+            space_drawn: RefCell::new((String::new(), vec![])),
             band: band.clone(),
             helm: helm.clone(),
             line: line.clone().upcast(),
@@ -333,27 +355,44 @@ impl Side {
     /// A button for each space, the one in front lit; its menu renames it,
     /// gives it an icon or a colour, or deletes it.
     fn spaces(&self) {
-        while let Some(c) = self.space_row.first_child() {
-            self.space_row.remove(&c);
-        }
         // With profiles in one window, every profile's spaces are listed,
         // profile by profile (OneWindow.everySpace).
         let spaces = self.browser.every_space();
         // The profile this window is in, beside the space's icons, only
         // once there is more than one profile (ProfileBadge).
         let badge = crate::profile_badge::badge(&self.browser);
+        let here = self.browser.space.borrow().clone();
+        let drawn_from = space_row_key(
+            spaces.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.symbol())),
+            badge.is_some(),
+        );
+        if self.space_drawn.borrow().0 == drawn_from {
+            for (id, b) in &self.space_drawn.borrow().1 {
+                if *id == here {
+                    b.add_css_class("live");
+                } else {
+                    b.remove_css_class("live");
+                }
+            }
+            crate::space_gradient::repaint_soon();
+            return;
+        }
+        while let Some(c) = self.space_row.first_child() {
+            self.space_row.remove(&c);
+        }
+        let mut buttons = vec![];
         self.space_row
             .set_visible(spaces.len() > 1 || badge.is_some());
         if let Some(badge) = badge {
             self.space_row.append(&badge);
         }
-        let here = self.browser.space.borrow().clone();
         let root = self.root.clone();
         for s in spaces {
             let b = crate::stage::door(crate::spaces::gtk_icon(s.symbol()), &s.name);
             if s.id == here {
                 b.add_css_class("live");
             }
+            buttons.push((s.id.clone(), b.clone()));
             let browser = self.browser.clone();
             let id = s.id.clone();
             b.connect_clicked(move |_| {
@@ -387,6 +426,7 @@ impl Side {
             b.add_controller(click);
             self.space_row.append(&b);
         }
+        *self.space_drawn.borrow_mut() = (drawn_from, buttons);
         // The column wears the space's colour or gradient, faintly
         // (Spaces.wash, SpaceGradient.swift).
         let _ = &root;
@@ -1903,5 +1943,24 @@ mod icon_tests {
             let blank = crate::tab::Tab::new(false, "test-icons");
             assert_eq!(super::icon_tip(&blank, None), "New Tab");
         });
+    }
+}
+
+#[cfg(test)]
+mod space_row_tests {
+    use super::space_row_key;
+
+    #[test]
+    fn the_row_is_drawn_again_only_when_a_space_itself_changes() {
+        let two = [("a", "Home", "house"), ("b", "Work", "briefcase")];
+        let key = |s: &[(&'static str, &'static str, &'static str)], badge| {
+            space_row_key(s.iter().copied(), badge)
+        };
+        assert_eq!(key(&two, false), key(&two, false));
+        assert_ne!(key(&two, false), key(&two, true));
+        assert_ne!(key(&two, false), key(&[("a", "Home", "house")], false));
+        assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Play", "briefcase")], false));
+        assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Work", "star")], false));
+        assert_ne!(key(&two, false), key(&[("b", "Work", "briefcase"), ("a", "Home", "house")], false));
     }
 }

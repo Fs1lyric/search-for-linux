@@ -388,6 +388,25 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 ),
                 None => eprintln!("say rail: none"),
             },
+            // The space row's buttons, each as which widget it is and
+            // whether it is live, so a switch that rebuilds them can be told
+            // from one that keeps them.
+            "spaces" => match found(w.window.upcast_ref(), "space-buttons") {
+                Some(row) => {
+                    let mut out = vec![];
+                    let mut at = row.first_child();
+                    while let Some(x) = at {
+                        out.push(format!(
+                            "{:p}{}",
+                            x.as_ptr(),
+                            if x.has_css_class("live") { "*" } else { "" }
+                        ));
+                        at = x.next_sibling();
+                    }
+                    eprintln!("say spaces: {}", out.join(" "));
+                }
+                None => eprintln!("say spaces: none"),
+            },
             // Where the first Segmented's white stands this frame.
             "seg" => match found(w.window.upcast_ref(), "seg-white") {
                 Some(mark) => eprintln!(
