@@ -376,12 +376,30 @@ pub fn form(shape: Form, joined_now: impl Fn(bool) + 'static) -> gtk::Widget {
             joined_now.clone(),
         );
         let redraw = redraw.clone();
+        // The phase last drawn: what comes with a new one fades in on
+        // settle (OptInForm's `.animation(Motion.settle, value: phase)`, the
+        // thanks and the failure line each `.transition(.opacity)`).
+        let drawn = Rc::new(std::cell::Cell::new(shape.start));
         Rc::new(move || {
             while let Some(c) = root.first_child() {
                 root.remove(&c);
             }
+            let before = drawn.replace(phase.get());
+            let arrive = |w: &gtk::Widget| {
+                if let Some(curve) = crate::design::motion::settle_curve() {
+                    w.set_opacity(0.0);
+                    let to = w.clone();
+                    crate::motion_run::run(w, "opacity", Some(curve), 0.0, 1.0, move |_, v| {
+                        to.set_opacity(v.clamp(0.0, 1.0))
+                    });
+                }
+            };
             if phase.get() == Phase::Done {
-                root.append(&thanks(thanks_line(shape.beta_only, beta_sent.get())));
+                let said = thanks(thanks_line(shape.beta_only, beta_sent.get()));
+                root.append(&said);
+                if before != Phase::Done {
+                    arrive(said.upcast_ref());
+                }
                 return;
             }
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -495,6 +513,9 @@ pub fn form(shape: Form, joined_now: impl Fn(bool) + 'static) -> gtk::Widget {
                 line.set_xalign(0.0);
                 line.set_wrap(true);
                 root.append(&line);
+                if !matches!(before, Phase::Failed(_)) {
+                    arrive(line.upcast_ref());
+                }
             }
         })
     };
