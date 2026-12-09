@@ -82,15 +82,19 @@ Done since (2026-12-09, the "not smooth and sexy" pass):
 - ⌃Tab's pick is the faint rectangle behind the cards, sliding on glide, on a panel that is
   opaque as upstream's is.
 
+Done in the third pass (2026-12-09): upstream's Segmented (`segmented.rs`, keyed `Chosen`) for
+Settings › Tabs show and Welcome; the space row keeps its buttons; History's foot cross-fades;
+the unread badge, the pop-up sign, SiteCard's deeper page, Little's note, OptIn's phases. See
+HANDOFF-MOTION.md.
+
 Left, by how much upstream animates and how often it is seen:
 | Module | Upstream animations | What is missing |
 |---|---:|---|
-| `settings.rs` | 28 | the segmented control, the switches (settle) — the rail's selection is done |
+| `settings.rs` | 28 | the switches (settle); Segmented rows not ported as rows (address.width, glass style, sleep, float, pages.120) |
 | `spaces.rs`, `space_swipe.rs` | 16 | the space dot's push, the swipe between spaces |
 | `split.rs`, `split_tab_item.rs` | 14 | the drag preview and the halves |
 | `import_panel.rs` | 12 | its steps |
-| `bookmarks.rs`, `bookmarks_bar.rs` | 11 | folders opening, a bookmark moving (settle) |
-| `recall.rs` | 7 | history ↔ clearing (settle) |
+| `bookmarks.rs`, `bookmarks_bar.rs` | 11 | only drag cases animate upstream: needs drag and drop ported first |
 | `player.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | mostly opacity on quick |
 | not ported at all | — | `SplitView`, `SideIcons`, `Passwords`, `AgentBanner`, `AtRestLine`, `UpdateNotice`, `Bench`, `IPhoneAsk`, `ExtensionPopup`, `ExtensionsUI` |
 
