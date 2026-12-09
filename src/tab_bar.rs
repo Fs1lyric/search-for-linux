@@ -16,6 +16,7 @@ pub const BAND: i32 = 30;
 pub struct TabBar {
     pub root: gtk::WindowHandle,
     row: gtk::Box,
+    tabs: std::cell::RefCell<Vec<(String, gtk::Widget)>>,
     browser: BrowserRef,
     /// The width the tabs were last laid out in, so a window being dragged
     /// wider or narrower lays them out again and nothing else does.
@@ -54,6 +55,7 @@ impl TabBar {
         let bar = Rc::new(TabBar {
             root,
             row,
+            tabs: Default::default(),
             browser: browser.clone(),
             laid_out_in: std::cell::Cell::new(0),
         });
@@ -89,14 +91,17 @@ impl TabBar {
     }
 
     fn rebuild(&self) {
+        let old = crate::motion_run::RowPositions::capture(&self.row, &self.tabs.borrow());
+        let mut rows = Vec::new();
         self.laid_out_in.set(self.row.width());
         while let Some(c) = self.row.first_child() {
             self.row.remove(&c);
         }
         let active = self.browser.active().map(|t| t.id.clone());
         for t in self.browser.pins() {
-            self.row
-                .append(&self.pin(&t, active.as_deref() == Some(t.id.as_str())));
+            let pin = self.pin(&t, active.as_deref() == Some(t.id.as_str()));
+            self.row.append(&pin);
+            rows.push((t.id.clone(), pin));
         }
         // Each tab 186 wide, shrinking together to fit, never under 36.
         // A split's later pages stand in no place of their own: the pair
@@ -137,12 +142,16 @@ impl TabBar {
             // A title's expand would spread to its tab: tabs keep their width.
             w.set_hexpand(false);
             self.row.append(&w);
+            rows.push((t.id.clone(), w));
         }
         let plus = crate::stage::door("list-add-symbolic", "New Tab");
         plus.set_halign(gtk::Align::Start);
         plus.set_action_name(Some("win.new-tab"));
         plus.set_size_request(metrics::PLUS_WIDTH as i32, BAND);
         self.row.append(&plus);
+        for (_, row) in &rows { crate::motion_run::tab_give(row); }
+        old.settle(&self.row, &rows);
+        self.tabs.replace(rows);
     }
 
     fn pin(&self, t: &TabRef, live: bool) -> gtk::Widget {
@@ -432,7 +441,7 @@ impl TabBar {
                 }
                 if compact_mark {
                     if let Some(m) = m.as_ref().and_then(|m| m.upgrade()) {
-                        m.set_opacity(0.0);
+                        crate::motion_run::quick_opacity(&m, 0.0);
                     }
                 }
             });
@@ -448,7 +457,7 @@ impl TabBar {
                 }
                 if compact_mark {
                     if let Some(m) = m.as_ref().and_then(|m| m.upgrade()) {
-                        m.set_opacity(1.0);
+                        crate::motion_run::quick_opacity(&m, 1.0);
                     }
                 }
             });
@@ -536,6 +545,8 @@ pub fn address_field(browser: &BrowserRef) -> gtk::Entry {
                     && let Some(win) = win
                 {
                     command.run(&b, &win);
+                } else if b.editing_tab().is_some() && !b.renaming_tab() {
+                    crate::motion_run::shake(&f);
                 }
                 glib::Propagation::Stop
             }

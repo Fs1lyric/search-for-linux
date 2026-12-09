@@ -298,7 +298,7 @@ impl Side {
             for (id, w) in s.rows.borrow().iter() {
                 let staying = leaving.as_ref().is_some_and(|l| l != id)
                     && pair.as_ref().is_some_and(|p| p.contains(id));
-                w.set_opacity(if staying { 0.35 } else { 1.0 });
+                crate::motion_run::quick_opacity(w, if staying { 0.35 } else { 1.0 });
             }
         });
         side.pin_carry();
@@ -394,6 +394,7 @@ impl Side {
     }
 
     fn rebuild(&self) {
+        let old = crate::motion_run::RowPositions::capture(&self.root, &self.rows.borrow());
         crate::pin_drop::set_crossing(None);
         crate::pin_preview::hide();
         while let Some(c) = self.pins.first_child() {
@@ -493,6 +494,8 @@ impl Side {
             rows.push((t.id.clone(), w));
         }
         self.list.append(&self.new_tab_row());
+        for (_, row) in &rows { crate::motion_run::tab_give(row); }
+        old.settle(&self.root, &rows);
         *self.rows.borrow_mut() = rows;
     }
 
@@ -1215,7 +1218,7 @@ impl Side {
             let leaving = crate::tab_drag::shared().leaving.borrow().clone();
             for (id, w) in &weak {
                 if let Some(w) = w.upgrade() {
-                    w.set_opacity(
+                    crate::motion_run::quick_opacity(&w,
                         if crate::split_tab_item::staying(&ids, leaving.as_deref(), id) {
                             0.35
                         } else {
@@ -1313,14 +1316,14 @@ impl Side {
             hover.connect_enter(move |_, _, _| {
                 if let (Some(c), Some(f)) = (c.upgrade(), f.upgrade()) {
                     c.set_visible(true);
-                    f.set_opacity(0.0);
+                    crate::motion_run::quick_opacity(&f, 0.0);
                 }
             });
             let (c, f) = (close.downgrade(), face.downgrade());
             hover.connect_leave(move |_| {
                 if let (Some(c), Some(f)) = (c.upgrade(), f.upgrade()) {
                     c.set_visible(false);
-                    f.set_opacity(1.0);
+                    crate::motion_run::quick_opacity(&f, 1.0);
                 }
             });
             tile.add_controller(hover);

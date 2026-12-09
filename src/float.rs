@@ -215,10 +215,14 @@ impl Float {
         }
         bar.set_opacity(0.0);
         let hover = gtk::EventControllerMotion::new();
-        let b2 = bar.clone();
-        hover.connect_enter(move |_, _, _| b2.set_opacity(1.0));
-        let b2 = bar.clone();
-        hover.connect_leave(move |_| b2.set_opacity(0.0));
+        let fade = |bar: &gtk::Box, to| {
+            crate::motion_run::run(bar, "opacity", crate::design::motion::fade_curve(0.16),
+                bar.opacity(), to, |bar, value| bar.set_opacity(value));
+        };
+        let controls = bar.clone();
+        hover.connect_enter(move |_, _, _| fade(&controls, 1.0));
+        let controls = bar.clone();
+        hover.connect_leave(move |_| fade(&controls, 0.0));
         overlay.add_controller(hover);
         let handle = gtk::WindowHandle::new();
         handle.set_child(Some(&bar));

@@ -671,10 +671,15 @@ impl Omnibox {
         }
         let text = self.entry.text().to_string();
         if text.trim().is_empty() {
+            crate::motion_run::shake(&self.entry);
             return;
         }
         *self.ending.borrow_mut() = None;
-        self.browser.commit(&text);
+        if let Some(url) = self.browser.destination(&text) {
+            self.browser.commit_to(&url, crate::address::url(&text).is_some());
+        } else {
+            crate::motion_run::shake(&self.entry);
+        }
     }
 
     fn go(&self, s: &Suggestion) {

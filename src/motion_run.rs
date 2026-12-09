@@ -545,11 +545,15 @@ where
         step(widget, to);
         return;
     }
-    let start = widget.as_ref().frame_clock().map(|c| c.frame_time());
-    let Some(start) = start else {
+    if widget.as_ref().frame_clock().is_none() {
         step(widget, to);
         return;
-    };
+    }
+    // The clock's frame time is the last frame drawn, which on a window that
+    // has been sitting still is long past: read before the first tick it
+    // would make every animation after a quiet moment land finished. The
+    // first tick is the start.
+    let start: std::cell::Cell<Option<i64>> = std::cell::Cell::new(None);
     step(widget, from);
     let velocity = std::rc::Rc::new(std::cell::Cell::new(initial_velocity));
     let registration = Registration(key, velocity.clone());
@@ -560,7 +564,14 @@ where
         _ => from + (to - from) * curve.at(t),
     };
     let id = widget.add_tick_callback(move |w, clock| {
-        let t = (clock.frame_time() - start) as f64 / 1_000_000.0;
+        let began = match start.get() {
+            Some(began) => began,
+            None => {
+                start.set(Some(clock.frame_time()));
+                clock.frame_time()
+            }
+        };
+        let t = (clock.frame_time() - began) as f64 / 1_000_000.0;
         let value = sample(t);
         let speed = (sample(t + 0.00001) - value) / 0.00001;
         registration.1.set(speed);

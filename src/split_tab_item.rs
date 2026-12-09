@@ -299,7 +299,7 @@ pub fn item(
         let leaving = crate::tab_drag::shared().leaving.borrow().clone();
         for (id, w) in &weak {
             if let Some(w) = w.upgrade() {
-                w.set_opacity(if staying(&ids, leaving.as_deref(), id) {
+                crate::motion_run::quick_opacity(&w, if staying(&ids, leaving.as_deref(), id) {
                     0.35
                 } else {
                     1.0

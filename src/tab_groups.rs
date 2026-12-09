@@ -260,9 +260,9 @@ pub fn heading(browser: &BrowserRef, group: &TabGroup) -> gtk::Widget {
     row.append(&chevron);
     let hover = gtk::EventControllerMotion::new();
     let c = chevron.clone();
-    hover.connect_enter(move |_, _, _| c.set_opacity(1.0));
+    hover.connect_enter(move |_, _, _| crate::motion_run::quick_opacity(&c, 1.0));
     let c = chevron.clone();
-    hover.connect_leave(move |_| c.set_opacity(0.0));
+    hover.connect_leave(move |_| crate::motion_run::quick_opacity(&c, 0.0));
     row.add_controller(hover);
     if let Some(colour) = group.colour
         && let Some((r, g, b)) = crate::spaces::COLOURS.get(colour as usize)

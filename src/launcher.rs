@@ -310,6 +310,7 @@ impl Launcher {
         };
         let Some(url) = url else {
             // No address and nothing to search for: the field shakes.
+            crate::motion_run::shake(&self.entry);
             self.entry.error_bell();
             return;
         };

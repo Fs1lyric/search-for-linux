@@ -597,6 +597,9 @@ pub fn passwords(profile: &Path) -> Result<(usize, usize), String> {
     for h in never_hosts(&json) {
         crate::vault::set_never(&h);
     }
+    // A Passwords panel open behind the sheet shows them at once
+    // (Browser.relist).
+    crate::passwords_panel::relist();
     Ok((kept, skipped))
 }
 

@@ -14,7 +14,7 @@
 //! Not ported: the cover WebKit's undrawn room wears (WebKitGTK draws the
 //! page's own ground while it lays the page out again), the overshoot past
 //! a window that isn't against the screen's edge (Wayland says nothing of a
-//! pointer outside the window), and the strip across the top folding up.
+//! pointer outside the window).
 
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
@@ -31,11 +31,32 @@ pub const DWELL_MS: u64 = 180;
 /// Where the fold is written down (upstream: windows.json's `folded`).
 pub const KEY: &str = "window.folded";
 
+fn slide_x(progress: f64, width: i32) -> i32 {
+    ((progress - 1.0) * f64::from(width)).round() as i32
+}
+
+fn fold_frame(
+    sidebar: bool,
+    progress: f64,
+    column: i32,
+    strip: i32,
+    width: i32,
+    height: i32,
+) -> gtk::gdk::Rectangle {
+    if sidebar {
+        gtk::gdk::Rectangle::new(slide_x(progress, column), 0, column, height)
+    } else {
+        gtk::gdk::Rectangle::new(0, slide_x(progress, strip), width, strip)
+    }
+}
+
 pub struct Fold {
     /// Beside the page: the column's place in the window.
     paned: gtk::Paned,
+    strip: gtk::Widget,
+    column: gtk::Box,
     /// Out over the page while folded: the column slides in this.
-    reveal: gtk::Revealer,
+    progress: Rc<Cell<f64>>,
     holder: gtk::Box,
     edge: gtk::Box,
     over: gtk::Overlay,
@@ -53,42 +74,52 @@ impl Fold {
         browser: &crate::browser::BrowserRef,
         paned: &gtk::Paned,
         side: &gtk::Widget,
+        strip: &gtk::Widget,
+        column: &gtk::Box,
         over: &gtk::Overlay,
     ) -> Rc<Fold> {
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         holder.add_css_class("fold-column");
-        let reveal = gtk::Revealer::new();
-        reveal.set_transition_type(gtk::RevealerTransitionType::SlideRight);
-        reveal.set_transition_duration(if crate::prefs::with(|p| p.instant_motion()) {
-            0
-        } else {
-            180
-        });
-        reveal.set_child(Some(&holder));
-        reveal.set_halign(gtk::Align::Start);
-        reveal.set_valign(gtk::Align::Fill);
-        reveal.set_can_target(true);
+        holder.set_visible(false);
+        let progress = Rc::new(Cell::new(0.0));
         let edge = gtk::Box::new(gtk::Orientation::Vertical, 0);
         edge.add_css_class("fold-edge");
-        edge.set_size_request(EDGE, -1);
-        edge.set_halign(gtk::Align::Start);
-        edge.set_valign(gtk::Align::Fill);
         edge.set_visible(false);
         over.add_overlay(&edge);
-        over.add_overlay(&reveal);
+        over.add_overlay(&holder);
         // The column out over the page is as wide as it is beside the page,
         // whatever its titles would like.
-        let r = reveal.clone();
+        let r = holder.clone();
+        let position = progress.clone();
+        let hit = edge.clone();
         over.connect_get_child_position(move |o, child| {
+            let sidebar = crate::prefs::with(|p| p.sidebar());
+            if child == hit.upcast_ref::<gtk::Widget>() {
+                return Some(fold_frame(sidebar, 1.0, EDGE, EDGE, o.width(), o.height()));
+            }
             if child != r.upcast_ref::<gtk::Widget>() {
                 return None;
             }
-            let w = crate::prefs::with(|p| p.side_width()) as i32;
-            Some(gtk::gdk::Rectangle::new(0, 0, w, o.height()))
+            let (column, strip) = crate::prefs::with(|p| {
+                (
+                    p.column_width() as i32,
+                    crate::design::metrics::strip(p.compact_strip(), false) as i32,
+                )
+            });
+            Some(fold_frame(
+                sidebar,
+                position.get(),
+                column,
+                strip,
+                o.width(),
+                o.height(),
+            ))
         });
         let f = Rc::new(Fold {
             paned: paned.clone(),
-            reveal,
+            strip: strip.clone(),
+            column: column.clone(),
+            progress,
             holder,
             edge,
             over: over.clone(),
@@ -112,9 +143,16 @@ impl Fold {
         let m = gtk::EventControllerMotion::new();
         m.set_propagation_phase(gtk::PropagationPhase::Capture);
         let w = Rc::downgrade(self);
-        m.connect_motion(move |_, x, _| {
+        m.connect_motion(move |_, x, y| {
             let Some(f) = w.upgrade() else { return };
-            if !f.folded.get() || f.peeking.get() || x > EDGE as f64 {
+            if !f.folded.get()
+                || f.peeking.get()
+                || (if crate::prefs::with(|p| p.sidebar()) {
+                    x
+                } else {
+                    y
+                }) > EDGE as f64
+            {
                 return;
             }
             f.cancel_away();
@@ -143,7 +181,7 @@ impl Fold {
                 f.away_soon();
             }
         });
-        self.reveal.add_controller(m);
+        self.holder.add_controller(m);
     }
 
     fn cancel_away(&self) {
@@ -175,16 +213,49 @@ impl Fold {
         if !self.folded.get() {
             return;
         }
-        self.peeking.set(out);
-        self.reveal.set_reveal_child(out);
+        if self.peeking.replace(out) == out {
+            return;
+        }
+        self.slide(out, false);
+    }
+
+    fn slide(&self, out: bool, dock: bool) {
+        self.holder.set_visible(true);
+        let progress = self.progress.clone();
+        let holder = self.holder.clone();
+        let side = self.side.clone();
+        let paned = self.paned.clone();
+        let strip = self.strip.clone();
+        let column = self.column.clone();
+        crate::motion_run::run(
+            &self.over,
+            "fold",
+            crate::design::motion::folding(out),
+            progress.get(),
+            if out { 1.0 } else { 0.0 },
+            move |overlay, value| {
+                progress.set(value);
+                overlay.queue_allocate();
+                if !out && value == 0.0 {
+                    holder.set_visible(false);
+                } else if dock
+                    && value == 1.0
+                    && side.parent().as_ref() == Some(holder.upcast_ref())
+                {
+                    holder.remove(&strip);
+                    column.prepend(&strip);
+                    holder.remove(&side);
+                    paned.set_start_child(Some(&side));
+                    paned.set_position(crate::prefs::with(|p| p.column_width()) as i32);
+                    holder.set_visible(false);
+                }
+            },
+        );
     }
 
     /// ⌘S. The column out of the way, or back. Out over the page already
     /// (the pointer brought it): it stays where it is, beside the page now.
     pub fn toggle(&self) {
-        if !crate::prefs::with(|p| p.sidebar()) {
-            return;
-        }
         self.set_folded(!self.folded.get());
     }
 
@@ -197,19 +268,34 @@ impl Fold {
         self.peeking.set(false);
         crate::store::settings().set(KEY, folded);
         crate::prefs::told(KEY);
-        if folded {
-            // The page takes the column's room; the column waits off the edge.
+        self.edge.set_visible(folded);
+        if folded && self.paned.start_child().as_ref() == Some(&self.side) {
             self.paned.set_start_child(gtk::Widget::NONE);
+            self.column.remove(&self.strip);
+            self.holder.append(&self.strip);
             self.holder.append(&self.side);
-            self.reveal.set_reveal_child(false);
-            self.edge.set_visible(true);
-        } else {
-            self.reveal.set_reveal_child(false);
-            self.holder.remove(&self.side);
-            self.paned.set_start_child(Some(&self.side));
-            self.paned
-                .set_position(crate::prefs::with(|p| p.side_width()) as i32);
-            self.edge.set_visible(false);
+            self.progress.set(1.0);
         }
+        self.slide(!folded, !folded);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn folded_strip_slides_from_the_top() {
+        let frame = super::fold_frame(false, 0.5, 240, 52, 1100, 700);
+        assert_eq!(
+            (frame.x(), frame.y(), frame.width(), frame.height()),
+            (0, -26, 1100, 52)
+        );
+    }
+
+    #[test]
+    fn sidebar_slide_preserves_spring_overshoot() {
+        assert_eq!(super::slide_x(0.0, 200), -200);
+        assert_eq!(super::slide_x(0.5, 200), -100);
+        assert_eq!(super::slide_x(1.0, 200), 0);
+        assert_eq!(super::slide_x(1.02, 200), 4);
     }
 }

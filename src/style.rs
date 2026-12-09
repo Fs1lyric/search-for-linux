@@ -41,6 +41,7 @@ window.search.edge { background: @search_ground; }
 .fold-column { background: @search_frame; padding-right: 0; box-shadow: 4px 0 18px alpha(black, 0.12); }
 .fold-edge { background: transparent; }
 .door { min-width: 26px; min-height: 26px; padding: 0; border-radius: 7px; background: none; border: none; box-shadow: none; color: @greys_frame_muted; -gtk-icon-size: 14px; }
+.tab-held { transform: scale(0.97); }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }
 .pins { padding: 0 0 2px 0; margin-bottom: 8px; }
@@ -416,6 +417,97 @@ separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .news-dot { font-size: 12.5px; color: @search_faint; }
 "#;
 
+/// What tweens rather than snaps, and over how long.
+///
+/// On a Mac these come free: a row's `.animation(Motion.quick)` tweens its
+/// background, its text colour and the close button's opacity the moment the
+/// pointer arrives, because SwiftUI diffs the view. GTK draws whatever the
+/// style says now, so each state change that upstream animates is named
+/// here, and GTK's own CSS transitions carry it. The length is upstream's
+/// `Motion.quick` — ease-out 0.14s — since that is the curve every row,
+/// pill and button in Search moves its colours on.
+///
+/// Added last in `apply`, and left out altogether with Reduce animations on,
+/// so nothing has to be unwound: the rule simply isn't there, and GTK snaps
+/// as before.
+const TWEENED: &[&str] = &[
+    // Rows and pills that light under the pointer, or when they are the
+    // live one (TabRow, StripTab, Pin, PlateRow, BookmarkRow).
+    ".tab-row",
+    ".tab-row .tab-title",
+    ".tab-close",
+    ".strip-tab",
+    ".strip-pin",
+    ".pin",
+    ".plate-row",
+    ".plate-pill",
+    ".bookmark-row",
+    ".side-bookmark",
+    ".bookmarks-bar-item",
+    ".bookmarks-bar-more",
+    ".hidden-row",
+    ".group-heading",
+    ".new-tab",
+    ".new-tab .tab-title",
+    ".new-tab .plus",
+    ".tab-speaker",
+    // Panels and their rows (Passwords, Popup, Player, Offers, Settings).
+    ".password-site",
+    ".password-account",
+    ".popup-menu-item",
+    ".popup-sign",
+    ".player-row",
+    ".player-button",
+    ".offer",
+    ".site-offer",
+    ".settings-page",
+    ".segmented button",
+    ".question-quiet",
+    ".link-chooser-row",
+    ".find-step",
+    ".findbar",
+    ".dev-tool",
+    // Cards and tiles (Home, Themes, TabSwitcher, Welcome, Spaces).
+    ".card",
+    ".home-tile",
+    ".icon-tile",
+    ".icon-pair",
+    ".tab-card",
+    ".theme-card",
+    ".theme-card-name",
+    ".theme-ring",
+    ".style-corner",
+    ".welcome-way",
+    ".welcome-way-name",
+    ".new-space-icon",
+    ".profile-badge",
+    // The column's edges and the split's halves.
+    ".door",
+    ".float-bar .door",
+    ".side-panel-edge",
+    ".split-half",
+];
+
+/// The properties above tween on: the ones upstream's rows actually change
+/// between states. Not `background` wholesale — a plain colour animates,
+/// but a gradient or an image would be re-rendered every frame for nothing.
+const TWEENED_PROPERTIES: &[&str] = &["background-color", "color", "opacity", "box-shadow", "border-color", "outline-color"];
+
+/// The rule that carries the state changes above, or nothing at all with
+/// Reduce animations on.
+fn tweened_css(reduced: bool) -> String {
+    if reduced {
+        return String::new();
+    }
+    // Upstream's quick, in GTK's milliseconds. `light` leaves quick alone
+    // (it is already over before a missed frame shows), so there is one
+    // length here rather than two.
+    let transitions = TWEENED_PROPERTIES.iter().map(|property| format!("{property} 140ms ease-out"))
+        .collect::<Vec<_>>().join(", ");
+    format!("\n{} {{ transition: {transitions}; }}\n", TWEENED.join(",\n"))
+
+}
+
 thread_local! {
     static PROVIDER: RefCell<Option<gtk::CssProvider>> = const { RefCell::new(None) };
 }
@@ -440,18 +532,24 @@ pub fn dark() -> bool {
 /// Loads the stylesheet for the look now in force, above the user's own
 /// gtk.css so the app keeps its own face.
 pub fn apply() {
+    use std::sync::atomic::Ordering;
+    design::motion::INSTANT.store(prefs::with(|p| p.instant_motion()), Ordering::Relaxed);
+    if let Some(settings) = gtk::Settings::default() {
+        design::motion::REDUCED.store(!settings.is_gtk_enable_animations(), Ordering::Relaxed);
+    }
     let Some(display) = gtk::gdk::Display::default() else {
         return;
     };
     let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
     let css = format!(
-        "{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}",
         design::css(dark()),
         SHEET,
         glass,
         crate::accounts::CSS,
         crate::little::CSS,
-        crate::space_gradient::CSS
+        crate::space_gradient::CSS,
+        tweened_css(design::motion::reduced())
     );
     PROVIDER.with(|p| {
         let mut p = p.borrow_mut();
@@ -481,10 +579,66 @@ pub fn apply() {
 }
 
 pub fn watch_look() {
+    if let Some(settings) = gtk::Settings::default() {
+        settings.connect_gtk_enable_animations_notify(|_| apply());
+    }
     prefs::watch(|k| {
-        if k == "look" {
+        // Reduce animations takes the transitions out of the sheet, so the
+        // switch has to re-apply it as well as the look does.
+        if k == "look" || k == design::motion::INSTANT_KEY || k == design::motion::LIGHT_KEY {
             apply();
         }
     });
     let _ = Look::ALL;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every class the transition rule names has to be a class the sheet
+    /// actually styles: a typo here is a rule that matches nothing, and
+    /// nothing says so at runtime — the state change just keeps snapping.
+    #[test]
+    fn every_tweened_selector_is_one_the_sheet_styles() {
+        let sheets = format!(
+            "{}{}{}{}",
+            SHEET,
+            crate::accounts::CSS,
+            crate::little::CSS,
+            crate::space_gradient::CSS
+        );
+        for selector in TWEENED {
+            for part in selector.split_whitespace() {
+                if !part.starts_with('.') {
+                    // A plain element, e.g. `button` in `.segmented button`.
+                    continue;
+                }
+                assert!(
+                    sheets.contains(part),
+                    "{selector}: the sheet has no {part}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_rule_carries_the_states_on_upstreams_quick() {
+        let css = tweened_css(false);
+        // 0.14s, the one length every row's colours move on.
+        assert!(css.contains("140ms ease-out"), "{css}");
+        assert!(css.contains("background-color 140ms ease-out"), "{css}");
+        assert!(css.contains("opacity 140ms ease-out"), "{css}");
+        // The rows that light under the pointer are in it.
+        assert!(css.contains(".tab-row"));
+        assert!(css.contains(".strip-tab"));
+        // It closes: one rule, one block.
+        assert_eq!(css.matches('{').count(), 1);
+        assert_eq!(css.matches('}').count(), 1);
+    }
+
+    #[test]
+    fn reduce_animations_takes_the_rule_out_altogether() {
+        assert_eq!(tweened_css(true), "");
+    }
 }

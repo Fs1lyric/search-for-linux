@@ -16,6 +16,24 @@ use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+thread_local! {
+    /// Every open Passwords panel's redraw, so a password kept or dropped
+    /// anywhere else shows up in the list at once (Browser.relist).
+    static PAINTERS: RefCell<Vec<std::rc::Weak<dyn Fn()>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The list again, after something was kept, changed or forgotten
+/// (Browser.relist). Nothing happens when no panel is open.
+pub fn relist() {
+    let live: Vec<Rc<dyn Fn()>> = PAINTERS.with(|p| {
+        p.borrow_mut().retain(|w| w.strong_count() > 0);
+        p.borrow().iter().filter_map(|w| w.upgrade()).collect()
+    });
+    for paint in live {
+        paint();
+    }
+}
+
 /// The sites the list shows, each with its accounts, under what is typed
 /// in the field (Browser.shownSites).
 pub fn shown_sites(all: &[Kept], hunting: &str) -> Vec<(String, Vec<Kept>)> {
@@ -161,6 +179,7 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
         })
     };
     *draw.borrow_mut() = Some(paint.clone());
+    PAINTERS.with(|p| p.borrow_mut().push(Rc::downgrade(&paint)));
 
     {
         let (hunting, redraw) = (hunting.clone(), redraw.clone());

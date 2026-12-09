@@ -134,6 +134,8 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     middle.set_margin_start(40);
     middle.set_margin_end(40);
     middle.set_size_request(520, -1);
+    let pages = gtk::Overlay::new();
+    middle.append(&pages);
     held.set_child(Some(&middle));
     root.append(&held);
 
@@ -157,19 +159,23 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
     };
 
     let paint: Rc<dyn Fn()> = {
-        let (middle, foot, state, browser, root) = (
-            middle.clone(),
+        let (pages, foot, state, browser, root) = (
+            pages.clone(),
             foot.clone(),
             state.clone(),
             browser.clone(),
             root.clone(),
         );
         let redraw = redraw.clone();
+        let last_page = Cell::new(state.page.get());
+        let travel = Rc::new(Cell::new(0));
+        let offset = travel.clone();
+        pages.connect_get_child_position(move |overlay, _| {
+            Some(gtk::gdk::Rectangle::new(-offset.get(), 0, overlay.width(), overlay.height()))
+        });
         Rc::new(move || {
-            for box_ in [&middle, &foot] {
-                while let Some(c) = box_.first_child() {
-                    box_.remove(&c);
-                }
+            while let Some(c) = foot.first_child() {
+                foot.remove(&c);
             }
             let page: gtk::Widget = match state.page.get() {
                 0 => welcome_page(),
@@ -183,7 +189,30 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
                     })
                 }
             };
-            middle.append(&page);
+            crate::motion_run::cancel(&pages, "page");
+            while let Some(c) = pages.last_child() {
+                if pages.child().as_ref() == Some(&c) { break; }
+                pages.remove_overlay(&c);
+            }
+            let old = pages.child();
+            pages.set_child(Some(&page));
+            let before = last_page.replace(state.page.get());
+            if let Some(old) = old && before != state.page.get() {
+                let direction = if before < state.page.get() { 1.0 } else { -1.0 };
+                old.set_can_target(false);
+                pages.add_overlay(&old);
+                let incoming = crate::motion_run::Transform::new(&page);
+                let travel = travel.clone();
+                crate::motion_run::run(&pages, "page", crate::design::motion::glide_curve(), 0.0, 1.0,
+                    move |pages, value| {
+                        incoming.translate(40.0 * direction * (1.0 - value), 0.0);
+                        travel.set((40.0 * direction * value).round() as i32);
+                        old.set_opacity((1.0 - value).clamp(0.0, 1.0));
+                        page.set_opacity(value.clamp(0.0, 1.0));
+                        pages.queue_allocate();
+                        if value == 1.0 { pages.remove_overlay(&old); }
+                    });
+            }
             for piece in foot_pieces(&state, &root, redraw.clone()) {
                 foot.append(&piece);
             }
@@ -209,14 +238,14 @@ thread_local! {
 pub fn show_again() {
     PANELS.with(|p| {
         if let Some(panel) = p.borrow().last() {
-            panel.set_visible(true);
+            crate::motion_run::fade_visible(panel, true, crate::design::motion::settle_curve());
         }
     });
 }
 
 fn finish(root: &gtk::Box) {
     prefs::with(|p| p.set_welcomed(true));
-    root.set_visible(false);
+    crate::motion_run::fade_visible(root, false, crate::design::motion::settle_curve());
 }
 
 // MARK: - the pages

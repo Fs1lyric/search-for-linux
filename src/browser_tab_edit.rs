@@ -6,9 +6,7 @@
 //!
 //! Linux: a command picked from the tab's list needs the window to run in,
 //! so `take_tab_offer` / `commit_tab_edit` hand it back to the caller that
-//! has one, where upstream runs it on the spot. Upstream's `refusals` (the
-//! field shaking when Return has nowhere to go) isn't ported: the edit just
-//! stays open, as upstream's does.
+//! has one, where upstream runs it on the spot.
 
 use crate::address;
 use crate::address_commands::AddressCommand;

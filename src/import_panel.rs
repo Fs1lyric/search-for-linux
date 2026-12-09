@@ -19,6 +19,7 @@ use crate::plate;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::{Arc, Weak};
 
 /// One browser the panel can bring from, of either family.
 #[derive(Clone, Debug, PartialEq)]
@@ -319,6 +320,9 @@ fn take_passwords(which: &Which, profile: Option<&str>, added: &mut Added) -> Sa
                 for host in &found.never {
                     crate::vault::set_never(host);
                 }
+                // A Passwords panel open behind this sheet shows them at
+                // once (Browser.relist).
+                crate::passwords_panel::relist();
                 added.passwords += kept as i64;
                 // Ones that didn't decrypt: said, so an import that brought
                 // nothing says why rather than "0 passwords".
@@ -830,26 +834,80 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
 /// passwords (.csv), or a browsing-data export (.zip). Upstream's
 /// Browser.importFile, with GTK's chooser in place of NSOpenPanel — the
 /// panel's File… and the passwords panel's both come here.
+thread_local! {
+    static FILE_IMPORTS: RefCell<Vec<Weak<crate::import_file::Control>>> = const { RefCell::new(Vec::new()) };
+}
+
+pub fn cancel_all_file_imports() {
+    FILE_IMPORTS.with(|imports| {
+        for control in imports.borrow_mut().drain(..).filter_map(|job| job.upgrade()) {
+            control.cancel();
+        }
+    });
+}
+
 pub fn choose_file(browser: &crate::browser::BrowserRef, done: impl Fn() + Clone + 'static) {
     let chooser = gtk::FileDialog::builder()
         .title("Bring in from a file")
         .accept_label("Bring In")
         .build();
-    let window = crate::windows::all().first().map(|w| w.window.clone());
+    let window = crate::windows::all()
+        .into_iter()
+        .find(|window| Rc::ptr_eq(&window.browser, browser))
+        .map(|window| window.window.clone());
     let browser = browser.clone();
     chooser.open(
         window.as_ref(),
         gtk::gio::Cancellable::NONE,
-        move |answer| {
-            let Ok(file) = answer else { return };
-            let Some(path) = file.path() else { return };
-            let control = crate::import_file::Control::new(|_| {});
-            let said = match crate::import_file::read(&path, &control) {
-                Ok(found) => take_file(&browser, found),
-                Err(_) => "That file couldn't be read".to_string(),
-            };
-            browser.announce(&said);
-            done();
+        {
+            let window = window.clone();
+            move |answer| {
+                let Ok(file) = answer else { return };
+                let Some(path) = file.path() else { return };
+
+                let dialog = gtk::Dialog::builder()
+                    .title("Bringing in from a file…")
+                    .modal(true)
+                    .destroy_with_parent(true)
+                    .build();
+                dialog.set_transient_for(window.as_ref());
+                dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+                let control = Arc::new(crate::import_file::Control::default());
+                FILE_IMPORTS.with(|imports| {
+                    let mut imports = imports.borrow_mut();
+                    imports.retain(|job| job.strong_count() > 0);
+                    imports.push(Arc::downgrade(&control));
+                });
+                let cancel = control.clone();
+                dialog.connect_response(move |dialog, _| {
+                    cancel.cancel();
+                    dialog.set_response_sensitive(gtk::ResponseType::Cancel, false);
+                    dialog.set_title(Some("Cancelling…"));
+                });
+                let cancel = control.clone();
+                dialog.connect_destroy(move |_| cancel.cancel());
+                dialog.present();
+
+                gtk::glib::spawn_future_local(async move {
+                    let worker = control.clone();
+                    let result = gtk::gio::spawn_blocking(move || {
+                        crate::import_file::read(&path, &worker)
+                    })
+                    .await;
+                    let said = if control.is_cancelled() {
+                        "Import cancelled".to_string()
+                    } else {
+                        match result {
+                            Ok(Ok(found)) => take_file(&browser, found),
+                            Ok(Err(crate::import_file::Error::Cancelled)) => "Import cancelled".into(),
+                            _ => "That file couldn't be read".into(),
+                        }
+                    };
+                    dialog.destroy();
+                    browser.announce(&said);
+                    done();
+                });
+            }
         },
     );
 }
@@ -885,6 +943,9 @@ fn take_file(browser: &crate::browser::BrowserRef, found: crate::import_file::Fo
             kept += crate::vault::take_csv(text).0;
         }
         added.passwords += kept as i64;
+        if kept > 0 {
+            crate::passwords_panel::relist();
+        }
         parts.push(counted(kept, "password"));
         if found.from_safari {
             parts.push("that file holds your passwords in the clear".into());

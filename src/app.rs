@@ -104,6 +104,7 @@ pub fn run() {
         }
         app.activate();
     });
+    app.connect_shutdown(|_| crate::import_panel::cancel_all_file_imports());
     app.run();
 }
 
@@ -260,6 +261,20 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         // `say:WHAT`: one line on stderr for a headless check to read —
         // `active` (the tab in front), `field` (the address field's state),
         // `tabs` (every open tab, in the row's order).
+        // The step after it follows at once, so a `wait` of its own times
+        // what the switch set off.
+        // `pref:sidebar=true`: a switch flipped while it runs, so what a
+        // change animates can be seen (Settings does this on a Mac).
+        "pref" => {
+            if let Some((key, value)) = arg.split_once('=') {
+                let on = value == "true" || value == "1";
+                match key {
+                    "sidebar" => crate::prefs::with(|p| p.set_sidebar(on)),
+                    other => eprintln!("pref: no such switch: {other}"),
+                }
+            }
+            delay = 0.0;
+        }
         "say" => match arg.as_str() {
             "active" => eprintln!(
                 "say active: {} | {}",
@@ -268,6 +283,17 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                     .active()
                     .and_then(|t| t.address())
                     .unwrap_or_default()
+            ),
+            // Where the window's chrome stands this frame: enough to tell a
+            // slide from a jump without looking at a picture.
+            "chrome" => eprintln!(
+                "say chrome: column={} side={}/{:.3} strip={}/{:.3} reduced={}",
+                w.chrome_reading().0,
+                w.chrome_reading().1,
+                w.chrome_reading().2,
+                w.chrome_reading().3,
+                w.chrome_reading().4,
+                crate::design::motion::reduced(),
             ),
             "field" => eprintln!(
                 "say field: editing={} switching={} typed={:?}",

@@ -345,13 +345,13 @@ impl Hidden {
         let v = veil.clone();
         hover.connect_enter(move |_, _, _| {
             r1.add_css_class("hovering");
-            q1.set_opacity(1.0);
+            crate::motion_run::quick_opacity(&q1, 1.0);
             peek(&b, &v);
         });
         let (r2, q2) = (row.clone(), restore.clone());
         hover.connect_leave(move |_| {
             r2.remove_css_class("hovering");
-            q2.set_opacity(0.0);
+            crate::motion_run::quick_opacity(&q2, 0.0);
         });
         row.add_controller(hover);
         row.upcast()

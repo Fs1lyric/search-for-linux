@@ -272,7 +272,10 @@ fn present(
     panel.set_offset(0, 10);
     panel.set_child(Some(&card));
     panel.set_parent(square);
+    panel.set_opacity(0.0);
     panel.popup();
+    crate::motion_run::run(&panel, "opacity", crate::design::motion::fade_curve(0.12),
+        0.0, 1.0, |panel, value| panel.set_opacity(value));
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         s.panel = Some(panel);

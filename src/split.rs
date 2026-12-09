@@ -722,16 +722,37 @@ pub fn drop_layer(
     layer.set_vexpand(true);
     let weak = layer.downgrade();
     let b = std::rc::Rc::downgrade(browser);
+    let active = std::cell::RefCell::new(None::<gtk::Widget>);
+    let previous = std::cell::RefCell::new((None, None));
     tab_drag::shared().watch(move || {
         let (Some(layer), Some(b)) = (weak.upgrade(), b.upgrade()) else {
             return;
         };
-        while let Some(c) = layer.first_child() {
-            layer.remove(&c);
-        }
         let drag = tab_drag::shared();
         let me = std::rc::Rc::as_ptr(&b) as usize;
         let preview = drag.preview.borrow().clone().filter(|p| p.browser == me);
+        let over = drag.over.borrow().clone().filter(|o| o.browser == me && preview.is_none());
+        let state = (preview.clone(), over.clone());
+        if *previous.borrow() == state {
+            return;
+        }
+        *previous.borrow_mut() = state;
+        if let Some(old) = active.take() {
+            let weak_layer = layer.downgrade();
+            crate::motion_run::run(&old, "opacity", crate::design::motion::quick_curve(),
+                old.opacity(), 0.0, move |widget, value| {
+                    widget.set_opacity(value);
+                    if value == 0.0 && let Some(layer) = weak_layer.upgrade() {
+                        layer.remove(widget);
+                    }
+                });
+        }
+        let show = |widget: &gtk::Box, x, y| {
+            widget.set_opacity(0.0);
+            layer.put(widget, x, y);
+            crate::motion_run::quick_opacity(widget, 1.0);
+            active.replace(Some(widget.clone().upcast()));
+        };
         if let Some(preview) = preview {
             let label = |id: &str| {
                 b.tab(id)
@@ -786,10 +807,9 @@ pub fn drop_layer(
                 whole.append(&half);
             }
             whole.set_size_request(layer.width(), layer.height());
-            layer.put(&whole, 0.0, 0.0);
+            show(&whole, 0.0, 0.0);
             return;
         }
-        let over = drag.over.borrow().clone().filter(|o| o.browser == me);
         if let Some(over) = over
             && let Some(f) = frame_of(&over.target)
         {
@@ -814,7 +834,7 @@ pub fn drop_layer(
                 }
                 hint.append(&edge);
             }
-            layer.put(&hint, f.x, f.y);
+            show(&hint, f.x, f.y);
         }
     });
     layer

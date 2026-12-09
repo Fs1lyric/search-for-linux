@@ -45,22 +45,22 @@ impl StatusLine {
             };
             match link {
                 Some(uri) if crate::prefs::with(|p| p.shows_links()) => {
-                    let label = s.root.clone();
-                    let shown = crate::address::editable(&uri);
-                    let me2 = std::rc::Rc::downgrade(&s);
+                    s.root.set_text(&crate::address::editable(&uri));
+                    crate::motion_run::fade_visible(&s.root, true, crate::design::motion::fade_curve(0.12));
+                }
+                _ => {
+                    let owner = std::rc::Rc::downgrade(&s);
                     let id = gtk::glib::timeout_add_local_once(
                         std::time::Duration::from_millis(120),
                         move || {
-                            label.set_text(&shown);
-                            label.set_visible(true);
-                            if let Some(s) = me2.upgrade() {
+                            if let Some(s) = owner.upgrade() {
                                 s.pending.borrow_mut().take();
+                                crate::motion_run::fade_visible(&s.root, false, crate::design::motion::fade_curve(0.12));
                             }
                         },
                     );
                     *s.pending.borrow_mut() = Some(id);
                 }
-                _ => s.root.set_visible(false),
             }
         });
     }

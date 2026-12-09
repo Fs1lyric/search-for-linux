@@ -132,13 +132,27 @@ impl Questions {
                 && let Some(o) = t.credentials.borrow_mut().take()
             {
                 let l = o.login;
-                crate::vault::save(
+                let kept = crate::vault::save(
                     &l.host,
                     &l.user,
                     &l.password,
                     Some(crate::vault::now_1970()),
                     l.clear,
                 );
+                // What happened, said over the page: the keyring can refuse,
+                // and a password kept in silence is one nobody trusts
+                // (Browser.keepOffer).
+                if kept {
+                    // The Passwords panel, if one is open, shows it at once.
+                    crate::passwords_panel::relist();
+                    b.announce(&if o.changed {
+                        format!("Password updated for {}", l.host)
+                    } else {
+                        format!("Password saved for {}", l.host)
+                    });
+                } else {
+                    b.announce("The keyring refused it");
+                }
             }
             if let Some(q) = w.upgrade() {
                 q.bar.set_visible(false);
@@ -161,6 +175,7 @@ impl Questions {
                 && let Some(o) = t.credentials.borrow_mut().take()
             {
                 crate::vault::set_never(&o.login.host);
+                b.announce(&format!("Never for {}", o.login.host));
             }
             if let Some(q) = w.upgrade() {
                 q.bar.set_visible(false);

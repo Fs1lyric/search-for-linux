@@ -14,7 +14,6 @@ use std::rc::Rc;
 use webkit6::prelude::*;
 
 thread_local! {
-    static FOLD: std::cell::RefCell<Option<Rc<crate::fold::Fold>>> = const { std::cell::RefCell::new(None) };
     /// Every window open, the newest last (Browsers.all).
     static ALL: std::cell::RefCell<Vec<Rc<Window>>> = const { std::cell::RefCell::new(Vec::new()) };
     static PEEK: std::cell::RefCell<Option<Rc<crate::peek::Peek>>> = const { std::cell::RefCell::new(None) };
@@ -28,10 +27,29 @@ pub struct Window {
     pub browser: BrowserRef,
     pub side: Rc<Side>,
     pub stage: Rc<Stage>,
+    fold: Rc<crate::fold::Fold>,
     pub omnibox: Rc<Omnibox>,
     pub find: crate::find::FindRef,
     pub hidden: crate::hidden::HiddenRef,
     pub style: crate::site_styles::StyleRef,
+    /// The column's pane and the strip, for a test run's `say:chrome`.
+    paned: gtk::Paned,
+    strip: gtk::Widget,
+}
+
+impl Window {
+    /// Where the chrome stands this frame: the column's width, and whether
+    /// the column and the strip are shown, each with its opacity. A test run
+    /// reads it mid-animation to tell a slide from a jump.
+    pub fn chrome_reading(&self) -> (i32, bool, f64, bool, f64) {
+        (
+            self.paned.position(),
+            self.side.root.is_visible(),
+            self.side.root.opacity(),
+            self.strip.is_visible(),
+            self.strip.opacity(),
+        )
+    }
 }
 
 /// The window in front, or the last one opened (Browsers.front).
@@ -209,6 +227,11 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     paned.set_end_child(Some(&page_and_panel));
     paned.set_position(prefs::with(|p| p.column_width()) as i32);
     paned.connect_position_notify(|p| {
+        // Mid-slide the position is the animation's, not a pull's: neither
+        // the least width nor the remembered one applies until it lands.
+        if sliding() {
+            return;
+        }
         // Icons only: a fixed width; the one pulled is kept, not used.
         if crate::browser_tab_edit::icon_column() {
             let w = crate::design::metrics::ICON_COLUMN as i32;
@@ -239,14 +262,25 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     paned.set_vexpand(true);
     let place = {
         let (side, bar_root, window) = (side.root.clone(), bar.root.clone(), window.clone());
+        let paned_for_place = paned.clone();
         move || {
             // A page filling the screen has the window to itself: no column,
             // no strip (full_screen.rs, the Linux side of App.swift's
             // immersing — a Mac lends the page to a window of its own).
             let sidebar = prefs::with(|p| p.sidebar()) && !crate::full_screen::immersed(&window);
             let strip = !prefs::with(|p| p.sidebar()) && !crate::full_screen::immersed(&window);
-            side.set_visible(sidebar);
-            bar_root.set_visible(strip);
+            // Upstream animates the whole window on Motion.glide as
+            // prefs.sidebar changes, and gives the strip a move-from-the-top
+            // transition (App.swift). Here the column's width is tweened on
+            // the same curve and the strip slides down out of the window's
+            // top edge, since GTK tweens no layout of its own.
+            slide_column(&paned_for_place, &side, sidebar);
+            crate::motion_run::show_moved(
+                &bar_root,
+                strip,
+                crate::motion_run::Edge::Top,
+                crate::design::motion::glide_curve(),
+            );
             if sidebar {
                 window.remove_css_class("edge")
             } else {
@@ -265,7 +299,10 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             place();
         }
         if k == "sidebar" || k == "sidebar.icons" {
-            if let Some(p) = pd.upgrade() {
+            // The column's own width is the slide's to set while it runs
+            // (slide_column); only the icons switch, which changes the width
+            // the column lands on, puts it there itself.
+            if let Some(p) = pd.upgrade().filter(|_| k == "sidebar.icons" || !sliding()) {
                 p.set_position(prefs::with(|p| p.column_width()) as i32);
             }
             if let Some(s) = sd.upgrade() {
@@ -273,6 +310,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             }
         }
     });
+    let strip = bar.root.clone();
     std::mem::forget(bar);
     // Over everything: the folded column comes out here (Fold.swift).
     let over = gtk::Overlay::new();
@@ -294,18 +332,20 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     if crate::whats_new::due(welcoming) {
         crate::whats_new::show_again();
     }
-    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), &over);
-    FOLD.with(|f| *f.borrow_mut() = Some(fold));
+    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), strip.upcast_ref(), &column, &over);
 
     let w = Rc::new(Window {
         window: window.clone(),
         browser: browser.clone(),
         side,
         stage,
+        fold,
         omnibox,
         find,
         hidden,
         style,
+        paned: paned.clone(),
+        strip: strip.clone().upcast(),
     });
     actions(&w);
     hook_pages(&w);
@@ -1040,15 +1080,8 @@ fn actions(w: &Rc<Window>) {
     add(win, "passwords", move || {
         b1.open(Some("search://passwords"), false);
     });
-    let side = w.side.root.clone();
-    add(win, "toggle-sidebar", move || {
-        let _ = &side;
-        FOLD.with(|f| {
-            if let Some(f) = f.borrow().as_ref() {
-                f.toggle();
-            }
-        });
-    });
+    let fold = w.fold.clone();
+    add(win, "toggle-sidebar", move || fold.toggle());
     let b1 = b.clone();
     add(win, "next-tab", move || b1.step(1));
     let b1 = b.clone();
@@ -1615,6 +1648,74 @@ thread_local! {
     static LAST_ANNOUNCEMENT: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Whether the column is mid-slide, so the handler that keeps a pulled
+/// width out of the way (`position_notify`) leaves the animation alone.
+thread_local! {
+    static SLIDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn sliding() -> bool {
+    SLIDING.with(|s| s.get())
+}
+
+/// The column arriving beside the page or leaving it, on upstream's glide:
+/// its width is tweened rather than switched, so the page is pushed over
+/// instead of jumping (App.swift's `.animation(Motion.glide, value:
+/// browser.prefs.sidebar)`).
+fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
+    let side = side.as_ref();
+    let home = prefs::with(|p| p.column_width()) as f64;
+    let Some(curve) = crate::design::motion::glide_curve() else {
+        crate::motion_run::cancel(paned, "column");
+        SLIDING.with(|s| s.set(false));
+        side.set_visible(shown);
+        paned.set_position(home as i32);
+        return;
+    };
+    if !side.is_visible() && !shown {
+        return;
+    }
+    SLIDING.with(|s| s.set(true));
+    // The pane will not take a position under its first child's own least
+    // width unless it may shrink it: while the column slides it may, and
+    // the pull-to-resize behaviour comes back when it lands.
+    paned.set_shrink_start_child(true);
+    if !side.is_visible() {
+        paned.set_position(0);
+        side.set_visible(true);
+    }
+    let side = side.clone();
+    crate::motion_run::run(
+        paned,
+        "column",
+        Some(curve),
+        paned.position() as f64,
+        if shown { home } else { 0.0 },
+        move |p, width| {
+            p.set_position(width.round().max(0.0) as i32);
+            let landed = (width - if shown { home } else { 0.0 }).abs() < 0.5;
+            if !shown && width <= 0.0 {
+                side.set_visible(false);
+            }
+            if landed {
+                SLIDING.with(|s| s.set(false));
+                p.set_shrink_start_child(false);
+            }
+        },
+    );
+}
+
+/// The announcement coming up from the foot of the page and going back down
+/// (App.swift: move(edge: .bottom) with opacity, on Motion.settle).
+fn rise(line: &gtk::Box, shown: bool) {
+    crate::motion_run::show_moved(
+        line,
+        shown,
+        crate::motion_run::Edge::Bottom,
+        crate::design::motion::settle_curve(),
+    );
+}
+
 /// The line over one window's page.
 fn announcement() -> gtk::Box {
     let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
@@ -1671,7 +1772,7 @@ pub fn announce_file(text: &str, file: Option<std::path::PathBuf>) {
         for (line, label, show) in a.borrow().iter() {
             label.set_text(text);
             show.set_visible(long);
-            line.set_visible(true);
+            rise(line, true);
         }
     });
     HUSH.with(|h| {
@@ -1686,7 +1787,7 @@ pub fn announce_file(text: &str, file: Option<std::path::PathBuf>) {
                 ANNOUNCED_FILE.with(|f| *f.borrow_mut() = None);
                 ANNOUNCED.with(|a| {
                     for (line, _, _) in a.borrow().iter() {
-                        line.set_visible(false);
+                        rise(line, false);
                     }
                 })
             },
