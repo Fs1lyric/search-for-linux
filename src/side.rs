@@ -467,6 +467,14 @@ impl Side {
         });
         side.pin_carry();
         side.lay_out();
+        // Full screen takes the lights and their room away, and gives
+        // them back after (Lights.swift, SideBar.lights).
+        let weak = Rc::downgrade(&side);
+        crate::lights::on_full_screen(&side.root, move |_| {
+            if let Some(s) = weak.upgrade() {
+                s.lay_out();
+            }
+        });
         // One button per space turned on or off: the dot or the buttons.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
@@ -1336,12 +1344,13 @@ impl Side {
                 metrics::strip(false, true) as i32
             },
         );
+        let full = crate::lights::full(&self.root);
         let mut c = self.band.first_child();
         while let Some(w) = c {
             if w.has_css_class("lights") && !w.has_css_class("lights-stacked") {
-                w.set_visible(!icons);
+                w.set_visible(crate::lights::shown(false, icons, full));
             } else if w.has_css_class("lights-stacked") {
-                w.set_visible(icons);
+                w.set_visible(crate::lights::shown(true, icons, full));
                 // First in the band: the lights stacked at its top.
                 if icons {
                     self.band.reorder_child_after(&w, None::<&gtk::Widget>);
@@ -1351,7 +1360,7 @@ impl Side {
         }
         self.helm.set_orientation(o);
         self.helm
-            .set_margin_start(if icons { 0 } else { crate::lights::helm_after() });
+            .set_margin_start(crate::lights::helm_margin(icons, full));
         self.helm.set_halign(if icons {
             gtk::Align::Center
         } else {

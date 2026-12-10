@@ -36,6 +36,45 @@ pub const fn helm_after() -> i32 {
     crate::design::metrics::SIDE_LIGHTS as i32 - row_margin(10) - ROW_WIDTH
 }
 
+/// Whether a set of lights shows: the row in the column with titles (or
+/// the strip), the stacked three in the column of icons, and neither in
+/// full screen, where macOS leaves the window's buttons to its own title
+/// bar (Lights.swift `placeOnce`) and the column gives their room back
+/// (SideBar.lights, 0 in full screen).
+pub const fn shown(stacked: bool, icons: bool, full: bool) -> bool {
+    !full && stacked == icons
+}
+
+/// The air before the helm in the column: the lights' room, or none
+/// with them gone (full screen) or stacked above it (icons).
+pub const fn helm_margin(icons: bool, full: bool) -> i32 {
+    if icons || full { 0 } else { helm_after() }
+}
+
+/// Whether the window holding `w` is in full screen.
+pub fn full(w: &impl IsA<gtk::Widget>) -> bool {
+    w.root()
+        .and_downcast::<gtk::Window>()
+        .is_some_and(|win| win.is_fullscreen())
+}
+
+/// Tells `f` each time the window holding `w` goes into full screen or
+/// comes out of it, once `w` is in a window.
+pub fn on_full_screen(w: &impl IsA<gtk::Widget>, f: impl Fn(bool) + 'static) {
+    let f = std::rc::Rc::new(f);
+    let heard = std::cell::Cell::new(false);
+    w.connect_realize(move |w| {
+        if heard.replace(true) {
+            return;
+        }
+        let Some(win) = w.root().and_downcast::<gtk::Window>() else {
+            return;
+        };
+        let f = f.clone();
+        win.connect_fullscreened_notify(move |win| f(win.is_fullscreen()));
+    });
+}
+
 #[derive(Clone, Copy)]
 enum Kind {
     Close,
@@ -188,6 +227,22 @@ mod tests {
     fn the_helm_starts_where_side_lights_puts_it() {
         // Back's box 80 in from the column's padding (Metrics.sideLights).
         assert_eq!(row_margin(10) + ROW_WIDTH + helm_after(), 80);
+    }
+
+    #[test]
+    fn full_screen_shows_no_lights_and_gives_their_room_back() {
+        // A row in the column, stacked in the column of icons.
+        assert!(shown(false, false, false));
+        assert!(!shown(false, true, false));
+        assert!(shown(true, true, false));
+        assert!(!shown(true, false, false));
+        for (stacked, icons) in [(false, false), (true, true)] {
+            assert!(!shown(stacked, icons, true));
+        }
+        // SideBar.lights: 0 in full screen, the helm at the padding.
+        assert_eq!(helm_margin(false, false), helm_after());
+        assert_eq!(helm_margin(false, true), 0);
+        assert_eq!(helm_margin(true, false), 0);
     }
 
     #[test]
