@@ -67,7 +67,6 @@ window.search.edge { background: @search_ground; }
 .door:hover { background: @greys_frame_hover; color: @search_ink; }
 .door:active { background: @greys_frame_wash; }
 .pins { padding: 0 0 2px 0; margin-bottom: 8px; }
-.pins > flowboxchild { padding: 0; min-width: 34px; }
 .pin { min-width: 34px; min-height: 34px; padding: 0; border-radius: 9px; background: @greys_frame_tile; border: none; box-shadow: none; }
 .pin:hover { background: @greys_frame_hover; }
 .pin.live { background: @greys_frame_pin_live; }

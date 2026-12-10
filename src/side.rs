@@ -14,6 +14,143 @@ use std::rc::Rc;
 pub const GAP: i32 = 2;
 /// A pin square's side (Pins: 34 points, letter 12, corners 9).
 pub const PIN_TILE: i32 = 34;
+/// Between two squares, either way (SideBar.pinGap).
+pub const PIN_GAP: f64 = 4.0;
+
+/// SideBar.pinRows: `count` squares in rows of at most `most`, as even as
+/// can be, the longer rows first.
+pub fn pin_rows(count: usize, most: usize) -> Vec<usize> {
+    if count == 0 {
+        return vec![];
+    }
+    let most = most.max(1);
+    let rows = count.div_ceil(most);
+    let (base, extra) = (count / rows, count % rows);
+    (0..rows).map(|r| if r < extra { base + 1 } else { base }).collect()
+}
+
+/// Side.pinCells: where each square goes in a column `room` wide. Each row
+/// splits the width between its own squares, edge to edge; a lone row of
+/// fewer than three keeps three places; every row is as tall as the
+/// narrowest cell allows, never taller than the square, so past that a
+/// cell is a wide, short button rather than a bigger icon.
+pub fn pin_cells(count: usize, room: f64) -> Vec<crate::pin_drop::Rect> {
+    let square = PIN_TILE as f64;
+    let fits = (((room + PIN_GAP) / (square + PIN_GAP)).floor() as usize).max(0);
+    let rows = pin_rows(count, fits.clamp(1, 4));
+    let lone = rows.len() == 1;
+    let widths: Vec<f64> = rows
+        .iter()
+        .map(|&n| {
+            let slots = if lone { n.max(fits.min(3)) } else { n };
+            ((room - (slots as f64 - 1.0) * PIN_GAP) / slots as f64).max(20.0)
+        })
+        .collect();
+    let height = widths.iter().copied().fold(square, f64::min);
+    let mut cells = vec![];
+    for (row, &n) in rows.iter().enumerate() {
+        for col in 0..n {
+            cells.push(crate::pin_drop::Rect::new(
+                col as f64 * (widths[row] + PIN_GAP),
+                row as f64 * (height + PIN_GAP),
+                widths[row],
+                height,
+            ));
+        }
+    }
+    cells
+}
+
+/// The cells of `n` squares at `room` wide: `pin_cells`, or one to a line
+/// in the column of icons.
+fn pin_places(icons: bool, n: usize, room: f64) -> Vec<crate::pin_drop::Rect> {
+    if icons {
+        let step = PIN_TILE as f64 + 10.0;
+        (0..n)
+            .map(|i| crate::pin_drop::Rect::new(0.0, i as f64 * step, room, PIN_TILE as f64))
+            .collect()
+    } else {
+        pin_cells(n, room)
+    }
+}
+
+mod pin_layout {
+    use gtk::glib;
+    use gtk::prelude::*;
+    use gtk::subclass::prelude::*;
+    use std::cell::Cell;
+
+    fn kids(w: &gtk::Widget) -> Vec<gtk::Widget> {
+        let mut out = vec![];
+        let mut c = w.first_child();
+        while let Some(k) = c {
+            c = k.next_sibling();
+            if k.should_layout() {
+                out.push(k);
+            }
+        }
+        out
+    }
+
+    /// The squares' own layout (Side.pinCells), height for width.
+    #[derive(Default)]
+    pub struct PinLayout {
+        pub icons: Cell<bool>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for PinLayout {
+        const NAME: &'static str = "SearchPinLayout";
+        type Type = super::PinLayout;
+        type ParentType = gtk::LayoutManager;
+    }
+
+    impl ObjectImpl for PinLayout {}
+
+    impl LayoutManagerImpl for PinLayout {
+        fn request_mode(&self, _widget: &gtk::Widget) -> gtk::SizeRequestMode {
+            gtk::SizeRequestMode::HeightForWidth
+        }
+
+        fn measure(
+            &self,
+            widget: &gtk::Widget,
+            orientation: gtk::Orientation,
+            for_size: i32,
+        ) -> (i32, i32, i32, i32) {
+            if orientation == gtk::Orientation::Horizontal {
+                return (super::PIN_TILE, super::PIN_TILE, -1, -1);
+            }
+            let room = if for_size > 0 { for_size } else { super::PIN_TILE } as f64;
+            let cells = super::pin_places(self.icons.get(), kids(widget).len(), room);
+            let h = cells.iter().map(|c| c.y + c.height).fold(0.0, f64::max).ceil() as i32;
+            (h, h, -1, -1)
+        }
+
+        fn allocate(&self, widget: &gtk::Widget, width: i32, _height: i32, _baseline: i32) {
+            let kids = kids(widget);
+            let cells = super::pin_places(self.icons.get(), kids.len(), width as f64);
+            for (k, c) in kids.iter().zip(cells) {
+                let (x, y) = (c.x.round() as i32, c.y.round() as i32);
+                let w = ((c.x + c.width).round() as i32 - x).max(1);
+                let h = (c.height.round() as i32).max(1);
+                k.size_allocate(&gtk::Allocation::new(x, y, w, h), -1);
+            }
+        }
+    }
+}
+
+gtk::glib::wrapper! {
+    pub struct PinLayout(ObjectSubclass<pin_layout::PinLayout>) @extends gtk::LayoutManager;
+}
+
+impl PinLayout {
+    fn set_icons(&self, on: bool) {
+        use gtk::subclass::prelude::ObjectSubclassIsExt;
+        self.imp().icons.set(on);
+        self.layout_changed();
+    }
+}
 /// The Clear line's height (Side.KeepLine.height).
 pub const KEEP_LINE: i32 = 18;
 
@@ -125,7 +262,8 @@ fn icon_group_heading(browser: &BrowserRef, group: &crate::tab_group::TabGroup) 
 
 pub struct Side {
     pub root: gtk::Box,
-    pins: gtk::FlowBox,
+    pins: gtk::Box,
+    pins_layout: PinLayout,
     list: gtk::Box,
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
@@ -221,14 +359,10 @@ impl Side {
         // rows, in every space (SideBookmarks).
         root.append(&crate::bookmarks_bar::side_bookmarks(browser));
 
-        let pins = gtk::FlowBox::new();
+        let pins = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         pins.add_css_class("pins");
-        pins.set_selection_mode(gtk::SelectionMode::None);
-        pins.set_homogeneous(true);
-        pins.set_min_children_per_line(4);
-        pins.set_max_children_per_line(12);
-        pins.set_column_spacing(10);
-        pins.set_row_spacing(10);
+        let pins_layout: PinLayout = gtk::glib::Object::new();
+        pins.set_layout_manager(Some(pins_layout.clone()));
         root.append(&pins);
 
         let list = gtk::Box::new(gtk::Orientation::Vertical, GAP);
@@ -278,6 +412,7 @@ impl Side {
         let side = Rc::new(Side {
             root,
             pins,
+            pins_layout,
             list,
             browser: browser.clone(),
             rows: RefCell::new(vec![]),
@@ -879,7 +1014,8 @@ impl Side {
             .borrow()
             .iter()
             .find(|(i, _)| *i == tab.id)
-            .and_then(|(_, w)| w.parent());
+            .map(|(_, w)| w.clone())
+            .filter(|w| w.parent().as_ref() == Some(self.pins.upcast_ref()));
         // The squares, as the grid has them, the carried one left out.
         let grid = self.bounds(&self.pins).filter(|_| self.pins.is_visible());
         let mut cells: Vec<Rect> = vec![];
@@ -957,10 +1093,10 @@ impl Side {
                 if !has_ghost_square || ghost_cell.is_none() {
                     let next = match cells.last() {
                         None => Rect::new(0.0, 0.0, PIN_TILE as f64, PIN_TILE as f64),
-                        Some(l) if l.x + 2.0 * l.width + 10.0 <= origin.width.max(list.width) => {
-                            Rect::new(l.x + l.width + 10.0, l.y, l.width, l.height)
+                        Some(l) if l.x + 2.0 * l.width + PIN_GAP <= origin.width.max(list.width) => {
+                            Rect::new(l.x + l.width + PIN_GAP, l.y, l.width, l.height)
                         }
-                        Some(l) => Rect::new(0.0, l.max_y() + 10.0, l.width, l.height),
+                        Some(l) => Rect::new(0.0, l.max_y() + PIN_GAP, l.width, l.height),
                     };
                     cells.push(next);
                 }
@@ -1054,7 +1190,14 @@ impl Side {
             Target::Squares(at) => {
                 let g = pin_drop::pin_ghost(tab, PIN_TILE, PIN_TILE);
                 self.pins.set_visible(true);
-                self.pins.insert(&g, *at as i32);
+                let mut before = None;
+                let mut c = self.pins.first_child();
+                for _ in 0..*at {
+                    let Some(w) = c else { break };
+                    c = w.next_sibling();
+                    before = Some(w);
+                }
+                self.pins.insert_child_after(&g, before.as_ref());
                 pin_drop::set_ghost(&g);
             }
             Target::Listed(at) => {
@@ -1223,10 +1366,7 @@ impl Side {
         self.line.set_visible(!icons);
         self.foot.set_orientation(o);
         self.space_row.set_orientation(o);
-        self.pins
-            .set_min_children_per_line(if icons { 1 } else { 4 });
-        self.pins
-            .set_max_children_per_line(if icons { 1 } else { 12 });
+        self.pins_layout.set_icons(icons);
         self.rebuild();
     }
 
@@ -1995,5 +2135,57 @@ mod space_row_tests {
         assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Play", "briefcase")], false));
         assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Work", "star")], false));
         assert_ne!(key(&two, false), key(&[("b", "Work", "briefcase"), ("a", "Home", "house")], false));
+    }
+}
+
+#[cfg(test)]
+mod pin_cell_tests {
+    use super::{pin_cells, pin_rows, PIN_GAP, PIN_TILE};
+
+    /// SideBar.pinRows: as even as can be, the longer rows first.
+    #[test]
+    fn rows_share_the_pins_evenly() {
+        assert!(pin_rows(0, 4).is_empty());
+        assert_eq!(pin_rows(1, 4), vec![1]);
+        assert_eq!(pin_rows(4, 4), vec![4]);
+        assert_eq!(pin_rows(5, 4), vec![3, 2]);
+        assert_eq!(pin_rows(9, 4), vec![3, 3, 3]);
+        assert_eq!(pin_rows(3, 0), vec![1, 1, 1], "at least one a row");
+    }
+
+    /// Side.pinCells: a lone pin keeps three places, so it is a wide,
+    /// short button a third of the row, not a small square.
+    #[test]
+    fn a_lone_pin_is_a_third_of_the_row() {
+        let room = 200.0;
+        let cells = pin_cells(1, room);
+        assert_eq!(cells.len(), 1);
+        let c = cells[0];
+        assert_eq!((c.x, c.y), (0.0, 0.0));
+        assert!((c.width - (room - 2.0 * PIN_GAP) / 3.0).abs() < 1e-9);
+        assert_eq!(c.height, PIN_TILE as f64);
+    }
+
+    /// Each row fills edge to edge, and no row is taller than the square.
+    #[test]
+    fn a_row_fills_the_width() {
+        let room = 200.0;
+        let cells = pin_cells(4, room);
+        assert_eq!(cells.len(), 4);
+        let last = cells[3];
+        assert!((last.x + last.width - room).abs() < 1e-9, "the row ends at the edge");
+        assert!(cells.iter().all(|c| c.y == 0.0 && c.height <= PIN_TILE as f64));
+        let two = pin_cells(5, room);
+        assert_eq!(two.iter().filter(|c| c.y == 0.0).count(), 3);
+        assert_eq!(two[3].y, PIN_TILE as f64 + PIN_GAP);
+        assert!((two[4].x + two[4].width - room).abs() < 1e-9, "a shorter row fills too");
+    }
+
+    /// A narrow column fits fewer to a row, never fewer than one.
+    #[test]
+    fn a_narrow_column_fits_fewer() {
+        assert_eq!(pin_cells(4, 80.0).iter().filter(|c| c.y == 0.0).count(), 2);
+        assert_eq!(pin_cells(2, 10.0).len(), 2);
+        assert!(pin_cells(2, 10.0).iter().all(|c| c.width >= 20.0));
     }
 }
