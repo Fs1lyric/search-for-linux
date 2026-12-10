@@ -90,13 +90,13 @@ HANDOFF-MOTION.md.
 Left, by how much upstream animates and how often it is seen:
 | Module | Upstream animations | What is missing |
 |---|---:|---|
-| `settings.rs` | 28 | the switches (settle); Segmented rows not ported as rows (address.width, glass style, sleep, float, pages.120) |
-| `spaces.rs`, `space_swipe.rs` | 16 | the space dot's push, the swipe between spaces |
-| `split.rs`, `split_tab_item.rs` | 14 | the drag preview and the halves |
-| `import_panel.rs` | 12 | its steps |
+| `settings.rs` | 28 | switches and Segmented rows done (2026-12-09); left: the glides on pref changes that move the chrome (Settings.swift:623–744), the ⓘ "more" line and the found-row highlight (no find field or "more" text yet) |
+| `spaces.rs`, `space_swipe.rs` | 16 | done 2026-12-10 (dot, swipe, ⌃1–⌃9 via goToSpace); upstream's pageAhead (the next space's page shown, fading, before the column takes it) isn't ported |
+| `split.rs`, `split_tab_item.rs` | 14 | done 2026-12-10 (hint and preview fade, hairlines and cross on quick, whose on quick); SplitView's pane question card and OpenTabs on an empty pane aren't ported at all |
+| `import_panel.rs` | 12 | done 2026-12-10 (ring on settle, Switch, results fade); the foot doesn't become Show bookmarks / Show passwords after a bring, and there is no Arc offer, so their fades have nothing to move |
 | `bookmarks.rs`, `bookmarks_bar.rs` | 11 | only drag cases animate upstream: needs drag and drop ported first |
-| `player.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | mostly opacity on quick |
-| not ported at all | — | `SplitView`, `SideIcons`, `Passwords`, `AgentBanner`, `AtRestLine`, `UpdateNotice`, `Bench`, `IPhoneAsk`, `ExtensionPopup`, `ExtensionsUI` |
+| `player.rs`, `little.rs`, `opt_in.rs`, `blocked_popups.rs`, `pane_stage.rs`, `site_card.rs`, `unread_badge.rs` | 2–4 each | done |
+| not ported at all | — | settled: AgentBanner, Bench, IPhoneAsk, UpdateNotice dropped (DROPPED.md); SplitView, SideIcons, Passwords, AtRestLine live in other modules (FILES.md); ExtensionPopup, ExtensionsUI wait on B13 |
 
 Testing it: the probe takes `pref:sidebar=true` (the step after it follows at once) and
 `say:chrome`, which prints the column's width and the column's and strip's opacity, so a slide
