@@ -16,6 +16,10 @@ use std::rc::Rc;
 
 pub struct Omnibox {
     pub root: gtk::Box,
+    /// The page under the field, dimmed (or hidden, Settings › Hide the
+    /// page behind the field) while the field is over it; a click on it
+    /// puts the field away (Omnibox.content's `over` Rectangle).
+    pub cover: gtk::Box,
     /// The site in the field (Omnibox's SiteChip), empty and hidden until
     /// Tab takes the offered one.
     chip: gtk::Box,
@@ -95,8 +99,12 @@ impl Omnibox {
         list_card.set_visible(false);
         root.append(&list_card);
 
+        let cover = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        cover.add_css_class("field-cover");
+        cover.set_visible(false);
         let o = Rc::new(Omnibox {
             root,
+            cover,
             chip,
             site_row,
             entry,
@@ -119,6 +127,17 @@ impl Omnibox {
     }
 
     fn wire(self: &Rc<Self>) {
+        // A click on the page under the field: the field goes, the page
+        // stays as it was (Browser.dismiss over a page).
+        let click = gtk::GestureClick::new();
+        let weak = Rc::downgrade(self);
+        click.connect_released(move |_, _, _, _| {
+            if let Some(o) = weak.upgrade() {
+                o.browser.typed.borrow_mut().clear();
+                o.browser.end_editing();
+            }
+        });
+        self.cover.add_controller(click);
         let weak = Rc::downgrade(self);
         self.browser.watch(move |_, e| {
             let Some(o) = weak.upgrade() else { return };
@@ -240,6 +259,23 @@ impl Omnibox {
         // pressed the page is on its way, and the field is not what there is
         // to watch (App.swift). It grows from just under full size, out of
         // its top edge (Omnibox.swift's .scale(0.98, anchor: .top)).
+        // The cover, over a page only: a blank tab has nothing behind the
+        // field to dim. It fades in and out with the field
+        // (`.transition(.opacity)`).
+        let over = on && self.browser.active().is_some_and(|t| !t.is_blank());
+        if over {
+            let hides = crate::prefs::with(|p| p.field_hides_page());
+            self.cover.set_css_classes(if hides { &["field-cover", "hides"] } else { &["field-cover"] });
+        }
+        crate::motion_run::fade_visible(
+            &self.cover,
+            over,
+            if over {
+                crate::design::motion::settle_curve()
+            } else {
+                crate::design::motion::quick_curve()
+            },
+        );
         crate::motion_run::show_scaled(
             &self.root,
             on,

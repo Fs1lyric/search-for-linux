@@ -139,13 +139,25 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let stage = Stage::new(&browser);
     let omnibox = Omnibox::new(&browser);
     let find = crate::find::Find::new(&browser);
+    stage.root.add_overlay(&omnibox.cover);
     stage.root.add_overlay(&omnibox.root);
     // Over a split, the field stands over the pane with the keys, as wide
     // as fits it (SplitView: `Omnibox(…, fitted: true)`, its width
     // `min(fieldWidth, pane − 28)`).
     {
-        let (field, held) = (omnibox.root.clone(), Rc::downgrade(&stage));
+        let (field, cover, held) = (omnibox.root.clone(), omnibox.cover.clone(), Rc::downgrade(&stage));
         stage.root.connect_get_child_position(move |_, child| {
+            // The cover is the pane's alone over a split (`fitted`: it
+            // keeps to the pane rather than the window).
+            if child == cover.upcast_ref::<gtk::Widget>() {
+                let pane = held.upgrade()?.field_pane()?;
+                return Some(gtk::gdk::Rectangle::new(
+                    pane.x() as i32,
+                    pane.y() as i32,
+                    pane.width() as i32,
+                    pane.height() as i32,
+                ));
+            }
             if child != field.upcast_ref::<gtk::Widget>() {
                 return None;
             }
@@ -1769,7 +1781,7 @@ fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
         paned.set_position(home as i32);
         return;
     };
-    if !side.is_visible() && !shown {
+    if !side.get_visible() && !shown {
         return;
     }
     SLIDING.with(|s| s.set(true));
@@ -1777,7 +1789,7 @@ fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
     // width unless it may shrink it: while the column slides it may, and
     // the pull-to-resize behaviour comes back when it lands.
     paned.set_shrink_start_child(true);
-    if !side.is_visible() {
+    if !side.get_visible() {
         paned.set_position(0);
         side.set_visible(true);
     }

@@ -233,6 +233,8 @@ popover.menu contents { border-radius: 10px; }
   box-shadow: inset 0 0 0 1px @search_hairline;
 }
 /* SplitView's PaneQuestionCard: what a page of the pair asked, over it alone. */
+.field-cover { background: alpha(@search_ground, 0.74); }
+.field-cover.hides { background: @search_ground; }
 .pane-open-tabs { padding: 0 12px; }
 .pane-open-tabs-head { font-size: 11.5px; color: @search_muted; padding: 0 10px 4px 10px; }
 .pane-open-tab { min-height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; color: alpha(@search_ink, 0.75); }
