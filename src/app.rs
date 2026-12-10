@@ -78,6 +78,9 @@ pub fn run() {
         // The key that raises the field from any app, asked of the desktop's
         // GlobalShortcuts portal (HotKey.swift, upstream's Launcher.start).
         crate::hot_key::start();
+        // Not upstream: what held the window, written down when Hyprland
+        // would call it not responding (stall.rs).
+        crate::stall::start();
     });
     app.connect_activate(move |app| {
         if let Some(w) = app.active_window() {
@@ -166,6 +169,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             w.browser.open(Some(&arg), false);
         }
         "wait" => delay = arg.parse().unwrap_or(1.0),
+        // Holds the main thread, as a stall would (stall.rs's probe).
+        "block" => std::thread::sleep(std::time::Duration::from_secs_f64(arg.parse().unwrap_or(3.0))),
         "cmd" => {
             let _ =
                 gtk::prelude::WidgetExt::activate_action(&w.window, &format!("win.{arg}"), None);

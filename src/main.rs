@@ -140,6 +140,7 @@ mod space_swipe;
 mod spaces;
 mod spaces_export;
 mod split;
+mod stall;
 mod split_tab_item;
 mod stage;
 mod status_line;

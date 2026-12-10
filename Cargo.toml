@@ -45,4 +45,5 @@ webkit6 = { version = "0.6.1", features = ["v2_50"] }
 lto = "fat"
 codegen-units = 1
 panic = "abort"
-strip = true
+# Function names kept (not debug info): stall.rs's stacks can name them.
+strip = "debuginfo"
