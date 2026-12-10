@@ -207,9 +207,14 @@ fn one(browser: &BrowserRef, tab: &TabRef) -> gtk::Widget {
         row.append(&away);
         let hover = gtk::EventControllerMotion::new();
         let a = away.clone();
-        hover.connect_enter(move |_, _, _| a.set_visible(true));
+        // Comes and goes by its opacity, on quick (PlayerRow's `.transition(.opacity)`).
+        hover.connect_enter(move |_, _, _| {
+            crate::motion_run::fade_visible(&a, true, crate::design::motion::quick_curve())
+        });
         let a = away.clone();
-        hover.connect_leave(move |_| a.set_visible(false));
+        hover.connect_leave(move |_| {
+            crate::motion_run::fade_visible(&a, false, crate::design::motion::quick_curve())
+        });
         row.add_controller(hover);
     }
     let t = tab.clone();
