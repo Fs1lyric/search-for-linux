@@ -128,7 +128,7 @@ pub fn clear() {
             bus.signal_unsubscribe(id);
         }
         if let Some(session) = session {
-            let _ = bus.call_sync(
+            bus.call(
                 Some(PORTAL),
                 &session,
                 "org.freedesktop.portal.Session",
@@ -138,6 +138,7 @@ pub fn clear() {
                 gio::DBusCallFlags::NONE,
                 2000,
                 gio::Cancellable::NONE,
+                |_| {},
             );
         }
     }
@@ -240,22 +241,24 @@ fn create_session(bus: &gio::DBusConnection) {
         },
     );
     STATE.with(|s| s.borrow_mut().watching.push(id));
-    if bus
-        .call_sync(
-            Some(PORTAL),
-            PATH,
-            SHORTCUTS,
-            "CreateSession",
-            Some(&(options.to_variant(),).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            5000,
-            gio::Cancellable::NONE,
-        )
-        .is_err()
-    {
-        refuse("This desktop has no key to give (no GlobalShortcuts portal)");
-    }
+    // Asked without waiting: the portal can take seconds to answer, and a
+    // window that waits on it is one Hyprland calls not responding.
+    bus.call(
+        Some(PORTAL),
+        PATH,
+        SHORTCUTS,
+        "CreateSession",
+        Some(&(options.to_variant(),).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        5000,
+        gio::Cancellable::NONE,
+        |answer| {
+            if answer.is_err() {
+                refuse("This desktop has no key to give (no GlobalShortcuts portal)");
+            }
+        },
+    );
 }
 
 /// The shortcuts this session asks for: one, named `launcher`, with the
@@ -281,22 +284,24 @@ fn bind(bus: &gio::DBusConnection, session: &str) {
         gtk::glib::variant::ObjectPath::try_from(session.to_string())
             .unwrap_or_else(|_| gtk::glib::variant::ObjectPath::try_from("/").unwrap()),
     );
-    if bus
-        .call_sync(
-            Some(PORTAL),
-            PATH,
-            SHORTCUTS,
-            "BindShortcuts",
-            Some(&(session_path, shortcuts(&combo), "", options.to_variant()).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            5000,
-            gio::Cancellable::NONE,
-        )
-        .is_err()
-    {
-        refuse("The desktop wouldn’t bind the key");
-    }
+    // Without waiting, as CreateSession: a portal that asks the user
+    // first answers only when they have.
+    bus.call(
+        Some(PORTAL),
+        PATH,
+        SHORTCUTS,
+        "BindShortcuts",
+        Some(&(session_path, shortcuts(&combo), "", options.to_variant()).to_variant()),
+        None,
+        gio::DBusCallFlags::NONE,
+        60_000,
+        gio::Cancellable::NONE,
+        |answer| {
+            if answer.is_err() {
+                refuse("The desktop wouldn’t bind the key");
+            }
+        },
+    );
 }
 
 /// Once, at launch: the key follows the switch and the key chosen
