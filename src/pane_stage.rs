@@ -826,7 +826,9 @@ impl PaneStage {
             if let Some(host) = host.filter(|_| show) {
                 label.set_text(host.strip_prefix("www.").unwrap_or(&host));
             }
-            label.set_visible(show);
+            // In and out by its opacity, on quick (SplitView's `whose`,
+            // `.transition(.opacity)` under `.animation(Motion.quick, value: hovered)`).
+            crate::motion_run::fade_visible(&label, show, crate::design::motion::quick_curve());
         }
     }
 
