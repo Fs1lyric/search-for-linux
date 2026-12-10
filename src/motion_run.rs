@@ -143,8 +143,11 @@ fn grown(from: f64, progress: f64) -> f64 {
 /// The fraction of the way in a view already is, so a transition reversed
 /// mid-flight carries on from where it stands rather than jumping to the
 /// end. Opacity travels with the move and the scale, so it is the fraction.
+/// Whether a view is shown is read off its own switch (`get_visible`), never
+/// `is_visible`, which is its parents' too: before the window is on screen
+/// every view reads as hidden, and a view put away then was left up.
 fn standing(widget: &gtk::Widget, shown: bool) -> f64 {
-    if !widget.is_visible() {
+    if !widget.get_visible() {
         return if shown { 0.0 } else { 1.0 };
     }
     widget.opacity().clamp(0.0, 1.0)
@@ -213,7 +216,7 @@ where
         return;
     }
     let from = standing(widget, shown);
-    if !widget.is_visible() {
+    if !widget.get_visible() {
         if !shown {
             return;
         }
@@ -266,7 +269,7 @@ pub fn quick_opacity(widget: &impl IsA<gtk::Widget>, to: f64) {
 /// Fade from the current presentation value so reversing never flashes.
 pub fn fade_visible(widget: &impl IsA<gtk::Widget>, shown: bool, curve: Option<Curve>) {
     let widget = widget.as_ref();
-    if !widget.is_visible() {
+    if !widget.get_visible() {
         if !shown {
             return;
         }
@@ -292,7 +295,7 @@ pub fn fade_visible(widget: &impl IsA<gtk::Widget>, shown: bool, curve: Option<C
 /// contents are thrown away on close cannot be taken apart until then.
 pub fn fade_out_then(widget: &impl IsA<gtk::Widget>, curve: Option<Curve>, after: impl Fn() + 'static) {
     let widget = widget.as_ref();
-    if curve.is_none() || !widget.is_visible() {
+    if curve.is_none() || !widget.get_visible() {
         widget.set_visible(false);
         widget.set_opacity(1.0);
         after();
@@ -817,5 +820,26 @@ mod tests {
             assert!(now >= last, "ease-out went backwards at {i}ms");
             last = now;
         }
+    }
+
+    /// A view put away while its window isn't on screen yet stays away once
+    /// the window comes: the field shown, then hidden as the session came
+    /// back, stood over the restored page (`is_visible` is the parents'
+    /// too, and an unshown window made it read as already hidden).
+    #[test]
+    fn a_view_hidden_before_its_window_shows_stays_hidden() {
+        crate::move_picked::tests::on_webkit(|| {
+            let window = gtk::Window::new();
+            let field = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            window.set_child(Some(&field));
+            let curve = crate::design::motion::settle_curve();
+            show_scaled(&field, true, 0.98, Anchor::Top, curve);
+            show_scaled(&field, false, 0.98, Anchor::Top, curve);
+            assert!(!field.get_visible(), "put away");
+            fade_visible(&field, true, curve);
+            fade_visible(&field, false, curve);
+            assert!(!field.get_visible(), "faded away too");
+            window.destroy();
+        });
     }
 }

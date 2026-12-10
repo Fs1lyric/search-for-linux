@@ -903,7 +903,7 @@ impl PaneStage {
             let frame = frames.get(index).copied().unwrap_or((0, 0, 0, 0));
             let visible =
                 index < count && shown(index, count, width, immersed, focused) && frame.2 > 0;
-            if slot.is_visible() != visible {
+            if slot.get_visible() != visible {
                 slot.set_visible(visible);
             }
             if visible {
@@ -912,7 +912,7 @@ impl PaneStage {
         }
         for (index, line) in lines.iter().enumerate() {
             let on = used.get(index).copied().unwrap_or(false);
-            if line.is_visible() != on {
+            if line.get_visible() != on {
                 line.set_visible(on);
             }
         }
@@ -1180,7 +1180,7 @@ impl PaneStage {
             return None;
         }
         for (index, line) in self.dividers.borrow().iter().enumerate() {
-            if !line.is_visible() {
+            if !line.get_visible() {
                 continue;
             }
             // A little either side of the seven points, as the pointer's

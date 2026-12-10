@@ -1044,7 +1044,7 @@ impl Map {
         } else {
             out.push((self.here.clone(), (0, mine, width, height)));
         }
-        if self.beside.is_visible() {
+        if self.beside.get_visible() {
             let beside = if card { shift } else { shift + step * page };
             let place = if across {
                 (beside, 0, width, height)
@@ -1062,7 +1062,7 @@ impl Map {
         let coming = self.browser.space_coming.borrow().clone();
         let card = self.browser.making_space.get();
         let wanted = card || coming.is_some();
-        if wanted != self.beside.is_visible() {
+        if wanted != self.beside.get_visible() {
             while let Some(c) = self.beside.first_child() {
                 self.beside.remove(&c);
             }
