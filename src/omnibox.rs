@@ -152,7 +152,10 @@ impl Omnibox {
                 _ => text,
             };
             *o.ending.borrow_mut() = None;
-            *o.browser.typed.borrow_mut() = typed.clone();
+            let was = o.browser.typed.replace(typed.clone());
+            if was.is_empty() != typed.is_empty() {
+                o.browser.tell(crate::browser::Event::Typed);
+            }
             o.offer(&typed);
         });
 
@@ -352,6 +355,27 @@ impl Omnibox {
         let offered = self.browser.site_offer_for(typed);
         if *self.browser.site_offer.borrow() != offered {
             *self.browser.site_offer.borrow_mut() = offered;
+        }
+        // An empty field (not ⌘K's) offers nothing, or on a new tab the
+        // places you were last, when Settings asks for them (Browser.guess:
+        // `launching && prefs.recentInNewTab ? recentPlaces() : []`). On
+        // the empty page of a pair, the open tabs stand there instead
+        // (SplitView's OpenTabsUntilTyped).
+        if needle.is_empty() {
+            let recent = self.browser.for_new_tab.get()
+                && crate::prefs::with(|p| p.recent_in_new_tab());
+            let offers = if recent { self.browser.recent_places() } else { vec![] };
+            *self.browser.site_offer.borrow_mut() = None;
+            self.picked.set(-1);
+            while let Some(r) = self.list.first_child() {
+                self.list.remove(&r);
+            }
+            *self.offers.borrow_mut() = offers;
+            if let Some(me) = self.me.borrow().upgrade() {
+                me.draw_site_offer();
+            }
+            self.draw_offers();
+            return;
         }
         let (mut offers2, command) = place_offers(&self.browser, typed);
         offers.append(&mut offers2);
@@ -730,6 +754,14 @@ impl Omnibox {
             return;
         }
         if let Some(id) = &s.tab {
+            // From the empty page of a pair, that tab comes into the pair
+            // (Browser.take, submit).
+            if self.browser.fills_pair(id)
+                && let Some(blank) = self.browser.active()
+            {
+                self.browser.fill(&blank.id, id);
+                return;
+            }
             self.browser.end_editing();
             self.browser.select(id);
             return;
@@ -762,9 +794,17 @@ pub fn place_offers(
         return (offers, None);
     }
     if !needle.is_empty() {
+        // From the empty page of a pair, the pages already beside it aren't
+        // offered: they are there (EmptyHalfOpenTabsTests).
+        let beside = browser
+            .active()
+            .filter(|a| a.is_blank())
+            .and_then(|a| browser.split_for(&a.id));
         for t in browser.tabs.borrow().iter() {
             let Some(a) = t.address() else { continue };
-            if browser.active().is_some_and(|x| x.id == t.id) {
+            if browser.active().is_some_and(|x| x.id == t.id)
+                || beside.as_ref().is_some_and(|p| p.contains(&t.id))
+            {
                 continue;
             }
             let findable = format!("{} {}", t.label().to_lowercase(), history::stripped(&a));
