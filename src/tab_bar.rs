@@ -29,7 +29,7 @@ impl TabBar {
         strip.add_css_class("tab-bar");
         let compact = prefs::with(|p| p.compact_strip());
         strip.set_size_request(-1, metrics::strip(compact, false) as i32);
-        strip.append(&crate::lights::controls());
+        strip.append(&crate::lights::controls(6));
         strip.append(&crate::stage::helm(browser));
         let line = crate::address_line::new(browser, BAND, true);
         line.set_valign(gtk::Align::Center);
@@ -49,7 +49,6 @@ impl TabBar {
         held.set_hexpand(true);
         held.set_child(Some(&row));
         strip.append(&held);
-        strip.append(&crate::lights::end_controls());
         let root = gtk::WindowHandle::new();
         root.set_child(Some(&strip));
         let bar = Rc::new(TabBar {

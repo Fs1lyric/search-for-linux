@@ -339,13 +339,12 @@ impl Side {
         band.add_css_class("side-band");
         band.set_size_request(-1, crate::design::metrics::strip(false, true) as i32);
         // The window's buttons in the column's corner (Lights.swift).
-        band.append(&crate::lights::controls());
+        band.append(&crate::lights::controls(10));
         let helm = crate::stage::helm(browser);
         band.append(&helm);
         let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         room.set_hexpand(true);
         band.append(&room);
-        band.append(&crate::lights::end_controls());
         band.append(&crate::lights::stacked());
         let handle = gtk::WindowHandle::new();
         handle.set_child(Some(&band));
@@ -1339,13 +1338,8 @@ impl Side {
         );
         let mut c = self.band.first_child();
         while let Some(w) = c {
-            if w.is::<gtk::WindowControls>() {
-                w.set_visible(
-                    !icons
-                        && !w
-                            .downcast_ref::<gtk::WindowControls>()
-                            .is_some_and(|c| c.is_empty()),
-                );
+            if w.has_css_class("lights") && !w.has_css_class("lights-stacked") {
+                w.set_visible(!icons);
             } else if w.has_css_class("lights-stacked") {
                 w.set_visible(icons);
                 // First in the band: the lights stacked at its top.
@@ -1356,7 +1350,8 @@ impl Side {
             c = w.next_sibling();
         }
         self.helm.set_orientation(o);
-        self.helm.set_margin_start(if icons { 0 } else { 10 });
+        self.helm
+            .set_margin_start(if icons { 0 } else { crate::lights::helm_after() });
         self.helm.set_halign(if icons {
             gtk::Align::Center
         } else {

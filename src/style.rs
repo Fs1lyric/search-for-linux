@@ -190,7 +190,15 @@ window.search.edge { background: @search_ground; }
 .grip { min-width: 9px; background: none; }
 paned.search-paned > separator { min-width: 0; background: none; border: none; box-shadow: none; }
 popover.menu contents { border-radius: 10px; }
-.lights-stacked .light { min-width: 14px; min-height: 14px; padding: 2px; border-radius: 999px; background: alpha(@search_ink, 0.07); color: @search_muted; -gtk-icon-size: 9px; }
+/* Lights.swift: macOS 26's traffic lights, 14 across, a hairline of their
+   own darker colour round each; resting grey with the window behind
+   (Palette.NS.resting) unless the pointer is on them. */
+.lights .light { min-width: 14px; min-height: 14px; padding: 0; margin: 0; border-radius: 999px; border: none; outline: none; box-shadow: inset 0 0 0 0.5px alpha(black, 0.12); }
+.lights .light.close { background: rgb(255,95,87); }
+.lights .light.minimize { background: rgb(254,188,46); }
+.lights .light.zoom { background: rgb(40,200,64); }
+.lights .light:active { filter: brightness(0.82); }
+window:backdrop .lights:not(:hover) .light { background: @search_resting; box-shadow: none; }
 .side.icons .side-foot { padding: 6px 0; }
 .icon-tile { border-radius: 9px; }
 .icon-tile:hover { background: @search_hover; }
