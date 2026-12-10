@@ -38,6 +38,35 @@ pub fn said(address: &str) -> (&str, bool) {
     }
 }
 
+/// SF Symbols' `slider.horizontal.3`, drawn: three rails, each with its
+/// knob, right, left and middle, in the ink of the button it sits in.
+fn sliders() -> gtk::DrawingArea {
+    let d = gtk::DrawingArea::new();
+    d.set_content_width(22);
+    d.set_content_height(22);
+    d.set_draw_func(|d, cr, w, h| {
+        let c = d.color();
+        cr.set_source_rgba(
+            c.red() as f64,
+            c.green() as f64,
+            c.blue() as f64,
+            c.alpha() as f64,
+        );
+        let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+        let half = 5.5;
+        cr.set_line_width(1.2);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        for (dy, knob) in [(-3.5, 2.2), (0.0, -2.2), (3.5, 0.6)] {
+            cr.move_to(cx - half, cy + dy);
+            cr.line_to(cx + half, cy + dy);
+            let _ = cr.stroke();
+            cr.arc(cx + knob, cy + dy, 1.7, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+        }
+    });
+    d
+}
+
 /// The line, kept up to date with the tab in front and shown only while the
 /// setting asks for it. `height` is a tab's height in the column; the row's
 /// across the top. `across`: before the tabs across the top (fixed width).
@@ -69,11 +98,14 @@ pub fn new(browser: &BrowserRef, height: i32, across: bool) -> gtk::Widget {
     // `toggle`): a click shows the card for the tab in front, hung off the
     // button, and the button again puts it away. The card is a popover
     // here, so GTK's own autohide does the rest.
-    let card = gtk::Button::from_icon_name("dialog-information-symbolic");
+    // AddressLine.swift's `button("slider.horizontal.3")`: the glyph 11
+    // across in a plain 22 box, muted.
+    let card = gtk::Button::new();
+    card.set_child(Some(&sliders()));
     card.add_css_class("flat");
     card.add_css_class("address-card");
     card.set_valign(gtk::Align::Center);
-    card.set_tooltip_text(Some("Site Information"));
+    card.set_tooltip_text(Some("Site Settings"));
     let b = Rc::downgrade(browser);
     let anchor = card.clone();
     card.connect_clicked(move |_| {
@@ -108,10 +140,16 @@ pub fn new(browser: &BrowserRef, height: i32, across: bool) -> gtk::Widget {
                 .unwrap_or_default();
             let (s, empty) = said(&address);
             text.set_text(s);
-            card.set_visible(
-                b.active()
-                    .is_some_and(|t| crate::site_card::offers_site_information(&t)),
-            );
+            let carded = b
+                .active()
+                .is_some_and(|t| crate::site_card::offers_site_information(&t));
+            card.set_visible(carded);
+            // The line's own padding after the button is 4, not 10.
+            if carded {
+                line.add_css_class("carded");
+            } else {
+                line.remove_css_class("carded");
+            }
             if empty {
                 line.add_css_class("empty");
             } else {

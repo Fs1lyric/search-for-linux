@@ -43,8 +43,14 @@ window.search.edge { background: @search_ground; }
 .side { background: transparent; padding: 0 10px 0 10px; }
 .side-band { min-height: 52px; }
 .side-foot { padding: 6px 0 10px 0; }
-.address-line { background: @greys_frame_hover; border-radius: 9px; padding: 0 10px; font-size: 12px; color: @greys_frame_muted; }
-.address-line.empty { color: @greys_frame_faint; }
+/* AddressLine.swift: the address in Palette.muted (faint when there is
+   none) on greys.hover, and the site card's button a plain 22 box, the
+   line's own padding 4 after it. */
+.address-line { background: @greys_frame_hover; border-radius: 9px; padding: 0 10px; font-size: 12px; color: @search_muted; }
+.address-line.empty { color: @search_faint; }
+.address-line.carded { padding-right: 4px; }
+.address-card { min-width: 22px; min-height: 22px; padding: 0; margin: 0; border-radius: 6px; background: none; box-shadow: none; color: @search_muted; }
+.address-card:hover { background: alpha(@search_ink, 0.06); }
 .unread-badge { background: rgb(237,61,54); color: white; border-radius: 99px; padding: 0 2px; box-shadow: 0 0 0 1.5px @greys_frame_hover; }
 .tab-shortcut-number { font-size: 11px; font-weight: 500; font-feature-settings: "tnum"; color: alpha(@search_ink, 0.65); }
 .tab-lift { background: @search_ground; border: 1px solid @search_hairline; border-radius: 9px; padding: 0 9px; font-size: 12px; color: @search_ink; box-shadow: 0 4px 12px alpha(black, 0.18); }
@@ -85,7 +91,7 @@ window.search.edge { background: @search_ground; }
 .keep-clear { font-size: 11px; color: @greys_frame_muted; }
 .keep-clear .keep-arrow { font-size: 8px; font-weight: 600; }
 .pin.live .pin-letter { color: @search_ink; }
-.tab-row { padding: 0 6px 0 10px; border-radius: 9px; }
+.tab-row { padding: 0 7px 0 10px; border-radius: 9px; }
 .tab-row:hover { background: @greys_frame_hover; }
 .tab-row.live { background: @greys_frame_wash; }
 .tab-row.dim { opacity: 0.45; }
@@ -96,6 +102,7 @@ window.search.edge { background: @search_ground; }
 .group-heading .group-name { font-size: 12.5px; font-weight: 500; }
 .group-heading .group-chevron { -gtk-icon-size: 9px; }
 .tab-title { font-size: 12.5px; color: @greys_frame_muted; }
+.tab-row:hover .tab-title { color: alpha(@search_ink, 0.7); }
 .tab-row.live .tab-title { color: @search_ink; }
 .new-tab .tab-title, .new-tab .plus { color: @greys_frame_faint; }
 .new-tab:hover .tab-title, .new-tab:hover .plus { color: @greys_frame_muted; }
