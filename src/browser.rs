@@ -694,6 +694,24 @@ impl Browser {
         tab
     }
 
+    /// The page in this tab, if it is showing one and the page isn't open
+    /// in a tab of its own; otherwise as show_page (Browser.lead).
+    pub fn lead(&self, page: &crate::internal_pages::InternalPage) {
+        let here = self
+            .active()
+            .filter(|t| !t.is_blank() && self.page_tab(page.kind).is_none());
+        let Some(here) = here else {
+            self.show_page(page);
+            return;
+        };
+        // As show_page does: the list read before the page is drawn.
+        if page.kind == crate::internal_pages::Kind::Passwords {
+            crate::passwords_panel::relist();
+        }
+        here.go(&page.url());
+        self.save_soon();
+    }
+
     /// The page's tab closed, as Ctrl+W would close it.
     #[allow(dead_code)]
     pub fn put_away(&self, kind: crate::internal_pages::Kind) {
@@ -4099,7 +4117,10 @@ impl Browser {
         self.detach(tab);
         destination.receive(tab);
         crate::windows::show(&destination);
-        self.announce(&format!("Moved to {}", crate::windows::name_of(&destination)));
+        self.announce(&format!(
+            "Moved to {}",
+            crate::windows::name_of(&destination)
+        ));
         self.save_now();
         true
     }

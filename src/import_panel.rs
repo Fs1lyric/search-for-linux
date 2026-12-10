@@ -252,14 +252,27 @@ fn ring(from: f64, to: f64) -> gtk::DrawingArea {
         let r = f64::from(w.min(h)) / 2.0;
         cr.set_source_rgba(c.0, c.1, c.2, c.3);
         cr.set_line_width(width);
-        cr.arc(f64::from(w) / 2.0, f64::from(h) / 2.0, (r - width / 2.0).max(0.0), 0.0, std::f64::consts::TAU);
+        cr.arc(
+            f64::from(w) / 2.0,
+            f64::from(h) / 2.0,
+            (r - width / 2.0).max(0.0),
+            0.0,
+            std::f64::consts::TAU,
+        );
         let _ = cr.stroke();
     });
     if from != to {
-        crate::motion_run::run(&area, "ring", crate::design::motion::settle_curve(), from, to, move |a, v| {
-            t.set(v);
-            a.queue_draw();
-        });
+        crate::motion_run::run(
+            &area,
+            "ring",
+            crate::design::motion::settle_curve(),
+            from,
+            to,
+            move |a, v| {
+                t.set(v);
+                a.queue_draw();
+            },
+        );
     }
     area
 }
@@ -297,6 +310,25 @@ impl Default for Wants {
     }
 }
 
+/// What a bring said, and whether bookmarks landed (ImportPanel's
+/// `brought` and `marksLanded`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Brought {
+    pub said: Vec<Said>,
+    pub marks_landed: bool,
+}
+
+/// The pills of the foot once something was brought: the bar is offered
+/// only when bookmarks have just arrived and it is off (ImportPanel's foot).
+pub fn foot_after(marks_landed: bool, bar_on: bool) -> Vec<&'static str> {
+    let mut pills = vec!["Show bookmarks"];
+    if marks_landed && !bar_on {
+        pills.push("Show the bookmarks bar");
+    }
+    pills.push("Show passwords");
+    pills
+}
+
 /// One line of what came of it, as the foot says it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Said {
@@ -313,9 +345,10 @@ pub fn bring(
     profile: Option<&str>,
     wants: Wants,
     seen: &Preview,
-) -> Vec<Said> {
+) -> Brought {
     let mut said: Vec<Said> = vec![];
     let mut added = Added::default();
+    let mut marks_landed = false;
 
     // A kind it has none of isn't read at all: no keyring question for a
     // browser with no passwords.
@@ -323,7 +356,9 @@ pub fn bring(
         said.push(take_passwords(which, profile, &mut added));
     }
     if wants.bookmarks && seen.bookmarks > 0 {
-        said.push(take_bookmarks(which, profile, &mut added));
+        let (line, landed) = take_bookmarks(which, profile, &mut added);
+        marks_landed = landed;
+        said.push(line);
     }
     if wants.history && seen.places > 0 {
         said.push(take_history(which, profile, &mut added));
@@ -342,7 +377,7 @@ pub fn bring(
     } else {
         crate::import_record::note(which.name(), added);
     }
-    said
+    Brought { said, marks_landed }
 }
 
 fn take_passwords(which: &Which, profile: Option<&str>, added: &mut Added) -> Said {
@@ -432,7 +467,9 @@ fn take_passwords(which: &Which, profile: Option<&str>, added: &mut Added) -> Sa
     }
 }
 
-fn take_bookmarks(which: &Which, profile: Option<&str>, added: &mut Added) -> Said {
+/// The line it says, and whether any bookmarks are here now, new or
+/// already (`added + already > 0`).
+fn take_bookmarks(which: &Which, profile: Option<&str>, added: &mut Added) -> (Said, bool) {
     let nodes = match which {
         Which::Chromium(source) => crate::import_chromium::bookmarks(source, profile),
         Which::Mozilla(_) => match folder_of(which, profile) {
@@ -442,15 +479,17 @@ fn take_bookmarks(which: &Which, profile: Option<&str>, added: &mut Added) -> Sa
     };
     let (kept, already) = crate::bookmarks::with(|m| m.take(nodes, which.name()));
     added.bookmarks += kept as i64;
+    let landed = kept + already > 0;
     let already = if already > 0 {
         format!(" ({} already here)", thousands(already))
     } else {
         String::new()
     };
-    Said {
+    let said = Said {
         ok: kept > 0,
         text: counted(kept, "bookmark") + &already,
-    }
+    };
+    (said, landed)
 }
 
 fn take_history(which: &Which, profile: Option<&str>, added: &mut Added) -> Said {
@@ -592,6 +631,9 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
     let profile: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let wants = Rc::new(Cell::new(Wants::default()));
     let bringing = Rc::new(Cell::new(false));
+    // What came of the last bring; cleared when another browser or profile
+    // is picked (ImportPanel's `brought`).
+    let brought: Rc<RefCell<Option<Brought>>> = Rc::new(RefCell::new(None));
 
     column.append(&plate::caption("On this computer"));
     let list = plate::card();
@@ -628,11 +670,12 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
         let (list, options, answers, feet) =
             (list.clone(), options.clone(), answers.clone(), feet.clone());
         let ringed = ringed.clone();
-        let (picked, profile, wants, bringing) = (
+        let (picked, profile, wants, bringing, brought) = (
             picked.clone(),
             profile.clone(),
             wants.clone(),
             bringing.clone(),
+            brought.clone(),
         );
         let (browser, sources, again) = (browser.clone(), sources.clone(), again.clone());
         Rc::new(move || {
@@ -644,6 +687,9 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
             empty(&list);
             empty(&options);
             empty(&feet);
+            if brought.borrow().is_none() {
+                empty(&answers);
+            }
             let now = picked.borrow().clone();
             let chosen = profile.borrow().clone();
             let seen = preview(&now, chosen.as_deref());
@@ -676,12 +722,13 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                 };
                 row.prepend(&ring(from, to));
                 let click = gtk::GestureClick::new();
-                let (picked, profile, source, again, bringing) = (
+                let (picked, profile, source, again, bringing, brought) = (
                     picked.clone(),
                     profile.clone(),
                     source.clone(),
                     again.clone(),
                     bringing.clone(),
+                    brought.clone(),
                 );
                 click.connect_released(move |_, _, _, _| {
                     if bringing.get() {
@@ -689,6 +736,7 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                     }
                     *picked.borrow_mut() = source.clone();
                     *profile.borrow_mut() = None;
+                    *brought.borrow_mut() = None;
                     again();
                 });
                 row.add_controller(click);
@@ -730,8 +778,14 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                     .map(|i| i + 1)
                     .unwrap_or(0);
                 choose.set_selected(at as u32);
-                let (profile, folders, again) = (profile.clone(), folders.clone(), again.clone());
+                let (profile, folders, again, brought) = (
+                    profile.clone(),
+                    folders.clone(),
+                    again.clone(),
+                    brought.clone(),
+                );
                 choose.connect_selected_notify(move |d| {
+                    *brought.borrow_mut() = None;
                     let at = d.selected() as usize;
                     *profile.borrow_mut() = (at > 0).then(|| {
                         folders[at - 1]
@@ -809,7 +863,8 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                 // Upstream's Switch, its knob on settle; one it has none of
                 // off, out of reach and faint (ImportPanel's
                 // `Switch(on: .constant(false)).disabled(true).opacity(0.4)`).
-                let (wants, title_owned, slot) = (wants.clone(), title.to_string(), bring_slot.clone());
+                let (wants, title_owned, slot) =
+                    (wants.clone(), title.to_string(), bring_slot.clone());
                 let (seen, keeps) = (seen.clone(), now.keeps_spaces());
                 let switch = crate::switch::switch(on && can, move |active| {
                     let mut w = wants.get();
@@ -837,10 +892,37 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
             }
             options.append(&card);
 
-            // The foot.
+            // The foot: once something came, where to see it; until then,
+            // Bring them in. The Arc offer under what came (arcLanded) is
+            // left out: it follows only Arc's own spaces, and Arc has no
+            // Linux build to bring them from (ImportArc.sessionRepeatsSpaces).
+            let landed = brought.borrow().as_ref().map(|b| b.marks_landed);
+            if let Some(marks_landed) = landed {
+                let bar_on = crate::prefs::with(|p| p.bookmarks_bar());
+                for name in foot_after(marks_landed, bar_on) {
+                    let (browser, again) = (browser.clone(), again.clone());
+                    feet.append(&plate::pill(name, false, move || {
+                        use crate::internal_pages::{InternalPage, Kind};
+                        match name {
+                            "Show bookmarks" => {
+                                browser.lead(&InternalPage::new(Kind::Bookmarks, None))
+                            }
+                            "Show passwords" => {
+                                browser.lead(&InternalPage::new(Kind::Passwords, None))
+                            }
+                            _ => {
+                                // The bar comes in above the page, where it
+                                // is seen; the pill goes once it is on.
+                                crate::prefs::with(|p| p.set_bookmarks_bar(true));
+                                again();
+                            }
+                        }
+                    }));
+                }
+            }
             let can_bring = anything(wants.get(), &seen, now.keeps_spaces());
             let bring_in = {
-                let (browser, picked, profile, wants, bringing, answers, again) = (
+                let (browser, picked, profile, wants, bringing, answers, again, brought) = (
                     browser.clone(),
                     picked.clone(),
                     profile.clone(),
@@ -848,19 +930,22 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                     bringing.clone(),
                     answers.clone(),
                     again.clone(),
+                    brought.clone(),
                 );
                 let seen = seen.clone();
                 plate::pill("Bring them in", true, move || {
                     if bringing.replace(true) {
                         return;
                     }
-                    let said = bring(
+                    let came = bring(
                         &browser,
                         &picked.borrow().clone(),
                         profile.borrow().as_deref(),
                         wants.get(),
                         &seen,
                     );
+                    let said = came.said.clone();
+                    *brought.borrow_mut() = Some(came);
                     bringing.set(false);
                     while let Some(c) = answers.first_child() {
                         answers.remove(&c);
@@ -896,7 +981,9 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
             };
             bring_in.set_sensitive(can_bring && !bringing.get());
             *bring_slot.borrow_mut() = Some(bring_in.downgrade());
-            feet.append(&bring_in);
+            if landed.is_none() {
+                feet.append(&bring_in);
+            }
             let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             spring.set_hexpand(true);
             feet.append(&spring);
@@ -925,7 +1012,11 @@ thread_local! {
 
 pub fn cancel_all_file_imports() {
     FILE_IMPORTS.with(|imports| {
-        for control in imports.borrow_mut().drain(..).filter_map(|job| job.upgrade()) {
+        for control in imports
+            .borrow_mut()
+            .drain(..)
+            .filter_map(|job| job.upgrade())
+        {
             control.cancel();
         }
     });
@@ -941,60 +1032,55 @@ pub fn choose_file(browser: &crate::browser::BrowserRef, done: impl Fn() + Clone
         .find(|window| Rc::ptr_eq(&window.browser, browser))
         .map(|window| window.window.clone());
     let browser = browser.clone();
-    chooser.open(
-        window.as_ref(),
-        gtk::gio::Cancellable::NONE,
-        {
-            let window = window.clone();
-            move |answer| {
-                let Ok(file) = answer else { return };
-                let Some(path) = file.path() else { return };
+    chooser.open(window.as_ref(), gtk::gio::Cancellable::NONE, {
+        let window = window.clone();
+        move |answer| {
+            let Ok(file) = answer else { return };
+            let Some(path) = file.path() else { return };
 
-                let dialog = gtk::Dialog::builder()
-                    .title("Bringing in from a file…")
-                    .modal(true)
-                    .destroy_with_parent(true)
-                    .build();
-                dialog.set_transient_for(window.as_ref());
-                dialog.add_button("Cancel", gtk::ResponseType::Cancel);
-                let control = Arc::new(crate::import_file::Control::default());
-                FILE_IMPORTS.with(|imports| {
-                    let mut imports = imports.borrow_mut();
-                    imports.retain(|job| job.strong_count() > 0);
-                    imports.push(Arc::downgrade(&control));
-                });
-                let cancel = control.clone();
-                dialog.connect_response(move |dialog, _| {
-                    cancel.cancel();
-                    dialog.set_response_sensitive(gtk::ResponseType::Cancel, false);
-                    dialog.set_title(Some("Cancelling…"));
-                });
-                let cancel = control.clone();
-                dialog.connect_destroy(move |_| cancel.cancel());
-                dialog.present();
+            let dialog = gtk::Dialog::builder()
+                .title("Bringing in from a file…")
+                .modal(true)
+                .destroy_with_parent(true)
+                .build();
+            dialog.set_transient_for(window.as_ref());
+            dialog.add_button("Cancel", gtk::ResponseType::Cancel);
+            let control = Arc::new(crate::import_file::Control::default());
+            FILE_IMPORTS.with(|imports| {
+                let mut imports = imports.borrow_mut();
+                imports.retain(|job| job.strong_count() > 0);
+                imports.push(Arc::downgrade(&control));
+            });
+            let cancel = control.clone();
+            dialog.connect_response(move |dialog, _| {
+                cancel.cancel();
+                dialog.set_response_sensitive(gtk::ResponseType::Cancel, false);
+                dialog.set_title(Some("Cancelling…"));
+            });
+            let cancel = control.clone();
+            dialog.connect_destroy(move |_| cancel.cancel());
+            dialog.present();
 
-                gtk::glib::spawn_future_local(async move {
-                    let worker = control.clone();
-                    let result = gtk::gio::spawn_blocking(move || {
-                        crate::import_file::read(&path, &worker)
-                    })
-                    .await;
-                    let said = if control.is_cancelled() {
-                        "Import cancelled".to_string()
-                    } else {
-                        match result {
-                            Ok(Ok(found)) => take_file(&browser, found),
-                            Ok(Err(crate::import_file::Error::Cancelled)) => "Import cancelled".into(),
-                            _ => "That file couldn't be read".into(),
-                        }
-                    };
-                    dialog.destroy();
-                    browser.announce(&said);
-                    done();
-                });
-            }
-        },
-    );
+            gtk::glib::spawn_future_local(async move {
+                let worker = control.clone();
+                let result =
+                    gtk::gio::spawn_blocking(move || crate::import_file::read(&path, &worker))
+                        .await;
+                let said = if control.is_cancelled() {
+                    "Import cancelled".to_string()
+                } else {
+                    match result {
+                        Ok(Ok(found)) => take_file(&browser, found),
+                        Ok(Err(crate::import_file::Error::Cancelled)) => "Import cancelled".into(),
+                        _ => "That file couldn't be read".into(),
+                    }
+                };
+                dialog.destroy();
+                browser.announce(&said);
+                done();
+            });
+        }
+    });
 }
 
 /// What a file held, brought in as a browser's own things are.
@@ -1062,17 +1148,72 @@ mod tests {
     }
 
     #[test]
+    fn after_a_bring_the_foot_leads_to_what_came() {
+        // ImportPanel's foot once brought: the bar is offered only when
+        // bookmarks landed and it is off.
+        assert_eq!(
+            foot_after(true, false),
+            ["Show bookmarks", "Show the bookmarks bar", "Show passwords"]
+        );
+        assert_eq!(foot_after(true, true), ["Show bookmarks", "Show passwords"]);
+        assert_eq!(
+            foot_after(false, false),
+            ["Show bookmarks", "Show passwords"]
+        );
+    }
+
+    #[test]
     fn bringing_needs_a_kind_wanted_that_it_has() {
-        let seen = Preview { bookmarks: 3, ..Preview::default() };
-        let none = Wants { passwords: false, bookmarks: false, history: false, tabs: false, spaces: false };
+        let seen = Preview {
+            bookmarks: 3,
+            ..Preview::default()
+        };
+        let none = Wants {
+            passwords: false,
+            bookmarks: false,
+            history: false,
+            tabs: false,
+            spaces: false,
+        };
         assert!(!anything(none, &seen, false));
-        assert!(anything(Wants { bookmarks: true, ..none }, &seen, false));
+        assert!(anything(
+            Wants {
+                bookmarks: true,
+                ..none
+            },
+            &seen,
+            false
+        ));
         // History wanted, none there: nothing to bring.
-        assert!(!anything(Wants { history: true, ..none }, &seen, false));
+        assert!(!anything(
+            Wants {
+                history: true,
+                ..none
+            },
+            &seen,
+            false
+        ));
         // Pins count only from a browser that keeps spaces.
-        let pins = Preview { pins: 2, ..Preview::default() };
-        assert!(!anything(Wants { spaces: true, ..none }, &pins, false));
-        assert!(anything(Wants { spaces: true, ..none }, &pins, true));
+        let pins = Preview {
+            pins: 2,
+            ..Preview::default()
+        };
+        assert!(!anything(
+            Wants {
+                spaces: true,
+                ..none
+            },
+            &pins,
+            false
+        ));
+        assert!(anything(
+            Wants {
+                spaces: true,
+                ..none
+            },
+            &pins,
+            true
+        ));
     }
 
     #[test]

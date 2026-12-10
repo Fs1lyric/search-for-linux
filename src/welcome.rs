@@ -171,7 +171,12 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
         let travel = Rc::new(Cell::new(0));
         let offset = travel.clone();
         pages.connect_get_child_position(move |overlay, _| {
-            Some(gtk::gdk::Rectangle::new(-offset.get(), 0, overlay.width(), overlay.height()))
+            Some(gtk::gdk::Rectangle::new(
+                -offset.get(),
+                0,
+                overlay.width(),
+                overlay.height(),
+            ))
         });
         Rc::new(move || {
             while let Some(c) = foot.first_child() {
@@ -191,27 +196,39 @@ pub fn panel(browser: &crate::browser::BrowserRef) -> gtk::Widget {
             };
             crate::motion_run::cancel(&pages, "page");
             while let Some(c) = pages.last_child() {
-                if pages.child().as_ref() == Some(&c) { break; }
+                if pages.child().as_ref() == Some(&c) {
+                    break;
+                }
                 pages.remove_overlay(&c);
             }
             let old = pages.child();
             pages.set_child(Some(&page));
             let before = last_page.replace(state.page.get());
-            if let Some(old) = old && before != state.page.get() {
+            if let Some(old) = old
+                && before != state.page.get()
+            {
                 let direction = if before < state.page.get() { 1.0 } else { -1.0 };
                 old.set_can_target(false);
                 pages.add_overlay(&old);
                 let incoming = crate::motion_run::Transform::new(&page);
                 let travel = travel.clone();
-                crate::motion_run::run(&pages, "page", crate::design::motion::glide_curve(), 0.0, 1.0,
+                crate::motion_run::run(
+                    &pages,
+                    "page",
+                    crate::design::motion::glide_curve(),
+                    0.0,
+                    1.0,
                     move |pages, value| {
                         incoming.translate(40.0 * direction * (1.0 - value), 0.0);
                         travel.set((40.0 * direction * value).round() as i32);
                         old.set_opacity((1.0 - value).clamp(0.0, 1.0));
                         page.set_opacity(value.clamp(0.0, 1.0));
                         pages.queue_allocate();
-                        if value == 1.0 { pages.remove_overlay(&old); }
-                    });
+                        if value == 1.0 {
+                            pages.remove_overlay(&old);
+                        }
+                    },
+                );
             }
             for piece in foot_pieces(&state, &root, redraw.clone()) {
                 foot.append(&piece);
@@ -482,7 +499,8 @@ fn bring_all(
             spaces: false,
         },
         seen,
-    );
+    )
+    .said;
     state.bringing.set(false);
     // Upstream calls browser.relist() here; the panels in this port
     // listen for what a bring added and draw themselves again.
@@ -518,8 +536,14 @@ fn hold(state: &Rc<State>, redraw: impl Fn() + Clone + 'static) -> gtk::Widget {
     let says = plate::foot_text("Tabs wear", false);
     wear.append(&says);
     // Welcome.swift's Segmented, as Settings' own.
-    let titles: Vec<String> = prefs::Glyph::ALL.iter().map(|g| g.title().to_string()).collect();
-    let on = prefs::Glyph::ALL.iter().position(|g| *g == glyph).unwrap_or(0);
+    let titles: Vec<String> = prefs::Glyph::ALL
+        .iter()
+        .map(|g| g.title().to_string())
+        .collect();
+    let on = prefs::Glyph::ALL
+        .iter()
+        .position(|g| *g == glyph)
+        .unwrap_or(0);
     let again = redraw.clone();
     let row = crate::segmented::segmented("welcome.glyph", &titles, on, false, move |i| {
         let g = prefs::Glyph::ALL[i];
