@@ -164,6 +164,9 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         .map(|(a, b)| (a.to_string(), b.to_string()))
         .unwrap_or((step.clone(), String::new()));
     let mut delay = 0.3;
+    if std::env::var_os("SEARCH_SAY_STEPS").is_some() {
+        eprintln!("STEP {i}: {step}");
+    }
     match kind.as_str() {
         "url" => {
             w.browser.open(Some(&arg), false);

@@ -2,7 +2,7 @@
 //!
 //! Hyprland asks "Application Not Responding" when the window doesn't
 //! answer its ping for a few seconds, which means something held the GTK
-//! thread. A beat is set on that thread four times a second; a thread of
+//! thread. A beat is set on that thread twenty times a second; a thread of
 //! its own looks at it, and when it has been quiet for two seconds it
 //! writes every thread's stack (`eu-stack`, from elfutils) to
 //! `~/.local/state/search-for-linux/stalls.log`, once per stall. The log
@@ -29,9 +29,15 @@ fn now_ms() -> u64 {
 /// Whether a gap since the last beat is a stall, and whether one already
 /// written is over (so the next is written too).
 pub fn judge(gap_ms: u64, written: bool) -> (bool, bool) {
-    if gap_ms >= STALL_MS {
+    judge_at(gap_ms, written, STALL_MS)
+}
+
+/// `judge` against another threshold: probes set `SEARCH_STALL_MS` lower
+/// to catch the short holds that make the window feel heavy.
+pub fn judge_at(gap_ms: u64, written: bool, stall_ms: u64) -> (bool, bool) {
+    if gap_ms >= stall_ms {
         (!written, true)
-    } else if gap_ms < STALL_MS / 2 {
+    } else if gap_ms < stall_ms / 2 {
         (false, false)
     } else {
         (false, written)
@@ -54,18 +60,23 @@ pub fn start() {
         return;
     }
     BEAT.store(now_ms(), Ordering::Relaxed);
-    gtk::glib::timeout_add_local(Duration::from_millis(250), || {
+    gtk::glib::timeout_add_local(Duration::from_millis(50), || {
         BEAT.store(now_ms(), Ordering::Relaxed);
         gtk::glib::ControlFlow::Continue
     });
     let _ = std::thread::Builder::new()
         .name("stall-watch".into())
         .spawn(|| {
+            let stall_ms = std::env::var("SEARCH_STALL_MS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(STALL_MS);
+            let look = Duration::from_millis((stall_ms / 4).clamp(50, 500));
             let mut written = false;
             loop {
-                std::thread::sleep(Duration::from_millis(500));
+                std::thread::sleep(look);
                 let gap = now_ms().saturating_sub(BEAT.load(Ordering::Relaxed));
-                let (write, still) = judge(gap, written);
+                let (write, still) = judge_at(gap, written, stall_ms);
                 if write {
                     dump(gap);
                 }
