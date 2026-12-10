@@ -418,6 +418,22 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 ),
                 None => eprintln!("say seg: none"),
             },
+            // The space dot: the icon it shows, whether a push is running,
+            // and every name it has said beside itself.
+            "dot" => match found(w.window.upcast_ref(), "space-dot") {
+                Some(b) => {
+                    let stack = b.first_child().and_then(|s| s.downcast::<gtk::Stack>().ok());
+                    let name = b.next_sibling().and_then(|l| l.downcast::<gtk::Label>().ok());
+                    eprintln!(
+                        "say dot: showing={} pushing={} name={:?}/{:.2}",
+                        stack.as_ref().and_then(|s| s.visible_child_name()).unwrap_or_default(),
+                        stack.as_ref().is_some_and(|s| s.is_transition_running()),
+                        name.as_ref().map(|l| l.label().to_string()).unwrap_or_default(),
+                        name.as_ref().filter(|l| l.is_visible()).map_or(0.0, |l| l.opacity()),
+                    );
+                }
+                None => eprintln!("say dot: none"),
+            },
             // The first switch on show: on or off, and where its knob stands.
             "sw" => match found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok()) {
                 Some(b) => {
