@@ -373,6 +373,8 @@ paned.split-paned > separator { min-width: 6px; min-height: 6px; background: @se
 .plate-card { background: @search_ground; border-radius: 11px; box-shadow: inset 0 0 0 1px @search_hairline; }
 separator.plate-rule { min-height: 1px; background: @search_hairline; }
 .plate-line { padding: 11px 14px; }
+.import-row { padding: 9px 14px; }
+.import-row:hover { background: @search_hover; }
 .plate-ink { font-size: 13px; color: @search_ink; }
 .plate-detail { font-size: 11.5px; color: @search_muted; }
 .plate-caption { font-size: 11.5px; font-weight: 500; color: @search_muted; }
@@ -468,6 +470,7 @@ const TWEENED: &[&str] = &[
     ".strip-pin",
     ".pin",
     ".plate-row",
+    ".import-row",
     ".plate-pill",
     ".bookmark-row",
     ".side-bookmark",

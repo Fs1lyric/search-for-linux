@@ -223,6 +223,57 @@ pub fn brought_before(record: &crate::import_record::ImportRecord) -> String {
     format!("{what}, {}", day_month(record.date))
 }
 
+/// SourceRow's ring at `t` of the way from left alone (0) to chosen (1):
+/// its stroke, 1.2 to 4.5, and its colour, faint to ink.
+fn ring_look(t: f64, dark: bool) -> (f64, crate::design::Rgba) {
+    let (a, b) = (
+        crate::design::palette::FAINT.get(dark),
+        crate::design::palette::INK.get(dark),
+    );
+    let mix = |x: f64, y: f64| x * (1.0 - t) + y * t;
+    (
+        mix(1.2, 4.5),
+        crate::design::Rgba(mix(a.0, b.0), mix(a.1, b.1), mix(a.2, b.2), mix(a.3, b.3)),
+    )
+}
+
+/// The ring before a browser's name, 14 across, drawn inside its edge
+/// (`Circle().strokeBorder`), moving to `to` on settle from `from`
+/// (ImportPanel's `.animation(Motion.settle, value: pick)`).
+fn ring(from: f64, to: f64) -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(14);
+    area.set_content_height(14);
+    area.set_valign(gtk::Align::Center);
+    let t = Rc::new(Cell::new(from));
+    let at = t.clone();
+    area.set_draw_func(move |_, cr, w, h| {
+        let (width, c) = ring_look(at.get(), crate::style::dark());
+        let r = f64::from(w.min(h)) / 2.0;
+        cr.set_source_rgba(c.0, c.1, c.2, c.3);
+        cr.set_line_width(width);
+        cr.arc(f64::from(w) / 2.0, f64::from(h) / 2.0, (r - width / 2.0).max(0.0), 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+    });
+    if from != to {
+        crate::motion_run::run(&area, "ring", crate::design::motion::settle_curve(), from, to, move |a, v| {
+            t.set(v);
+            a.queue_draw();
+        });
+    }
+    area
+}
+
+/// Whether "Bring them in" has something to do: a kind wanted that the
+/// browser holds some of (ImportPanel's `.disabled(…)`).
+fn anything(w: Wants, seen: &Preview, keeps_spaces: bool) -> bool {
+    (w.passwords && seen.passwords > 0)
+        || (w.bookmarks && seen.bookmarks > 0)
+        || (w.history && seen.places > 0)
+        || (w.tabs && seen.tabs > 0)
+        || (w.spaces && keeps_spaces && seen.pins > 0)
+}
+
 /// What the switches are set to.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wants {
@@ -571,9 +622,12 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
         }
     };
 
+    // The browser whose ring was drawn full last time.
+    let ringed: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
     let paint: Rc<dyn Fn()> = {
         let (list, options, answers, feet) =
             (list.clone(), options.clone(), answers.clone(), feet.clone());
+        let ringed = ringed.clone();
         let (picked, profile, wants, bringing) = (
             picked.clone(),
             profile.clone(),
@@ -605,10 +659,22 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                     preview(source, None)
                 };
                 let row = plate::line(source.name(), Some(&detail(source, &counts)), None);
+                row.set_spacing(12);
                 row.add_css_class("import-row");
                 if here {
                     row.add_css_class("open");
                 }
+                // The ring: the one picked just now thickens into place, the
+                // one it was moves back; the rest stand as they are.
+                let was = ringed.borrow().as_deref() == Some(source.name());
+                let (from, to) = match (here, was) {
+                    (true, true) => (1.0, 1.0),
+                    (true, false) if ringed.borrow().is_some() => (0.0, 1.0),
+                    (true, false) => (1.0, 1.0),
+                    (false, true) => (1.0, 0.0),
+                    (false, false) => (0.0, 0.0),
+                };
+                row.prepend(&ring(from, to));
                 let click = gtk::GestureClick::new();
                 let (picked, profile, source, again, bringing) = (
                     picked.clone(),
@@ -628,6 +694,8 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                 row.add_controller(click);
                 list.append(&row);
             }
+
+            *ringed.borrow_mut() = Some(now.name().to_string());
 
             // What came from it before.
             let card = plate::card();
@@ -729,29 +797,38 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                     seen.pins > 0,
                 ));
             }
+            // The foot's button, once it is made: a switch only changes
+            // whether it can be pressed, so the panel isn't drawn again under
+            // a knob still on its way across.
+            let bring_slot: Rc<RefCell<Option<gtk::glib::WeakRef<gtk::Button>>>> =
+                Rc::new(RefCell::new(None));
             for (i, (title, detail, on, can)) in rows.into_iter().enumerate() {
                 if i > 0 || card.first_child().is_some() {
                     card.append(&plate::rule(None));
                 }
-                let switch = gtk::Switch::new();
-                switch.set_active(on && can);
+                // Upstream's Switch, its knob on settle; one it has none of
+                // off, out of reach and faint (ImportPanel's
+                // `Switch(on: .constant(false)).disabled(true).opacity(0.4)`).
+                let (wants, title_owned, slot) = (wants.clone(), title.to_string(), bring_slot.clone());
+                let (seen, keeps) = (seen.clone(), now.keeps_spaces());
+                let switch = crate::switch::switch(on && can, move |active| {
+                    let mut w = wants.get();
+                    match title_owned.as_str() {
+                        "Passwords" => w.passwords = active,
+                        "Bookmarks" => w.bookmarks = active,
+                        "History" => w.history = active,
+                        "Open tabs" => w.tabs = active,
+                        _ => w.spaces = active,
+                    }
+                    wants.set(w);
+                    if let Some(b) = slot.borrow().as_ref().and_then(|b| b.upgrade()) {
+                        b.set_sensitive(anything(w, &seen, keeps));
+                    }
+                });
                 switch.set_sensitive(can && !bringing.get());
                 if !can {
                     switch.set_opacity(0.4);
                 }
-                let (wants, title_owned, again) = (wants.clone(), title.to_string(), again.clone());
-                switch.connect_active_notify(move |s| {
-                    let mut w = wants.get();
-                    match title_owned.as_str() {
-                        "Passwords" => w.passwords = s.is_active(),
-                        "Bookmarks" => w.bookmarks = s.is_active(),
-                        "History" => w.history = s.is_active(),
-                        "Open tabs" => w.tabs = s.is_active(),
-                        _ => w.spaces = s.is_active(),
-                    }
-                    wants.set(w);
-                    again();
-                });
                 card.append(&plate::line(
                     title,
                     Some(&detail),
@@ -761,11 +838,7 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
             options.append(&card);
 
             // The foot.
-            let anything = (wants.get().passwords && seen.passwords > 0)
-                || (wants.get().bookmarks && seen.bookmarks > 0)
-                || (wants.get().history && seen.places > 0)
-                || (wants.get().tabs && seen.tabs > 0)
-                || (wants.get().spaces && now.keeps_spaces() && seen.pins > 0);
+            let can_bring = anything(wants.get(), &seen, now.keeps_spaces());
             let bring_in = {
                 let (browser, picked, profile, wants, bringing, answers, again) = (
                     browser.clone(),
@@ -807,10 +880,22 @@ pub fn panel(browser: &crate::browser::BrowserRef, wanted: Option<&str>) -> gtk:
                         row.append(&text);
                         answers.append(&row);
                     }
+                    // What came of it fades in, on settle (ImportPanel's
+                    // `.transition(.opacity)` under `.animation(Motion.settle, value: brought)`).
+                    answers.set_opacity(0.0);
+                    crate::motion_run::run(
+                        &answers,
+                        "opacity",
+                        crate::design::motion::settle_curve(),
+                        0.0,
+                        1.0,
+                        |w, v| w.set_opacity(v.clamp(0.0, 1.0)),
+                    );
                     again();
                 })
             };
-            bring_in.set_sensitive(anything && !bringing.get());
+            bring_in.set_sensitive(can_bring && !bringing.get());
+            *bring_slot.borrow_mut() = Some(bring_in.downgrade());
             feet.append(&bring_in);
             let spring = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             spring.set_hexpand(true);
@@ -962,6 +1047,33 @@ fn take_file(browser: &crate::browser::BrowserRef, found: crate::import_file::Fo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ring_thickens_into_ink_as_it_is_chosen() {
+        // Off: a faint hairline of 1.2; chosen: ink, 4.5 thick (SourceRow).
+        let (w, c) = ring_look(0.0, false);
+        assert!((w - 1.2).abs() < 1e-9);
+        assert_eq!(c, crate::design::palette::FAINT.get(false));
+        let (w, c) = ring_look(1.0, true);
+        assert!((w - 4.5).abs() < 1e-9);
+        assert_eq!(c, crate::design::palette::INK.get(true));
+        let (w, _) = ring_look(0.5, false);
+        assert!((w - 2.85).abs() < 1e-9);
+    }
+
+    #[test]
+    fn bringing_needs_a_kind_wanted_that_it_has() {
+        let seen = Preview { bookmarks: 3, ..Preview::default() };
+        let none = Wants { passwords: false, bookmarks: false, history: false, tabs: false, spaces: false };
+        assert!(!anything(none, &seen, false));
+        assert!(anything(Wants { bookmarks: true, ..none }, &seen, false));
+        // History wanted, none there: nothing to bring.
+        assert!(!anything(Wants { history: true, ..none }, &seen, false));
+        // Pins count only from a browser that keeps spaces.
+        let pins = Preview { pins: 2, ..Preview::default() };
+        assert!(!anything(Wants { spaces: true, ..none }, &pins, false));
+        assert!(anything(Wants { spaces: true, ..none }, &pins, true));
+    }
 
     #[test]
     fn a_count_reads_as_a_sentence_does() {
