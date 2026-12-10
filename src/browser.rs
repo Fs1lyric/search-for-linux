@@ -52,6 +52,10 @@ pub enum Event {
     /// A page of the pair asked something, or its question went
     /// (Browser.paneQuestions).
     PaneQuestions,
+    /// The field went from empty to typed in, or back (FieldState.typed,
+    /// watched by SplitView's OpenTabsUntilTyped): told only on the change,
+    /// not per key.
+    Typed,
 }
 
 /// What one bulk close was (Browser.CloseKind), for what the History menu

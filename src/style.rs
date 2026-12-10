@@ -233,6 +233,10 @@ popover.menu contents { border-radius: 10px; }
   box-shadow: inset 0 0 0 1px @search_hairline;
 }
 /* SplitView's PaneQuestionCard: what a page of the pair asked, over it alone. */
+.pane-open-tabs { padding: 0 12px; }
+.pane-open-tabs-head { font-size: 11.5px; color: @search_muted; padding: 0 10px 4px 10px; }
+.pane-open-tab { min-height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; color: alpha(@search_ink, 0.75); }
+.pane-open-tab:hover { background: @search_hover; color: @search_ink; }
 .pane-question-dim { background: alpha(@search_ground, 0.62); }
 .pane-question {
   background: @search_ground;

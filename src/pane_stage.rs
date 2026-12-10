@@ -515,6 +515,104 @@ impl PaneStage {
             *self.live.borrow_mut() = None;
         }
         self.refill();
+        self.open_tabs();
+    }
+
+    /// SplitView's OpenTabsUntilTyped: on an empty page of a pair, the tabs
+    /// already open, to bring one in, under the field (60 above the middle)
+    /// and under the Home grid when it stands on that side. Drawn again
+    /// when the stage is; typing only hides it (`typed`).
+    pub fn open_tabs(&self) {
+        let tabs = self.tabs.borrow().clone();
+        let slots = self.slots.borrow().clone();
+        // In a pair, as the browser has it: the stage may not be laid out
+        // yet when it is first shown.
+        let paired = self.split.borrow().is_some();
+        for (index, slot) in slots.iter().enumerate() {
+            let Some(blank) = layers(slot)
+                .child()
+                .and_then(|c| c.downcast::<gtk::Box>().ok())
+                .filter(|b| b.has_css_class("blank"))
+            else {
+                continue;
+            };
+            while let Some(c) = blank.first_child() {
+                blank.remove(&c);
+            }
+            let Some(tab) = tabs.get(index).filter(|_| paired) else {
+                continue;
+            };
+            let list = self.browser.open_tabs_for(&tab.id);
+            if list.is_empty() {
+                continue;
+            }
+            // Halves of the page: the list hangs from the middle.
+            blank.set_homogeneous(true);
+            blank.append(&gtk::Box::new(gtk::Orientation::Vertical, 0));
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            column.add_css_class("pane-open-tabs");
+            column.set_valign(gtk::Align::Start);
+            column.set_halign(gtk::Align::Center);
+            let room = slot.width();
+            let width = if room > 0 {
+                (crate::design::metrics::FIELD_WIDTH as i32).min((room - 28).max(0))
+            } else {
+                crate::design::metrics::FIELD_WIDTH as i32
+            };
+            column.set_size_request(width, -1);
+            let grid = if self.browser.active().is_some_and(|a| a.id == tab.id) {
+                crate::home_grid::height(&self.browser)
+            } else {
+                0
+            };
+            column.set_margin_top(10 + if grid > 0 { grid + 20 } else { 0 });
+            let head = gtk::Label::new(Some("Or bring in an open tab"));
+            head.add_css_class("pane-open-tabs-head");
+            head.set_xalign(0.0);
+            column.append(&head);
+            for other in list {
+                column.append(&self.open_tab_row(&tab.id, &other));
+            }
+            column.set_visible(self.browser.typed.borrow().is_empty());
+            let bottom = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            bottom.append(&column);
+            blank.append(&bottom);
+        }
+    }
+
+    /// Something typed, or the field emptied: the open tabs go while the
+    /// field's own list is there (OpenTabsUntilTyped).
+    pub fn typed(&self) {
+        let shown = self.browser.typed.borrow().is_empty();
+        for slot in self.slots.borrow().iter() {
+            let Some(blank) = layers(slot).child() else { continue };
+            let mut half = blank.first_child();
+            while let Some(h) = half {
+                if let Some(list) = h.first_child().filter(|c| c.has_css_class("pane-open-tabs")) {
+                    list.set_visible(shown);
+                }
+                half = h.next_sibling();
+            }
+        }
+    }
+
+    /// One open tab, a click away from the pair (SplitView's OpenTabRow).
+    fn open_tab_row(&self, blank: &str, tab: &TabRef) -> gtk::Widget {
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        row.add_css_class("pane-open-tab");
+        row.append(&crate::side::mark(tab, 15));
+        let label = tab.label();
+        let name = gtk::Label::new(Some(if label.is_empty() { "New Tab" } else { &label }));
+        name.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        name.set_xalign(0.0);
+        name.set_hexpand(true);
+        row.append(&name);
+        row.set_tooltip_text(Some("Bring this tab into the split"));
+        let click = gtk::GestureClick::new();
+        let (browser, blank, id) = (self.browser.clone(), blank.to_string(), tab.id.clone());
+        click.connect_released(move |_, _, _, _| browser.fill(&blank, &id));
+        row.add_controller(click);
+        row.upcast()
     }
 
     /// The stage emptied: its pages go back on the stack, one at a time
@@ -743,6 +841,17 @@ impl PaneStage {
     fn immersed_index(&self) -> Option<usize> {
         let id = self.immersed.borrow().clone()?;
         self.tabs.borrow().iter().position(|t| t.id == id)
+    }
+
+    /// The pane the keys are in, while two or more stand side by side:
+    /// the field goes over it, fitted to it (SplitView's
+    /// `Omnibox(…, fitted: true)` in the focused pane).
+    pub fn focused_slot(&self) -> Option<gtk::Widget> {
+        if !self.paired() || !self.root.is_mapped() {
+            return None;
+        }
+        let i = self.focused_index()?;
+        self.slots.borrow().get(i).map(|s| s.clone().upcast())
     }
 
     fn focused_index(&self) -> Option<usize> {

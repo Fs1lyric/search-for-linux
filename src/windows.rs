@@ -140,6 +140,27 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let omnibox = Omnibox::new(&browser);
     let find = crate::find::Find::new(&browser);
     stage.root.add_overlay(&omnibox.root);
+    // Over a split, the field stands over the pane with the keys, as wide
+    // as fits it (SplitView: `Omnibox(…, fitted: true)`, its width
+    // `min(fieldWidth, pane − 28)`).
+    {
+        let (field, held) = (omnibox.root.clone(), Rc::downgrade(&stage));
+        stage.root.connect_get_child_position(move |_, child| {
+            if child != field.upcast_ref::<gtk::Widget>() {
+                return None;
+            }
+            let pane = held.upgrade()?.field_pane()?;
+            let least = child.measure(gtk::Orientation::Horizontal, -1).0;
+            let room = pane.width() as i32;
+            let width = (crate::design::metrics::FIELD_WIDTH as i32).min(room - 28).max(least);
+            Some(gtk::gdk::Rectangle::new(
+                pane.x() as i32 + (room - width) / 2,
+                pane.y() as i32,
+                width,
+                pane.height() as i32,
+            ))
+        });
+    }
     stage.root.add_overlay(&find.root);
     let hidden = crate::hidden::Hidden::new(&browser);
     stage.root.add_overlay(&hidden.root);

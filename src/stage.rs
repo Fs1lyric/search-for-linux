@@ -195,6 +195,11 @@ impl Stage {
                         p.questions();
                     }
                 }
+                Event::Typed | Event::Field => {
+                    if let Some(p) = s.panes.borrow().clone() {
+                        p.typed();
+                    }
+                }
                 Event::Tab(id, c) if b.active().is_some_and(|a| &a.id == id) => match c {
                     Change::Loading => s.loading(),
                     Change::Built | Change::Address => s.show(),
@@ -350,6 +355,20 @@ impl Stage {
             }
         }
         self.loading();
+    }
+
+    /// Where the field stands over a split: the focused pane, in the
+    /// stage's own coordinates. None off a split, or with Settings' field
+    /// in the middle of the window (Browser.fieldOnWindow).
+    pub fn field_pane(&self) -> Option<gtk::graphene::Rect> {
+        if crate::prefs::with(|p| p.field_on_window()) {
+            return None;
+        }
+        if self.pages.visible_child_name().as_deref() != Some("panes") {
+            return None;
+        }
+        let panes = self.panes.borrow().clone()?;
+        panes.focused_slot()?.compute_bounds(&self.root)
     }
 
     /// Every page in a split, each in its pane of the one stage

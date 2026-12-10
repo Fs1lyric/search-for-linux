@@ -479,6 +479,87 @@ impl Browser {
         copy
     }
 
+    /// SplitView's OpenTabs: the open tabs an empty page of a pair can
+    /// take, looked at last first, six at most. None for a page that isn't
+    /// an empty half.
+    pub fn open_tabs_for(&self, blank: &str) -> Vec<crate::tab::TabRef> {
+        let (Some(empty), Some(pair)) = (self.tab(blank), self.split_for(blank)) else {
+            return vec![];
+        };
+        if !empty.is_blank() {
+            return vec![];
+        }
+        let mut list: Vec<_> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.id != blank && !pair.contains(&t.id) && !t.is_blank() && t.shy == empty.shy)
+            .cloned()
+            .collect();
+        list.sort_by(|a, b| b.touched.get().total_cmp(&a.touched.get()));
+        list.truncate(6);
+        list
+    }
+
+    /// Whether taking tab `id` from the field brings it into the pair: the
+    /// page in front is an empty half and `id` isn't already beside it
+    /// (Browser.take / submit's empty-page-of-a-pair case).
+    pub fn fills_pair(&self, id: &str) -> bool {
+        let Some(blank) = self.active() else { return false };
+        let Some(tab) = self.tab(id) else { return false };
+        let Some(pair) = self.split_for(&blank.id) else {
+            return false;
+        };
+        blank.is_blank() && tab.shy == blank.shy && !pair.contains(id)
+    }
+
+    /// Browser.fill: the empty page of a pair gives its place to `with`,
+    /// which leaves wherever it was and comes in beside the rest; the empty
+    /// page goes, and the one brought in has the keys.
+    pub fn fill(&self, blank: &str, with: &str) {
+        let (Some(empty), Some(tab)) = (self.tab(blank), self.tab(with)) else {
+            return;
+        };
+        let Some(pair) = self.split_for(blank) else { return };
+        if !empty.is_blank() || with == blank || pair.contains(with) || tab.shy != empty.shy {
+            return;
+        }
+        let tab = self.splittable(&tab, false);
+        self.leave_split(&tab.id);
+        let old_group = tab.group_id.borrow().clone();
+        *tab.group_id.borrow_mut() = empty.group_id.borrow().clone();
+        let mut row: Vec<_> = self
+            .tabs
+            .borrow()
+            .iter()
+            .filter(|t| t.id != tab.id)
+            .cloned()
+            .collect();
+        let Some(place) = row.iter().position(|t| t.id == blank) else {
+            return;
+        };
+        row[place] = tab.clone();
+        {
+            let mut splits = self.splits.borrow_mut();
+            if let Some(s) = splits.iter_mut().find(|s| s.contains(blank)) {
+                for t in s.tabs.iter_mut().filter(|t| *t == blank) {
+                    *t = tab.id.clone();
+                }
+                if s.focused.as_deref() == Some(blank) {
+                    s.focused = Some(tab.id.clone());
+                }
+            }
+        }
+        *self.tabs.borrow_mut() = row;
+        self.remove_empty_group(old_group.as_deref());
+        self.switcher.borrow_mut().remove(blank);
+        self.end_editing();
+        self.typed.borrow_mut().clear();
+        self.tell(Event::Tabs);
+        self.select(&tab.id);
+        self.save_soon();
+    }
+
     /// Browser.leaveSplit.
     pub fn leave_split(&self, id: &str) {
         let active = self.active().map(|t| t.id.clone());
@@ -922,6 +1003,76 @@ mod tests {
             assert!(b.tab(&made[0].id).is_none());
             assert!(b.tab(&made[2].id).is_none());
             assert!(b.tab(&made[1].id).is_some(), "the one not picked stays");
+        });
+    }
+
+    /// A browser of nine tabs, "Notes" last and looked at longest ago, the
+    /// first in front with an empty page beside it (EmptyHalfOpenTabsTests'
+    /// withBrowser, startSplit).
+    fn empty_half(world: &str) -> (crate::browser::BrowserRef, Vec<crate::tab::TabRef>, String) {
+        let b = crate::browser::Browser::new(world);
+        let mut made = vec![];
+        let titles: Vec<String> = (1..=8).map(|n| format!("Page {n}")).chain(["Notes".into()]).collect();
+        for (n, title) in titles.iter().enumerate() {
+            let t = crate::tab::Tab::new(false, world);
+            t.restore(&format!("https://example.invalid/{}", n + 1), title, None);
+            t.touched.set(1000.0 - n as f64);
+            b.tabs.borrow_mut().push(t.clone());
+            made.push(t);
+        }
+        b.set_active_for_test(&made[0].id);
+        b.split_key();
+        let blank = b.active().expect("the empty page");
+        assert!(blank.is_blank());
+        (b, made, blank.id.clone())
+    }
+
+    /// SplitView's OpenTabs: the six looked at last, never the pair's own
+    /// page, and none on an empty tab on its own.
+    #[test]
+    fn an_empty_half_lists_six_open_tabs() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, made, blank) = empty_half("test-empty-half-list");
+            let list: Vec<String> = b.open_tabs_for(&blank).iter().map(|t| t.id.clone()).collect();
+            assert_eq!(list.len(), 6, "six at most");
+            assert!(!list.contains(&made[0].id), "already beside it");
+            assert_eq!(list[0], made[1].id, "looked at last, first");
+            assert!(!list.contains(&made[8].id), "Notes is past the six");
+            b.split_key();
+            let lone = crate::tab::Tab::new(false, "test-empty-half-list");
+            b.tabs.borrow_mut().push(lone.clone());
+            assert!(b.open_tabs_for(&lone.id).is_empty(), "not in a pair, nothing");
+        });
+    }
+
+    /// EmptyHalfOpenTabsTests.testTypingFindsATabPastTheFirstSix: taken,
+    /// the tab comes in beside the page and the empty one goes.
+    #[test]
+    fn taking_a_tab_brings_it_into_the_pair() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, made, blank) = empty_half("test-empty-half-fill");
+            let offers = crate::omnibox::place_offers(&b, "notes").0;
+            let first = offers.first().expect("an offer");
+            assert_eq!(first.tab.as_deref(), Some(made[8].id.as_str()), "the open tab first");
+            assert_eq!(offers.iter().filter(|o| o.url == first.url).count(), 1);
+            assert!(b.fills_pair(&made[8].id), "from the empty half it fills");
+            b.fill(&blank, &made[8].id);
+            let pair = b.active_split().expect("still a pair");
+            assert_eq!(pair.tabs, vec![made[0].id.clone(), made[8].id.clone()]);
+            assert!(b.tab(&blank).is_none(), "the empty page goes");
+            assert_eq!(b.tabs.borrow().len(), made.len(), "nothing loaded again");
+            assert_eq!(b.active().map(|t| t.id.clone()), Some(made[8].id.clone()));
+            assert!(!b.fills_pair(&made[1].id), "no empty half in front now");
+        });
+    }
+
+    /// EmptyHalfOpenTabsTests.testThePairsOwnPageIsNotOffered.
+    #[test]
+    fn the_pairs_own_page_is_not_offered() {
+        crate::move_picked::tests::on_webkit(|| {
+            let (b, made, _) = empty_half("test-empty-half-own");
+            let offers = crate::omnibox::place_offers(&b, "page 1").0;
+            assert!(!offers.iter().any(|o| o.tab.as_deref() == Some(made[0].id.as_str())));
         });
     }
 }
