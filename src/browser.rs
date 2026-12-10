@@ -1007,7 +1007,7 @@ impl Browser {
             self.tab_groups.borrow_mut().retain(|x| x.id != g);
         }
         if let Some(v) = tab.built() {
-            v.terminate_web_process();
+            retire_view(v);
         }
         // Gone for good: a certificate question it was asked is answered
         // with nothing sent, and what it cancelled or chose in private goes
@@ -4515,4 +4515,32 @@ mod move_to_window_tests {
             assert!(b.tab(&tab.id).is_none());
         });
     }
+}
+
+/// A closed tab's page, its process ended once it is off the screen. Ended
+/// while a pane of a split still showed it (Close Split closes both halves
+/// in one go, before the stage lets go of them), WebKit crashed on its next
+/// frame. So: the stage redraws first, on idle anything still holding the
+/// view lets go of it, and then the process ends.
+pub fn retire_view(view: webkit6::WebView) {
+    gtk::glib::idle_add_local_once(move || {
+        use gtk::prelude::*;
+        use webkit6::prelude::*;
+        if let Some(parent) = view.parent() {
+            if let Some(stack) = parent.downcast_ref::<gtk::Stack>() {
+                stack.remove(&view);
+            } else if let Some(over) = parent.downcast_ref::<gtk::Overlay>() {
+                if over.child().as_ref() == Some(view.upcast_ref::<gtk::Widget>()) {
+                    over.set_child(gtk::Widget::NONE);
+                } else {
+                    over.remove_overlay(&view);
+                }
+            } else if let Some(b) = parent.downcast_ref::<gtk::Box>() {
+                b.remove(&view);
+            } else {
+                view.unparent();
+            }
+        }
+        view.terminate_web_process();
+    });
 }

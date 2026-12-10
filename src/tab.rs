@@ -783,13 +783,10 @@ impl Tab {
         // Quiet now, so the player's row lets it go (Browser.heard).
         self.tell(Change::Playing);
         let built = self.built.borrow_mut().take();
+        // Off the screen first, then its process ended: ended while a pane
+        // or the stack still shows it, WebKit crashes (Browser::retire_view).
         if let Some(v) = built {
-            v.terminate_web_process();
-            if let Some(parent) = v.parent()
-                && let Some(b) = parent.downcast_ref::<gtk::Box>()
-            {
-                b.remove(&v);
-            }
+            crate::browser::retire_view(v);
         }
         self.tell(Change::Built);
     }

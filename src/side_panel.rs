@@ -114,10 +114,8 @@ pub fn drop_page(browser: &Browser) {
         Some(p.remove(i).1)
     });
     if let Some(page) = gone {
-        page.web.terminate_web_process();
-        if let Some(parent) = page.web.parent().and_downcast::<gtk::Box>() {
-            parent.remove(&page.web);
-        }
+        // Off the screen, then ended (Browser::retire_view).
+        crate::browser::retire_view(page.web.clone());
     }
 }
 
