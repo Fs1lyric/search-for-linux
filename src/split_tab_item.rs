@@ -216,9 +216,10 @@ pub fn item(
     });
     // Each half's greys follow the one under the pointer, and so do the
     // hairlines between them: the look is worked out for the whole item.
-    let look: Rc<dyn Fn()> = {
+    // `now` for the item as it is built: in place at once, nothing tweened.
+    let look: Rc<dyn Fn(bool)> = {
         let (it2, halves2, cross2) = (it.clone(), halves.clone(), cross.clone());
-        Rc::new(move || {
+        Rc::new(move |now| {
             for (id, w, line) in &halves2 {
                 let lit = it2.lit(id);
                 if lit {
@@ -232,16 +233,29 @@ pub fn item(
                         .position(|(x, _, _)| x == id)
                         .and_then(|i| i.checked_sub(1))
                         .map(|i| halves2[i].0.clone());
-                    line.set_opacity(if lit || before.is_some_and(|b| it2.lit(&b)) {
+                    // On quick, as the greys it lies between
+                    // (SplitTabItem's `.animation(Motion.quick, value: hovered)`).
+                    let to = if lit || before.is_some_and(|b| it2.lit(&b)) {
                         0.0
                     } else {
                         1.0
-                    });
+                    };
+                    if now {
+                        line.set_opacity(to);
+                    } else {
+                        crate::motion_run::quick_opacity(line, to);
+                    }
                 }
             }
             if let Some(cross) = &cross2 {
                 let on = it2.hovered.borrow().clone();
-                cross.set_visible(on.is_some() && it2.browser.editing_tab().is_none());
+                // Comes and goes by its opacity (the cross's `.transition(.opacity)`).
+                let shown = on.is_some() && it2.browser.editing_tab().is_none();
+                if now {
+                    cross.set_visible(shown);
+                } else {
+                    crate::motion_run::fade_visible(cross, shown, crate::design::motion::quick_curve());
+                }
                 if let Some(id) = on.and_then(|id| it2.browser.tab(&id)) {
                     cross.set_tooltip_text(Some(
                         if Some(&id.id) == it2.pages.first().map(|t| &t.id) {
@@ -256,7 +270,7 @@ pub fn item(
             }
         })
     };
-    look();
+    look(true);
     // The pointer over the cross is over the cross, not over either half, so
     // a half losing it can't take the cross away under it: only leaving the
     // whole item clears the half.
@@ -265,7 +279,7 @@ pub fn item(
         let (it2, look2, id2) = (it.clone(), look.clone(), id.clone());
         hover.connect_enter(move |_, _, _| {
             *it2.hovered.borrow_mut() = Some(id2.clone());
-            look2();
+            look2(false);
         });
         if stacked {
             // In the column each line is on its own; across the top the item
@@ -274,7 +288,7 @@ pub fn item(
             hover.connect_leave(move |_| {
                 if it2.hovered.borrow().as_deref() == Some(id2.as_str()) {
                     *it2.hovered.borrow_mut() = None;
-                    look2();
+                    look2(false);
                 }
             });
         }
@@ -285,7 +299,7 @@ pub fn item(
         let (it2, look2) = (it.clone(), look.clone());
         leave.connect_leave(move |_| {
             *it2.hovered.borrow_mut() = None;
-            look2();
+            look2(false);
         });
         frame.add_controller(leave);
     }
