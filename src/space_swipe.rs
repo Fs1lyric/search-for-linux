@@ -1110,9 +1110,15 @@ pub fn new_space_card(browser: &BrowserRef) -> gtk::Widget {
     pick.add_css_class("flat");
     pick.add_css_class("new-space-icon");
     pick.set_halign(gtk::Align::Center);
-    pick.set_child(Some(&gtk::Image::from_icon_name(crate::spaces::gtk_icon(
-        &icon.borrow(),
-    ))));
+    // The icon cross-fades to the one picked, on quick (NewSpaceCard.pick's
+    // `.id(icon).transition(.opacity)`).
+    let shown = gtk::Stack::new();
+    shown.set_transition_type(gtk::StackTransitionType::Crossfade);
+    shown.add_named(
+        &gtk::Image::from_icon_name(crate::spaces::gtk_icon(&icon.borrow())),
+        Some(icon.borrow().as_str()),
+    );
+    pick.set_child(Some(&shown));
     pick.set_tooltip_text(Some("Choose an icon"));
     card.append(&pick);
 
@@ -1168,6 +1174,7 @@ pub fn new_space_card(browser: &BrowserRef) -> gtk::Widget {
     // The icons, a few to a row, the chosen one on a grey of its own.
     let chosen = icon.clone();
     let on_pick = pick.clone();
+    let shown_icon = shown.clone();
     pick.connect_clicked(move |_| {
         let grid = gtk::FlowBox::new();
         grid.set_selection_mode(gtk::SelectionMode::None);
@@ -1187,17 +1194,23 @@ pub fn new_space_card(browser: &BrowserRef) -> gtk::Widget {
             if *symbol == chosen.borrow().as_str() {
                 b.add_css_class("live");
             }
-            let (chosen, pop2, button, symbol) = (
+            let (chosen, pop2, shown, symbol) = (
                 chosen.clone(),
                 pop.clone(),
-                on_pick.clone(),
+                shown_icon.clone(),
                 symbol.to_string(),
             );
             b.connect_clicked(move |_| {
                 *chosen.borrow_mut() = symbol.clone();
-                button.set_child(Some(&gtk::Image::from_icon_name(crate::spaces::gtk_icon(
-                    &symbol,
-                ))));
+                if shown.child_by_name(&symbol).is_none() {
+                    shown.add_named(
+                        &gtk::Image::from_icon_name(crate::spaces::gtk_icon(&symbol)),
+                        Some(&symbol),
+                    );
+                }
+                let length = if crate::design::motion::reduced() { 0 } else { 140 };
+                shown.set_transition_duration(length);
+                shown.set_visible_child_name(&symbol);
                 pop2.popdown();
             });
             grid.append(&b);
