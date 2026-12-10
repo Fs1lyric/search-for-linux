@@ -1578,7 +1578,7 @@ fn actions(w: &Rc<Window>) {
             if b1.merges() {
                 crate::one_window::join_space(&id, &b1);
             } else {
-                b1.switch_space(&id);
+                b1.go_to_space(&id);
             }
         }
     });

@@ -391,22 +391,69 @@ impl Browser {
             return;
         }
         if let Some(s) = self.spaces().get(index) {
-            self.switch_space(&s.id.clone());
+            self.go_to_space(&s.id.clone());
         }
     }
 
+    /// Next Space and Previous Space: the space after or before the one
+    /// on screen, in the menu's order, every profile's with profiles in one
+    /// window. Stops at the ends, as the swipe does (Browser.stepSpace).
     pub fn step_space(&self, by: isize) {
-        let spaces = self.spaces();
-        let here = spaces
-            .iter()
-            .position(|s| s.id == *self.space.borrow())
-            .unwrap_or(0) as isize;
-        let n = spaces.len() as isize;
-        if n < 2 {
+        if !crate::prefs::with(|p| p.uses_spaces()) {
             return;
         }
-        let next = ((here + by) % n + n) % n;
-        self.switch_space(&spaces[next as usize].id.clone());
+        let list = if self.merges() {
+            self.every_space()
+        } else {
+            self.spaces()
+        };
+        let shown = self
+            .space_coming
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.space.borrow().clone());
+        let Some(here) = list.iter().position(|s| s.id == shown) else {
+            return;
+        };
+        if let Some(next) = stepped(list.len(), here, by) {
+            self.switch_space_index(next);
+        }
+    }
+
+    /// ⌃1–⌃9 and the space's menu: the space's rows sliding in, and the
+    /// column taking it once they stand still (SpaceSwipe.bring), its
+    /// colour coming with the press. With Reduce Motion, while a space is
+    /// being made, or in a window not on screen (whose frames never come),
+    /// the space at once (Browser.goToSpace).
+    pub fn go_to_space(&self, id: &str) {
+        let Some(me) = self.me.borrow().upgrade() else {
+            return self.switch_space(id);
+        };
+        let shown = self
+            .space_coming
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.space.borrow().clone());
+        let spaces = self.spaces();
+        let to = spaces.iter().position(|s| s.id == id);
+        let here = spaces.iter().position(|s| s.id == shown);
+        let on_screen = crate::windows::of(&me).is_some_and(|w| gtk::prelude::WidgetExt::is_mapped(&w.window));
+        let can_glide = crate::prefs::with(|p| p.uses_spaces())
+            && !self.making_space.get()
+            && !crate::design::motion::reduced()
+            && on_screen;
+        let swipe = crate::space_swipe::shared();
+        let Some(step) = go_step(to, here, can_glide) else {
+            swipe.land(&me);
+            return self.switch_space(id);
+        };
+        swipe.start(&me);
+        // Its colour from the press, while its rows are on their way.
+        if self.space_heading.borrow().as_deref() != Some(id) {
+            *self.space_heading.borrow_mut() = Some(id.to_string());
+            crate::space_gradient::heading_moved();
+        }
+        swipe.bring(&me, id, step);
     }
 
     /// The first icon no space wears yet.
@@ -521,6 +568,24 @@ impl Browser {
     }
 }
 
+/// Which way space `to` comes in from the one on screen, `here`: from the
+/// right when it lies further along. None for at once: the same space, one
+/// not in the row, or no glide (Browser.goToSpace's guard).
+fn go_step(to: Option<usize>, here: Option<usize>, can_glide: bool) -> Option<i32> {
+    let (to, here) = (to?, here?);
+    if !can_glide || to == here {
+        return None;
+    }
+    Some(if to > here { 1 } else { -1 })
+}
+
+/// The index a step along a row of `count` reaches from `here`, or None
+/// past either end.
+fn stepped(count: usize, here: usize, by: isize) -> Option<usize> {
+    let next = here as isize + by;
+    (0..count as isize).contains(&next).then_some(next as usize)
+}
+
 /// Making a space turns spaces on (upstream's usesSpaces).
 fn prefs_on_spaces() {
     crate::prefs::with(|p| p.set_uses_spaces(true));
@@ -545,5 +610,26 @@ mod tests {
         assert_eq!(ICONS.len(), ICON_NAMES.len());
         let out = serde_json::to_string(&s).unwrap();
         assert!(out.contains(r#""sharesSignIns":false"#));
+    }
+
+    #[test]
+    fn going_to_a_space_slides_the_way_it_lies() {
+        // Further along: from the right; before: from the left.
+        assert_eq!(go_step(Some(3), Some(1), true), Some(1));
+        assert_eq!(go_step(Some(0), Some(2), true), Some(-1));
+        // The one on screen, one not found, or no glide: at once.
+        assert_eq!(go_step(Some(1), Some(1), true), None);
+        assert_eq!(go_step(None, Some(1), true), None);
+        assert_eq!(go_step(Some(2), None, true), None);
+        assert_eq!(go_step(Some(2), Some(0), false), None);
+    }
+
+    #[test]
+    fn a_step_along_stops_at_the_ends() {
+        // Next Space / Previous Space don't wrap (Browser.stepSpace).
+        assert_eq!(stepped(3, 1, 1), Some(2));
+        assert_eq!(stepped(3, 2, 1), None);
+        assert_eq!(stepped(3, 0, -1), None);
+        assert_eq!(stepped(3, 2, -1), Some(1));
     }
 }
