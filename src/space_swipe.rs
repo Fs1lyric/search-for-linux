@@ -692,9 +692,23 @@ impl SpaceSwipe {
     }
 }
 
+/// How long a carry takes (SpaceSwipe.carry's `.easeOut(duration: 0.22)`).
+pub const CARRY: f64 = 0.22;
+
+/// Where a carry that set off `x0` from home stands `t` seconds in.
+fn carried(x0: f64, t: f64) -> f64 {
+    x0 * (1.0 - crate::motion_run::Curve::EaseOut(CARRY).at(t))
+}
+
 /// The rows carried on to `offset`, where the next space's lie, and then
-/// `arrived`.
+/// `arrived`, on an ease-out of 0.22. With Reduce Motion on nothing
+/// travels: `arrived` at once, and the space is simply there, as a swipe
+/// let go short already snaps back without moving (SpaceSwipe.carry).
 fn carry(browser: &BrowserRef, offset: f64, arrived: impl FnOnce() + 'static) {
+    if crate::design::motion::reduced() {
+        glide_stop();
+        return arrived();
+    }
     let mut arrived = Some(arrived);
     glide_start(
         browser,
@@ -708,6 +722,11 @@ fn carry(browser: &BrowserRef, offset: f64, arrived: impl FnOnce() + 'static) {
             }
         }),
     );
+    CURRENT.with(|c| {
+        if let Some(g) = c.borrow().as_ref() {
+            g.eased.set(true);
+        }
+    });
 }
 
 // MARK: - SwipeGlide
@@ -726,6 +745,8 @@ struct SwipeGlide {
     done: RefCell<Option<Box<dyn FnOnce()>>>,
     began: Cell<Option<f64>>,
     tick: RefCell<Option<gtk::TickCallbackId>>,
+    /// On upstream's ease-out (a carry) rather than the fingers' spring.
+    eased: Cell<bool>,
 }
 
 thread_local! {
@@ -795,6 +816,7 @@ fn glide_start(
         done: RefCell::new(Some(done)),
         began: Cell::new(None),
         tick: RefCell::new(None),
+        eased: Cell::new(false),
     });
     let Some(window) = crate::windows::of(browser).map(|w| w.window.clone()) else {
         glide.finish();
@@ -846,8 +868,14 @@ impl SwipeGlide {
         let x0 = self.from.get() - self.to.get();
         let v0 = self.speed.unwrap_or(-0.5 * w * x0);
         let fade = (-w * t).exp();
-        let mut x = (x0 + (v0 + w * x0) * t) * fade;
-        let v = (v0 - w * (v0 + w * x0) * t) * fade;
+        let (mut x, v) = if self.eased.get() {
+            (carried(x0, t), if t >= CARRY { 0.0 } else { f64::MAX })
+        } else {
+            (
+                (x0 + (v0 + w * x0) * t) * fade,
+                (v0 - w * (v0 + w * x0) * t) * fade,
+            )
+        };
         // A flick faster than the spring would have it goes all the way
         // and stops there, rather than past its place and back.
         if x * x0 < 0.0 {
@@ -1389,6 +1417,17 @@ pub fn watch(window: &gtk::ApplicationWindow, browser: &BrowserRef) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_carry_eases_out_over_upstreams_fifth_of_a_second() {
+        // Carried 300 points: under way at 0.11 s, more than half there
+        // (an ease-out front-loads), and home, exactly, at 0.22.
+        let mid = carried(-300.0, 0.11);
+        assert!(mid < 0.0 && mid > -150.0, "{mid}");
+        assert_eq!(carried(-300.0, 0.0), -300.0);
+        assert_eq!(carried(-300.0, CARRY), 0.0);
+        assert_eq!(carried(-300.0, 1.0), 0.0);
+    }
 
     fn browser() -> BrowserRef {
         crate::browser::Browser::new("test-space-swipe")
