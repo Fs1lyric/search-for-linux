@@ -90,6 +90,7 @@ mod page_drafts;
 mod page_find;
 mod page_menu;
 mod page_questions;
+mod pane_question;
 mod pane_stage;
 mod passwords_panel;
 mod peek;

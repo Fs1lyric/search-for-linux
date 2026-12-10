@@ -652,7 +652,65 @@ impl PaneStage {
             }
         }
         self.whose();
+        self.questions();
         self.stood();
+    }
+
+    /// What each page asked, over that page alone (SplitView's
+    /// PaneQuestionCard): in and out by its opacity, on quick, a new
+    /// question a new card (`.id(question.id)`).
+    pub fn questions(&self) {
+        let tabs = self.tabs.borrow().clone();
+        let slots = self.slots.borrow().clone();
+        for (index, slot) in slots.iter().enumerate() {
+            let over = layers(slot);
+            let want = tabs.get(index).and_then(|t| self.browser.question_for(&t.id));
+            let mut had = None;
+            let mut c = over.first_child();
+            while let Some(w) = c {
+                c = w.next_sibling();
+                if w.has_css_class("pane-question-layer") && !w.has_css_class("leaving") {
+                    had = Some(w);
+                }
+            }
+            let had_id = had.as_ref().map(|w| w.widget_name().to_string());
+            let want_id = want.as_ref().map(|q| format!("question-{}", q.id));
+            if had_id == want_id {
+                continue;
+            }
+            if let Some(old) = had {
+                old.add_css_class("leaving");
+                old.set_can_target(false);
+                let over = over.clone();
+                crate::motion_run::run(
+                    &old,
+                    "opacity",
+                    crate::design::motion::quick_curve(),
+                    old.opacity(),
+                    0.0,
+                    move |w, v| {
+                        w.set_opacity(v.clamp(0.0, 1.0));
+                        if v <= 0.0 && w.parent().is_some() {
+                            over.remove_overlay(w);
+                        }
+                    },
+                );
+            }
+            if let (Some(q), Some(tab)) = (want, tabs.get(index)) {
+                let card = question_card(&self.browser, tab, &q, slot.width() as f64);
+                card.set_widget_name(&format!("question-{}", q.id));
+                card.set_opacity(0.0);
+                over.add_overlay(&card);
+                crate::motion_run::run(
+                    &card,
+                    "opacity",
+                    crate::design::motion::quick_curve(),
+                    0.0,
+                    1.0,
+                    |w, v| w.set_opacity(v.clamp(0.0, 1.0)),
+                );
+            }
+        }
     }
 
     /// Where each divider stands now, for a screen reader
@@ -1048,6 +1106,124 @@ impl PaneStage {
             }
         }
     }
+}
+
+/// alert(), confirm() or prompt() from a page of the pair, over that page
+/// only: the page dims, the other one goes on working. Named for the site
+/// that asks, and plain, so nothing on it passes for Search's. It takes no
+/// keys by itself: a prompt's field gets them when it is clicked. For its
+/// first half second it takes no click, so one already on its way can't
+/// land on OK (PaneQuestionCard).
+fn question_card(
+    browser: &BrowserRef,
+    tab: &TabRef,
+    q: &Rc<crate::pane_question::PaneQuestion>,
+    width: f64,
+) -> gtk::Widget {
+    let layer = gtk::Overlay::new();
+    layer.add_css_class("pane-question-layer");
+    layer.set_hexpand(true);
+    layer.set_vexpand(true);
+    // The page under it, out of reach until it is answered.
+    let dim = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    dim.add_css_class("pane-question-dim");
+    dim.set_hexpand(true);
+    dim.set_vexpand(true);
+    layer.set_child(Some(&dim));
+    let focus = {
+        let (browser, id) = (browser.clone(), tab.id.clone());
+        move || browser.focus_pane(&id)
+    };
+    let click = gtk::GestureClick::new();
+    {
+        let focus = focus.clone();
+        click.connect_released(move |_, _, _, _| focus());
+    }
+    dim.add_controller(click);
+
+    let card = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    card.add_css_class("pane-question");
+    card.set_halign(gtk::Align::Center);
+    card.set_valign(gtk::Align::Start);
+    card.set_margin_top(56);
+    card.set_size_request((380.0_f64).min((width - 32.0).max(0.0)) as i32, -1);
+    let click = gtk::GestureClick::new();
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    click.connect_pressed(move |_, _, _, _| focus());
+    card.add_controller(click);
+
+    let host = gtk::Label::new(Some(q.heading()));
+    host.add_css_class("pane-question-host");
+    host.set_xalign(0.0);
+    host.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    card.append(&host);
+    let said = gtk::Label::new(Some(&q.message));
+    said.add_css_class("pane-question-said");
+    said.set_xalign(0.0);
+    said.set_wrap(true);
+    said.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    said.set_selectable(true);
+    let scroll = gtk::ScrolledWindow::new();
+    scroll.set_hscrollbar_policy(gtk::PolicyType::Never);
+    scroll.set_propagate_natural_height(true);
+    scroll.set_max_content_height(200);
+    scroll.set_child(Some(&said));
+    card.append(&scroll);
+
+    let entry = q.prompting().then(|| {
+        let e = gtk::Entry::new();
+        if let crate::pane_question::Kind::Prompt(given) = &q.kind {
+            e.set_text(given);
+        }
+        card.append(&e);
+        e
+    });
+    let answer = {
+        let (browser, id, entry) = (browser.clone(), q.id, entry.clone());
+        move |ok: bool| browser.answer(id, ok, entry.as_ref().map(|e| e.text().to_string()))
+    };
+    let ready = Rc::new(Cell::new(false));
+    if let Some(e) = &entry {
+        let (answer, ready) = (answer.clone(), ready.clone());
+        e.connect_activate(move |_| {
+            if ready.get() {
+                answer(true)
+            }
+        });
+    }
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    row.set_halign(gtk::Align::End);
+    row.set_margin_top(2);
+    let mut buttons = vec![];
+    if q.kind != crate::pane_question::Kind::Alert {
+        let b = gtk::Button::with_label("Cancel");
+        b.add_css_class("ask-cancel");
+        let answer = answer.clone();
+        b.connect_clicked(move |_| answer(false));
+        row.append(&b);
+        buttons.push(b);
+    }
+    let ok = gtk::Button::with_label("OK");
+    ok.add_css_class("ask-ok");
+    ok.connect_clicked(move |_| answer(true));
+    row.append(&ok);
+    buttons.push(ok);
+    for b in &buttons {
+        b.set_has_frame(false);
+        b.set_sensitive(false);
+        b.set_opacity(0.5);
+        b.set_focus_on_click(false);
+    }
+    card.append(&row);
+    gtk::glib::timeout_add_local_once(q.wait(), move || {
+        ready.set(true);
+        for b in &buttons {
+            b.set_sensitive(true);
+            b.set_opacity(1.0);
+        }
+    });
+    layer.add_overlay(&card);
+    layer.upcast()
 }
 
 /// A slot's layers: the overlay that holds its page and what goes over it.

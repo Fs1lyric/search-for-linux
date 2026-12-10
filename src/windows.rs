@@ -566,6 +566,63 @@ pub fn settle_questions(tab: &str) {
 fn hook_pages(w: &Rc<Window>) {
     let browser = Rc::downgrade(&w.browser);
     let hook = move |tab: &crate::tab::TabRef, view: &webkit6::WebView| {
+        // alert(), confirm() or prompt() from a page of the pair on screen:
+        // over that page alone, the other one going on working
+        // (Dialogs.swift's runJavaScript…Panel and askInPane). Any other
+        // page's is WebKitGTK's own, over the page.
+        {
+            let (b, me) = (browser.clone(), Rc::downgrade(tab));
+            view.connect_script_dialog(move |v, dialog| {
+                let (Some(b), Some(me)) = (b.upgrade(), me.upgrade()) else {
+                    return false;
+                };
+                use crate::pane_question::Kind;
+                let kind = match dialog.dialog_type() {
+                    webkit6::ScriptDialogType::Alert => Kind::Alert,
+                    webkit6::ScriptDialogType::Confirm => Kind::Confirm,
+                    webkit6::ScriptDialogType::Prompt => Kind::Prompt(
+                        dialog.prompt_get_default_text().map(|t| t.to_string()).unwrap_or_default(),
+                    ),
+                    _ => return false,
+                };
+                if !b.pane_asking(&me.id) {
+                    return false;
+                }
+                let host = v
+                    .uri()
+                    .and_then(|u| url::Url::parse(&u).ok())
+                    .and_then(|u| u.host_str().map(str::to_string))
+                    .unwrap_or_default();
+                let message = dialog.message().map(|m| m.to_string()).unwrap_or_default();
+                b.ask_in_pane(crate::pane_question::PaneQuestion::new(
+                    &me.id,
+                    &host,
+                    &message,
+                    kind,
+                    crate::pane_question::reply_to(dialog.clone()),
+                ));
+                true
+            });
+        }
+        // Gone to another page, or its process gone: what the last one
+        // asked goes unanswered no longer (SplitView's onChange(of:
+        // committed), Browser.pageProcessEnded).
+        {
+            let (b, id) = (browser.clone(), tab.id.clone());
+            view.connect_load_changed(move |_, e| {
+                if e == webkit6::LoadEvent::Committed
+                    && let Some(b) = b.upgrade()
+                {
+                    b.drop_questions(Some(&id));
+                }
+            });
+            let (b, id) = (browser.clone(), tab.id.clone());
+            view.connect_web_process_terminated(move |_, _| {
+                if let Some(b) = b.upgrade() {
+                    b.drop_questions(Some(&id));
+                }
+            });
+        }
         let b = browser.clone();
         let opener = Rc::downgrade(tab);
         view.connect_create(move |v, action| {

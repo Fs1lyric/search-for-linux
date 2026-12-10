@@ -74,6 +74,7 @@ impl TabBar {
                 && matches!(
                     e,
                     Event::Tabs
+                        | Event::PaneQuestions
                         | Event::Active
                         | Event::TabEdit
                         | Event::Space

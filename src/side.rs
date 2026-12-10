@@ -346,7 +346,7 @@ impl Side {
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
             match e {
-                Event::Tabs | Event::Active | Event::TabEdit => s.rebuild(),
+                Event::Tabs | Event::Active | Event::TabEdit | Event::PaneQuestions => s.rebuild(),
                 Event::Space => {
                     s.rebuild();
                     s.spaces();

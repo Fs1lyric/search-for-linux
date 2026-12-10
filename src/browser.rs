@@ -49,6 +49,9 @@ pub enum Event {
     /// ⌘ let go of after a walk: the row it landed on is taken
     /// (Browser.landSummon).
     FieldLand,
+    /// A page of the pair asked something, or its question went
+    /// (Browser.paneQuestions).
+    PaneQuestions,
 }
 
 /// What one bulk close was (Browser.CloseKind), for what the History menu
@@ -154,6 +157,9 @@ pub struct Browser {
     /// go takes whatever the walk landed on.
     pub summon_cycling: Cell<bool>,
     pub typed: RefCell<String>,
+    /// What the pages of the pair on screen asked, each over its own page
+    /// (Browser.paneQuestions; see pane_question.rs).
+    pub pane_questions: RefCell<Vec<std::rc::Rc<crate::pane_question::PaneQuestion>>>,
     /// An address typed into the field, by the tab it was sent to and when
     /// (Browser.typedTo): kept until that page comes in, so a site that
     /// sends you elsewhere — twitter.com to x.com — leaves the name you
@@ -258,6 +264,7 @@ impl Browser {
             site_offer: RefCell::new(None),
             site_chip: RefCell::new(None),
             typed: RefCell::new(String::new()),
+            pane_questions: RefCell::new(Vec::new()),
             typed_to: RefCell::new(std::collections::HashMap::new()),
             folded: Cell::new(false),
             watchers: RefCell::new(Vec::new()),
@@ -694,6 +701,56 @@ impl Browser {
         tab
     }
 
+    /// The tab asking, when it is a page of the pair on screen: its
+    /// question goes over it, not over the window (Browser.paneAsking).
+    pub fn pane_asking(&self, tab: &str) -> bool {
+        self.active_split().is_some_and(|pair| pair.contains(tab))
+    }
+
+    /// A question over one page of the pair (Browser.askInPane).
+    pub fn ask_in_pane(&self, question: crate::pane_question::PaneQuestion) {
+        self.pane_questions.borrow_mut().push(std::rc::Rc::new(question));
+        self.tell(Event::PaneQuestions);
+    }
+
+    /// The card's buttons (Browser.answer).
+    pub fn answer(&self, id: u64, ok: bool, text: Option<String>) {
+        let question = {
+            let mut list = self.pane_questions.borrow_mut();
+            let at = list.iter().position(|q| q.id == id);
+            at.map(|at| list.remove(at))
+        };
+        if let Some(question) = question {
+            question.answer(ok, text);
+            self.tell(Event::PaneQuestions);
+        }
+    }
+
+    /// A page closed, gone to another address, or out of Split View: what
+    /// it asked is answered as dismissed (Browser.dropQuestions).
+    pub fn drop_questions(&self, tab: Option<&str>) {
+        let dropping: Vec<_> = {
+            let mut list = self.pane_questions.borrow_mut();
+            let (gone, kept) = list
+                .drain(..)
+                .partition(|q| tab.is_none_or(|t| q.tab == t));
+            *list = kept;
+            gone
+        };
+        if dropping.is_empty() {
+            return;
+        }
+        for question in &dropping {
+            question.answer(false, None);
+        }
+        self.tell(Event::PaneQuestions);
+    }
+
+    /// The question over this page, if it asked one.
+    pub fn question_for(&self, tab: &str) -> Option<std::rc::Rc<crate::pane_question::PaneQuestion>> {
+        self.pane_questions.borrow().iter().find(|q| q.tab == tab).cloned()
+    }
+
     /// The page in this tab, if it is showing one and the page isn't open
     /// in a tab of its own; otherwise as show_page (Browser.lead).
     pub fn lead(&self, page: &crate::internal_pages::InternalPage) {
@@ -864,8 +921,10 @@ impl Browser {
     /// A pin is put back to rest at its home rather than closed.
     pub fn close(&self, id: &str) {
         // Its question, if it had one up, is refused as it goes
-        // (Browser.settleCapture(for:)).
+        // (Browser.settleCapture(for:)), and what it asked over its half
+        // of the pair is answered as dismissed (Browser.close).
         crate::windows::settle_questions(id);
+        self.drop_questions(Some(id));
         self.switcher.borrow_mut().remove(id);
         self.tell(Event::Switcher);
         let Some(i) = self.index(id) else { return };
@@ -4058,6 +4117,7 @@ impl Browser {
             return;
         }
         self.leave_split(&tab.id);
+        self.drop_questions(Some(&tab.id));
         let address = tab.address();
         *tab.put_away_at.borrow_mut() = address.clone();
         tab.rest(address.as_deref());

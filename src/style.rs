@@ -232,6 +232,19 @@ popover.menu contents { border-radius: 10px; }
   background: @search_ground;
   box-shadow: inset 0 0 0 1px @search_hairline;
 }
+/* SplitView's PaneQuestionCard: what a page of the pair asked, over it alone. */
+.pane-question-dim { background: alpha(@search_ground, 0.62); }
+.pane-question {
+  background: @search_ground;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: inset 0 0 0 1px @search_hairline, 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+.pane-question .pane-question-host { font-size: 13px; font-weight: 600; color: @search_ink; }
+.pane-question .pane-question-said { font-size: 13px; color: @search_ink; }
+.pane-question button { min-height: 26px; padding: 0 14px; border-radius: 13px; font-size: 12.5px; }
+.pane-question button.ask-ok { background: @search_ink; color: @search_ground; font-weight: 500; }
+.pane-question button.ask-cancel { background: alpha(@search_ink, 0.07); color: @search_ink; }
 .icon-tile.picked { box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.35); }
 .icon-tile.in-group { box-shadow: inset 2px 0 0 alpha(@search_ink, 0.18); }
 .icon-tile .plus { color: @search_muted; font-size: 15px; }

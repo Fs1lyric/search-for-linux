@@ -387,6 +387,21 @@ fn half(it: &Rc<Item>, index: usize) -> gtk::Widget {
         eye.add_css_class("shy-sign");
         holder.append(&eye);
     }
+    // The page is asking something, over its half of the stage.
+    if it.browser.question_for(&tab.id).is_some() {
+        let dot = gtk::DrawingArea::new();
+        dot.set_content_width(5);
+        dot.set_content_height(5);
+        dot.set_valign(gtk::Align::Center);
+        dot.set_draw_func(|_, cr, w, h| {
+            let c = crate::design::palette::MUTED.get(crate::style::dark());
+            cr.set_source_rgba(c.0, c.1, c.2, c.3);
+            cr.arc(w as f64 / 2.0, h as f64 / 2.0, 2.5, 0.0, std::f64::consts::TAU);
+            let _ = cr.fill();
+        });
+        dot.update_property(&[gtk::accessible::Property::Label("Asking a question")]);
+        holder.append(&dot);
+    }
     if !narrow {
         let title = gtk::Label::new(Some(&tab.label()));
         title.add_css_class("tab-title");

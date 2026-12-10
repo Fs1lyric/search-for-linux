@@ -190,6 +190,11 @@ impl Stage {
             match e {
                 Event::Active | Event::Tabs => s.show(),
                 Event::Announcement => s.announced(),
+                Event::PaneQuestions => {
+                    if let Some(p) = s.panes.borrow().clone() {
+                        p.questions();
+                    }
+                }
                 Event::Tab(id, c) if b.active().is_some_and(|a| &a.id == id) => match c {
                     Change::Loading => s.loading(),
                     Change::Built | Change::Address => s.show(),
