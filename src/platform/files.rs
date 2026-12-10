@@ -8,32 +8,35 @@
 pub fn show_in_files(file: &std::path::Path) {
     use gtk::gio::prelude::*;
     let uri = gtk::gio::File::for_path(file).uri().to_string();
-    if dbus_show_items(&uri).is_ok() {
-        return;
-    }
-    if let Some(folder) = file.parent() {
-        let _ = gtk::gio::AppInfo::launch_default_for_uri(
-            &gtk::gio::File::for_path(folder).uri(),
-            gtk::gio::AppLaunchContext::NONE,
-        );
-    }
-}
-
-fn dbus_show_items(uri: &str) -> Result<(), gtk::glib::Error> {
-    use gtk::gio::prelude::*;
-    let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)?;
-    bus.call_sync(
+    let folder = file.parent().map(|f| gtk::gio::File::for_path(f).uri().to_string());
+    // Asked without waiting: the file manager may have to be started
+    // first, and a window waiting on it is one Hyprland calls not
+    // responding.
+    let fallback = move || {
+        if let Some(folder) = &folder {
+            let _ = gtk::gio::AppInfo::launch_default_for_uri(folder, gtk::gio::AppLaunchContext::NONE);
+        }
+    };
+    let Ok(bus) = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
+    else {
+        return fallback();
+    };
+    bus.call(
         Some("org.freedesktop.FileManager1"),
         "/org/freedesktop/FileManager1",
         "org.freedesktop.FileManager1",
         "ShowItems",
-        Some(&(vec![uri.to_string()], "").to_variant()),
+        Some(&(vec![uri], "").to_variant()),
         None,
         gtk::gio::DBusCallFlags::NONE,
-        2000,
+        10_000,
         gtk::gio::Cancellable::NONE,
-    )
-    .map(|_| ())
+        move |answer| {
+            if answer.is_err() {
+                fallback();
+            }
+        },
+    );
 }
 
 /// The same, under the name Loot.swift's Show in Finder calls it

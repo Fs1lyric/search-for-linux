@@ -1830,25 +1830,7 @@ fn announcement() -> gtk::Box {
     let click = gtk::GestureClick::new();
     click.connect_released(|_, _, _, _| {
         if let Some(file) = ANNOUNCED_FILE.with(|f| f.borrow().clone()) {
-            let uri = gtk::gio::File::for_path(&file).uri();
-            let _ = gtk::gio::DBusProxy::for_bus_sync(
-                gtk::gio::BusType::Session,
-                gtk::gio::DBusProxyFlags::NONE,
-                None,
-                "org.freedesktop.FileManager1",
-                "/org/freedesktop/FileManager1",
-                "org.freedesktop.FileManager1",
-                gtk::gio::Cancellable::NONE,
-            )
-            .and_then(|p| {
-                p.call_sync(
-                    "ShowItems",
-                    Some(&(vec![uri.to_string()], "").to_variant()),
-                    gtk::gio::DBusCallFlags::NONE,
-                    2000,
-                    gtk::gio::Cancellable::NONE,
-                )
-            });
+            crate::platform::show_in_files(&file);
         }
     });
     line.add_controller(click);
