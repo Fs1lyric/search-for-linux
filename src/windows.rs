@@ -1564,6 +1564,25 @@ fn actions(w: &Rc<Window>) {
     });
     let b1 = b.clone();
     add_id(win, "space-delete", move |id| b1.delete_space(id));
+    // The dot's menu: every space, the one you're in ticked (SpaceMenu's
+    // `checked: space.id == browser.spaceID`), as a radio over its id.
+    let go = gio::SimpleAction::new_stateful(
+        "space-go",
+        Some(glib::VariantTy::STRING),
+        &b.space().id.to_variant(),
+    );
+    let b1 = b.clone();
+    go.connect_change_state(move |a, v| {
+        if let Some(id) = v.and_then(|v| v.get::<String>()) {
+            a.set_state(&id.to_variant());
+            if b1.merges() {
+                crate::one_window::join_space(&id, &b1);
+            } else {
+                b1.switch_space(&id);
+            }
+        }
+    });
+    win.add_action(&go);
     let b1 = b.clone();
     add(win, "next-space", move || b1.step_space(1));
     let b1 = b.clone();
