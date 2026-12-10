@@ -265,7 +265,20 @@ impl Tab {
             move |v| {
                 if let Some(t) = me.upgrade() {
                     let uri = v.uri().map(|s| s.to_string());
-                    if uri.as_deref().is_some_and(|u| !u.is_empty()) {
+                    if let Some(fresh) = uri.as_deref().filter(|u| !u.is_empty()) {
+                        // Within the same origin (history.pushState, a
+                        // fragment), the page on screen is the one at the
+                        // new address: the address line follows it
+                        // (Tab.swift's url watch). Another origin waits for
+                        // its commit.
+                        let follows = t
+                            .committed
+                            .borrow()
+                            .as_deref()
+                            .is_some_and(|now| same_origin(now, fresh));
+                        if follows {
+                            *t.committed.borrow_mut() = Some(fresh.to_string());
+                        }
                         *t.address.borrow_mut() = uri;
                         t.tell(Change::Address);
                     }
@@ -1643,8 +1656,33 @@ pub fn now_seconds() -> f64 {
     crate::popup_gesture::uptime()
 }
 
+/// Same scheme, host and port (Tab.swift's url watch: `now.scheme ==
+/// fresh.scheme, now.host() == fresh.host(), now.port == fresh.port`).
+fn same_origin(a: &str, b: &str) -> bool {
+    let (Ok(a), Ok(b)) = (url::Url::parse(a), url::Url::parse(b)) else {
+        return false;
+    };
+    a.scheme() == b.scheme()
+        && a.host_str() == b.host_str()
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
 #[cfg(test)]
 mod tests {
+    /// Tab.swift's url watch: within the same origin (history.pushState,
+    /// a fragment) the page on screen is the one at the new address, so
+    /// the address line follows it; another origin waits for the commit.
+    #[test]
+    fn a_page_moving_within_its_origin_is_committed_there() {
+        let at = "https://accounts.google.com/v3/signin/accountchooser?x=1";
+        assert!(super::same_origin(at, "https://accounts.google.com/v3/signin/challenge/pwd"));
+        assert!(super::same_origin(at, "https://accounts.google.com/v3/signin/accountchooser?x=1#top"));
+        assert!(!super::same_origin(at, "https://www.youtube.com/"), "another host");
+        assert!(!super::same_origin(at, "http://accounts.google.com/"), "another scheme");
+        assert!(!super::same_origin("http://localhost:3000/", "http://localhost:5173/"), "another port");
+        assert!(!super::same_origin("not a url", "https://a.com/"));
+    }
+
     use super::*;
 
     /// A page made again after its process goes, twice in a minute and no
