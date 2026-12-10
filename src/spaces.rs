@@ -316,6 +316,11 @@ impl Browser {
     /// Into another space: this one's tabs put aside as they are, that one's
     /// back where they were (or read from its session the first time).
     pub fn switch_space(&self, id: &str) {
+        // Here now, or somewhere else after all: the wash goes by the
+        // space on screen again (Browser.switchSpace).
+        if self.space_heading.borrow_mut().take().is_some() {
+            crate::space_gradient::repaint_soon();
+        }
         if *self.space.borrow() == id || !self.spaces().iter().any(|s| s.id == id) {
             return;
         }
