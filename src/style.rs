@@ -20,9 +20,18 @@ const SHEET: &str = r#"
    leaves unsaid. */
 window.search,
 window.search * {
-  font-family: "SF Pro Text", "SF Pro Display", Inter, "Inter Variable", "Helvetica Neue", sans-serif;
+  font-family: "SF Pro Text", "SF Pro Display", "Inter Variable", Inter, "Helvetica Neue", sans-serif;
 }
-window.search { font-size: 13px; }
+/* Inter stands in for San Francisco, which it sets wider and darker at
+   these sizes: the variable face (its text cut chosen by size), its stems
+   eased toward SF Text's regular, and SF's own tracking at each size
+   (Apple's table: 13 → −0.08, 12 → 0), which SwiftUI applies by itself.
+   The easing only on the column's regular text: a variation set on every
+   label would flatten the medium and semibold ones too. */
+.tab-title, .address-line label { font-variation-settings: "wght" 370; }
+window.search { font-size: 13px; letter-spacing: -0.08px; }
+.tab-title, .group-name { letter-spacing: -0.04px; }
+.address-line { letter-spacing: 0; }
 window.search { background: @search_frame; color: @search_ink; }
 window.search.launcher { background: transparent; }
 .link-chooser { padding: 6px; background: @search_ground; border-radius: 14px; box-shadow: 0 8px 24px alpha(black, 0.16), inset 0 0 0 1px @search_hairline; }
