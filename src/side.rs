@@ -130,6 +130,9 @@ pub struct Side {
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
     space_row: gtk::Box,
+    /// The space you're in as one icon, where One button per space is off
+    /// (SpaceDot, upstream's default).
+    dot: Rc<crate::space_dot::SpaceDot>,
     /// What the space row was last drawn from (each space's id, name and
     /// icon, and the profile badge), and its buttons by space: a switch of
     /// space alone moves `live` between them, so the grey tweens from one
@@ -252,6 +255,10 @@ impl Side {
         let settings = crate::stage::door("emblem-system-symbolic", "Settings");
         settings.set_action_name(Some("win.settings"));
         foot.append(&settings);
+        // The space you're in, first in the foot as upstream's (SideFoot:
+        // the dot leads, so its name above it lies over the column).
+        let dot = crate::space_dot::SpaceDot::new(browser);
+        foot.append(&dot.holder);
         let room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         room.set_hexpand(true);
         foot.append(&room);
@@ -275,6 +282,7 @@ impl Side {
             browser: browser.clone(),
             rows: RefCell::new(vec![]),
             space_row,
+            dot,
             space_drawn: RefCell::new((String::new(), vec![])),
             band: band.clone(),
             helm: helm.clone(),
@@ -325,6 +333,15 @@ impl Side {
         });
         side.pin_carry();
         side.lay_out();
+        // One button per space turned on or off: the dot or the buttons.
+        let weak = Rc::downgrade(&side);
+        crate::prefs::watch(move |k| {
+            if (k == "spaces.buttons" || k == "spaces")
+                && let Some(s) = weak.upgrade()
+            {
+                s.spaces();
+            }
+        });
         let weak = Rc::downgrade(&side);
         browser.watch(move |_, e| {
             let Some(s) = weak.upgrade() else { return };
@@ -362,6 +379,21 @@ impl Side {
         // once there is more than one profile (ProfileBadge).
         let badge = crate::profile_badge::badge(&self.browser);
         let here = self.browser.space.borrow().clone();
+        // One icon for the space you're in (SpaceDot), unless Settings ›
+        // Spaces › One button per space asks for a button each.
+        let shows_spaces = spaces.len() > 1 || crate::prefs::with(|p| p.uses_spaces());
+        let buttons_each = crate::prefs::with(|p| p.space_buttons());
+        self.dot.holder.set_visible(shows_spaces && !buttons_each);
+        if let Some((index, s)) = spaces.iter().enumerate().find(|(_, s)| s.id == here) {
+            let colour = crate::spaces::tint_css(s.colour);
+            // Where nothing else says the name: the space's own announce
+            // covers buttons, doors up and the folded column (spaces.rs).
+            let say = !buttons_each
+                && !crate::prefs::with(|p| p.doors_up())
+                && !self.browser.folded.get();
+            self.dot.show(&s.id, index, s.symbol(), &s.name, colour.as_deref(), say);
+        }
+        let spaces: Vec<_> = if buttons_each { spaces } else { vec![] };
         let drawn_from = space_row_key(
             spaces.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.symbol())),
             badge.is_some(),
