@@ -533,9 +533,12 @@ impl SpaceSwipe {
         // Carried back to its own space: the wash with it, not the one
         // clicked. Carried on to another: its colour with its rows.
         if to == here {
-            *browser.space_heading.borrow_mut() = None;
+            if browser.space_heading.borrow_mut().take().is_some() {
+                crate::space_gradient::heading_moved();
+            }
         } else if browser.space_heading.borrow().as_deref() != Some(id) {
             *browser.space_heading.borrow_mut() = Some(id.to_string());
+            crate::space_gradient::heading_moved();
         }
         *browser.space_coming.borrow_mut() = if to == here {
             None

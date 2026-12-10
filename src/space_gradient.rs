@@ -691,9 +691,13 @@ impl Browser {
             .flatten()
     }
 
-    /// The space the wash is of: the one on screen.
+    /// The space the wash is of: the one a swipe is taking you to, from the
+    /// moment its rows come, or the one on screen (Browser.washSpace).
     pub fn wash_space(&self) -> Space {
-        self.space()
+        let heading = self.space_heading.borrow().clone();
+        heading
+            .and_then(|id| self.spaces().into_iter().find(|s| s.id == id))
+            .unwrap_or_else(|| self.space())
     }
 
     /// How strongly the wash is drawn: the space on screen's strength.
@@ -822,6 +826,28 @@ pub fn wears_wash(browser: &BrowserRef, widget: &impl IsA<gtk::Widget>) {
     repaint_soon();
 }
 
+thread_local! {
+    /// Until when (monotonic µs) the wash tweens: a swipe's heading moved.
+    static HEADING_TWEEN: std::cell::Cell<i64> = const { std::cell::Cell::new(0) };
+}
+
+/// The space a swipe is heading for changed: its wash comes on quick
+/// (SpaceSwipe's `withAnimation(Motion.quick) { spaceHeading = id }`).
+/// Only for this change: a window resized repaints too, and a tween there
+/// would trail the edge.
+pub fn heading_moved() {
+    HEADING_TWEEN.with(|t| t.set(gtk::glib::monotonic_time() + 400_000));
+    repaint_soon();
+}
+
+/// The rule that lets a piece's wash tween, while a heading moves.
+fn wash_transition(class: &str, tweening: bool, reduced: bool) -> String {
+    if !tweening || reduced {
+        return String::new();
+    }
+    format!(".{class} {{ transition: background-image 140ms ease-out; }}\n")
+}
+
 /// Drawn again once the layout has settled, so every piece is measured
 /// where it will be.
 pub fn repaint_soon() {
@@ -853,6 +879,11 @@ pub fn repaint() {
                 );
             }
             css.push_str(&piece(&browser, &widget, &painted.class, dark));
+            css.push_str(&wash_transition(
+                &painted.class,
+                HEADING_TWEEN.with(|t| t.get()) > gtk::glib::monotonic_time(),
+                crate::design::motion::reduced(),
+            ));
             true
         })
     });
@@ -1718,6 +1749,17 @@ pub const CSS: &str = "
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wash_tweens_on_quick_only_while_a_heading_moves() {
+        assert_eq!(
+            wash_transition("washed-0", true, false),
+            ".washed-0 { transition: background-image 140ms ease-out; }\n"
+        );
+        assert_eq!(wash_transition("washed-0", false, false), "");
+        assert_eq!(wash_transition("washed-0", true, true), "");
+    }
+
 
     const BLUE: &str = "#4285F5";
     const ORANGE: &str = "#F59E33";
