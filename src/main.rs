@@ -132,6 +132,7 @@ mod site_search;
 mod site_styles;
 mod sleep;
 mod snap;
+mod space_dot;
 mod space_gradient;
 mod space_routes;
 mod space_swipe;

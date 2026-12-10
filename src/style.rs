@@ -570,7 +570,7 @@ pub fn apply() {
     };
     let glass = prefs::with(|p| crate::glass::css(p.glass(), p.glass_clear(), p.glass_grain()));
     let css = format!(
-        "{}{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}{}",
         design::css(dark()),
         SHEET,
         glass,
@@ -579,6 +579,7 @@ pub fn apply() {
         crate::space_gradient::CSS,
         crate::segmented::CSS,
         crate::switch::CSS,
+        crate::space_dot::CSS,
         tweened_css(design::motion::reduced())
     );
     PROVIDER.with(|p| {

@@ -83,6 +83,12 @@ pub const COLOUR_NAMES: [&str; 6] = ["None", "Blue", "Green", "Orange", "Red", "
 pub const WASH_LIGHT: f64 = 0.07;
 pub const WASH_DARK: f64 = 0.11;
 
+/// A space's colour as CSS (Space.tint), none for a space without one.
+pub fn tint_css(colour: i64) -> Option<String> {
+    let (r, g, b) = *COLOURS.get(usize::try_from(colour).ok().filter(|c| *c > 0)?)?;
+    Some(format!("rgb({},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round()))
+}
+
 /// How much of a space's colour the chrome behind the tabs wears.
 pub fn wash(colour: i64, dark: bool) -> Option<f64> {
     (colour > 0 && (colour as usize) < COLOURS.len()).then_some(if dark {
