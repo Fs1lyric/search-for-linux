@@ -770,13 +770,19 @@ impl Side {
         let show_icons = prefs::with(|p| p.glyph()) == prefs::Glyph::Icons;
         if let (true, Some(_)) = (show_icons, tab.icon.borrow().as_ref()) {
             // The page's count hung from the icon (UnreadBadge.swift).
+            // Centred in the square, however wide its cell (Side.swift's
+            // PinTile: the mark in a frame filling the tile). A row's mark
+            // keeps to its leading edge; here it must not.
             let icon = mark(tab, 16);
-            b.set_child(Some(&crate::unread_badge::hang(
+            let hung = crate::unread_badge::hang(
                 &tab.id,
                 &icon,
                 crate::unread_badge::unread(tab),
                 16,
-            )));
+            );
+            hung.set_halign(gtk::Align::Center);
+            hung.set_valign(gtk::Align::Center);
+            b.set_child(Some(&hung));
         } else {
             let l = gtk::Label::new(Some(
                 &tab.pin.borrow().clone().unwrap_or_else(|| tab.monogram()),
