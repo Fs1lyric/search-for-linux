@@ -226,6 +226,10 @@
    "title": "Open links from other apps",
    "detail": "Make Search the browser Mail, Slack and the rest send links to",
    "keys": [],
+   "more": null,
+   "words": [
+    "default browser"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -237,6 +241,18 @@
    "keys": [
     "mail.webmail"
    ],
+   "more": "Email (mailto:) links clicked in a page open the webmail's new message in a tab beside it, with the address, subject and text filled in. From a private tab too, in an ordinary tab, where you're signed in. Links from other apps, and Send Feedback, go there once Search opens email links.",
+   "words": [
+    "email",
+    "mailto",
+    "gmail",
+    "mail",
+    "outlook",
+    "fastmail",
+    "proton",
+    "webmail",
+    "compose"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -246,6 +262,15 @@
    "title": "Make Search open email links",
    "detail": "So links from other apps open your webmail too",
    "keys": [],
+   "more": "macOS asks you to confirm. Pick another app in Mail \u203a Settings \u203a General \u203a Default email reader to undo it.",
+   "words": [
+    "email",
+    "mailto",
+    "gmail",
+    "mail",
+    "default email",
+    "handler"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -255,6 +280,14 @@
    "title": "Bring things over",
    "detail": "Bookmarks, history, passwords and extensions from another browser",
    "keys": [],
+   "more": "From another browser on this Mac, or from a file it exported. Nothing leaves your Mac.",
+   "words": [
+    "import",
+    "chrome",
+    "safari",
+    "arc",
+    "migrate"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -264,6 +297,18 @@
    "title": "Export spaces",
    "detail": "Every space, its pins, folders and open tabs, to a file",
    "keys": [],
+   "more": "A bookmarks file any browser imports, a folder per space with its pins and folders and its open tabs in a folder of their own; or Search's own spaces file, which keeps colours and icons and comes back in through Bring Things Over \u203a File\u2026. Also in File \u203a Export Spaces\u2026.",
+   "words": [
+    "export",
+    "backup",
+    "spaces",
+    "pins",
+    "bookmarks",
+    "html",
+    "save",
+    "leave",
+    "moving"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -275,6 +320,21 @@
    "keys": [
     "icloud.sync"
    ],
+   "more": "Through your own iCloud, end to end encrypted: Search on your iPhone and your other Macs see this Mac's open tabs (under History and in the address field, as Tabs on Your Other Devices) and share its pins, spaces, bookmarks, search engine and look. Private tabs never go, nor your history, passwords, cookies or sign-ins. On for a new Search once you leave the welcome, where its switch is, so it can be turned off first; off for a Search you had before until you turn it on. Nothing leaves this Mac while it's off. The way to sync with your iPhone. Off while Sync Macs through a folder is on: use one or the other.",
+   "words": [
+    "sync",
+    "icloud",
+    "iphone",
+    "ios",
+    "cloudkit",
+    "other devices",
+    "devices",
+    "icloud tabs",
+    "tabs on other devices",
+    "handoff",
+    "cloudkit sync",
+    "iphone sync"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -284,6 +344,14 @@
    "title": "Delete Search's data from iCloud",
    "detail": "For every device. What is on each one stays, and sync turns off here",
    "keys": [],
+   "more": null,
+   "words": [
+    "icloud",
+    "delete",
+    "erase",
+    "remove",
+    "sync"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -294,6 +362,16 @@
    "detail": "The page in front comes up in their app switcher, as Safari's does",
    "keys": [
     "handoff"
+   ],
+   "more": "And at the end of the Dock on your other Macs. macOS carries the address to devices signed in to your Apple Account with Handoff on, in System Settings \u203a General \u203a AirDrop & Handoff on a Mac. Never a private tab or a space signed out of the others. Pages handed off from your iPhone open here when Search is your default browser.",
+   "words": [
+    "handoff",
+    "continuity",
+    "iphone",
+    "ipad",
+    "devices",
+    "app switcher",
+    "multitasking"
    ],
    "findOnly": false,
    "note": false,
@@ -307,6 +385,19 @@
    "keys": [
     "sync.folder"
    ],
+   "more": "The older way, from before Sync with iCloud: no iPhone and no open tabs, but no iCloud needed either, and every profile, not only Personal. Choose a folder your Macs share, in Dropbox or iCloud Drive for example, and turn this on with the same folder in Search on each Mac. Never your history, passwords, cookies, sign-ins or open tabs. No account and no server: only small files in that folder. Off while Sync with iCloud is on: use one or the other.",
+   "words": [
+    "sync",
+    "folder",
+    "dropbox",
+    "icloud drive",
+    "other mac",
+    "devices",
+    "mac",
+    "profiles",
+    "legacy",
+    "older"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -317,6 +408,11 @@
    "detail": "Ask before \u2318Q or Quit Search closes the browser",
    "keys": [
     "quit.confirm"
+   ],
+   "more": null,
+   "words": [
+    "quit",
+    "cmd q"
    ],
    "findOnly": false,
    "note": false,
@@ -330,6 +426,10 @@
    "keys": [
     "downloads"
    ],
+   "more": null,
+   "words": [
+    "download folder"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -341,6 +441,8 @@
    "keys": [
     "downloads.ask"
    ],
+   "more": null,
+   "words": [],
    "findOnly": false,
    "note": false,
    "switch": "asksWhereToSave"
@@ -353,6 +455,8 @@
    "keys": [
     "downloads.button"
    ],
+   "more": null,
+   "words": [],
    "findOnly": false,
    "note": false,
    "switch": "alwaysShowsDownloads"
@@ -363,6 +467,18 @@
    "title": "Show screenshots in Downloads",
    "detail": "Screenshots you take with \u21e7\u23183, \u21e7\u23184 or \u21e7\u23185 appear in the list, ready to drag onto a page",
    "keys": [],
+   "more": "Search watches the folder your Mac saves screenshots to (the Desktop, unless you chose another in \u21e7\u23185 \u203a Options) and lists each new one as it lands. Nothing already there is listed, the files stay where they are, and nothing leaves your Mac. macOS may ask once whether Search can see that folder.",
+   "words": [
+    "screenshot",
+    "screen shot",
+    "capture",
+    "library",
+    "arc",
+    "desktop",
+    "drag",
+    "upload",
+    "image"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "screenshotsInDownloads"
@@ -374,6 +490,12 @@
    "detail": "From its button, \u21e7\u2318J and History \u203a Downloads",
    "keys": [
     "downloads.open"
+   ],
+   "more": "In a tab, as the side panel's card floating by the downloads button, or in the side panel beside the page.",
+   "words": [
+    "downloads window",
+    "popover",
+    "side panel"
    ],
    "findOnly": false,
    "note": false
@@ -389,6 +511,22 @@
     "home.tuning",
     "home.shuffle"
    ],
+   "more": "Off by default. Drawn once and kept, so it costs nothing while you browse, and only the blank tab shows it. A picture you choose is copied inside Search; nothing leaves your Mac.",
+   "words": [
+    "themes",
+    "wallpaper",
+    "background",
+    "mural",
+    "painting",
+    "scenery",
+    "shuffle",
+    "stickers",
+    "gradient",
+    "colour",
+    "color",
+    "new tab",
+    "image"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -400,6 +538,13 @@
    "keys": [
     "look"
    ],
+   "more": null,
+   "words": [
+    "dark mode",
+    "light mode",
+    "theme",
+    "system"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -410,6 +555,12 @@
    "detail": "Pages with no dark look of their own are darkened too",
    "keys": [
     "pages.dusk"
+   ],
+   "more": "Sites with a dark look of their own already follow it. \u21e7\u2318D for the site you're on, \u2325\u21e7\u2318D to pause everywhere.",
+   "words": [
+    "dark",
+    "dusk",
+    "night"
    ],
    "findOnly": false,
    "note": false,
@@ -423,6 +574,13 @@
    "keys": [
     "inspector.chrome"
    ],
+   "more": "Off, the inspector is left as it comes. The panels and the tools stay Web Inspector's.",
+   "words": [
+    "devtools",
+    "inspect",
+    "console",
+    "chrome"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "inspectorChrome"
@@ -434,6 +592,13 @@
    "detail": "The tools stay dark while Search is light",
    "keys": [
     "inspector.dark"
+   ],
+   "more": "Off, it follows Appearance. Chrome's colors, when they're on, follow this too.",
+   "words": [
+    "devtools",
+    "inspect",
+    "console",
+    "dark"
    ],
    "findOnly": false,
    "note": false,
@@ -449,6 +614,22 @@
     "sidebar.position",
     "sidebar.icons"
    ],
+   "more": "Icons only is a narrow column of each tab's icon, the title in a tooltip. Nothing grows under the pointer.",
+   "words": [
+    "sidebar",
+    "vertical tabs",
+    "column",
+    "left",
+    "right",
+    "top",
+    "tab bar",
+    "position",
+    "icons only",
+    "compact",
+    "collapsed",
+    "narrow",
+    "favicons"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -460,6 +641,11 @@
    "keys": [
     "sidebar.hides"
    ],
+   "more": null,
+   "words": [
+    "auto hide",
+    "sidebar"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "sideHides"
@@ -470,6 +656,15 @@
    "title": "Slide the column in and out",
    "detail": "A gentler slide when \u2318S or the window's edge brings the column out or puts it away",
    "keys": [],
+   "more": "With Reduce Motion on in System Settings \u203a Accessibility \u203a Display, the column fades in and out instead. With Reduce animations on, it comes and goes at once.",
+   "words": [
+    "animation",
+    "animate",
+    "smooth",
+    "slide",
+    "sidebar",
+    "arc"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "slidesColumn"
@@ -481,6 +676,16 @@
    "detail": "The tabs stay in sight as a narrow column of icons; \u2318S again brings the titles back",
    "keys": [
     "sidebar.foldIcons"
+   ],
+   "more": "Off, \u2318S hides the column and the page takes the whole window.",
+   "words": [
+    "collapse",
+    "collapsed",
+    "compact",
+    "narrow",
+    "hide sidebar",
+    "icons only",
+    "favicons"
    ],
    "findOnly": false,
    "note": false,
@@ -494,6 +699,17 @@
    "keys": [
     "fold.loadingLine"
    ],
+   "more": "With the tabs in sight, the ring on the tab says a page is loading; hidden, nothing did. The line runs as far as the page has come and goes once it is there.",
+   "words": [
+    "loading",
+    "progress",
+    "bar",
+    "spinner",
+    "indicator",
+    "hidden sidebar",
+    "folded",
+    "arc"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "showsLoadingLine"
@@ -506,6 +722,12 @@
    "keys": [
     "layout.cards"
    ],
+   "more": "Off, the page reaches the window's edges and the column is white with its hairline.",
+   "words": [
+    "edge to edge",
+    "rounded",
+    "margin"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -516,6 +738,16 @@
    "detail": "Off, the page goes edge to edge when the window fills the screen",
    "keys": [
     "layout.cardsFullScreen"
+   ],
+   "more": null,
+   "words": [
+    "full screen",
+    "fullscreen",
+    "card",
+    "margin",
+    "rounded",
+    "zen",
+    "arc"
    ],
    "findOnly": false,
    "note": false,
@@ -529,6 +761,12 @@
    "keys": [
     "toolbar.left"
    ],
+   "more": null,
+   "words": [
+    "toolbar",
+    "buttons",
+    "navigation"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "navigationLeft"
@@ -541,6 +779,16 @@
    "keys": [
     "tabs.compact"
    ],
+   "more": null,
+   "words": [
+    "compact",
+    "slim",
+    "thin",
+    "height",
+    "padding",
+    "tab bar",
+    "toolbar"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -551,6 +799,15 @@
    "detail": "The page's full address, to type in",
    "keys": [
     "address.shown"
+   ],
+   "more": null,
+   "words": [
+    "address bar",
+    "url",
+    "location",
+    "url bar",
+    "omnibox",
+    "full address"
    ],
    "findOnly": false,
    "note": false,
@@ -564,6 +821,13 @@
    "keys": [
     "address.width"
    ],
+   "more": null,
+   "words": [
+    "address bar",
+    "url",
+    "width",
+    "wide"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -574,6 +838,17 @@
    "detail": "Thin bars over the page that come up only as it scrolls, even with a mouse",
    "keys": [
     "scrollbars.fade"
+   ],
+   "more": "As macOS draws them with a trackpad, whatever System Settings \u203a Appearance \u203a Show scroll bars says. Off, Search follows that setting.",
+   "words": [
+    "scroll bar",
+    "scrollbar",
+    "scrollbars",
+    "overlay",
+    "fade",
+    "hide",
+    "auto hide",
+    "when scrolling"
    ],
    "findOnly": false,
    "note": false,
@@ -587,6 +862,18 @@
    "keys": [
     "window.glass"
    ],
+   "more": "As in Arc and Zen. The glass takes the space's colour; how see-through it is, and its grain, are in the space's menu \u203a Colour\u2026. Not in full screen.",
+   "words": [
+    "glass",
+    "translucent",
+    "transparent",
+    "blur",
+    "frosted",
+    "vibrancy",
+    "see through",
+    "arc",
+    "zen"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "glass"
@@ -599,6 +886,14 @@
    "keys": [
     "window.glass.style"
    ],
+   "more": null,
+   "words": [
+    "liquid glass",
+    "liquid",
+    "frosted",
+    "glass",
+    "tahoe"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -609,6 +904,13 @@
    "detail": "From the space's colour on the glass to clear glass",
    "keys": [
     "window.glass.clear"
+   ],
+   "more": null,
+   "words": [
+    "transparency",
+    "tint",
+    "opacity",
+    "glass"
    ],
    "findOnly": false,
    "note": false
@@ -621,6 +923,13 @@
    "keys": [
     "window.glass.grain"
    ],
+   "more": null,
+   "words": [
+    "grain",
+    "noise",
+    "texture",
+    "glass"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -631,6 +940,16 @@
    "detail": "The tab you're on under a pane of Liquid Glass that glides, stretches and settles",
    "keys": [
     "tabs.liquid"
+   ],
+   "more": "It bends the tabs it passes over. Pinned tabs and split pages keep their grey. Under Reduce Motion it goes straight to the tab you pick.",
+   "words": [
+    "liquid glass",
+    "liquid",
+    "glass",
+    "active tab",
+    "selected tab",
+    "animation",
+    "wobble"
    ],
    "findOnly": false,
    "note": false,
@@ -644,6 +963,13 @@
    "keys": [
     "sidebar.roomy"
    ],
+   "more": null,
+   "words": [
+    "bigger",
+    "larger",
+    "text size",
+    "accessibility"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -654,6 +980,15 @@
    "detail": "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
    "keys": [
     "sidebar.doorsUp"
+   ],
+   "more": null,
+   "words": [
+    "minimal",
+    "toolbar",
+    "footer",
+    "bottom",
+    "icons",
+    "clean"
    ],
    "findOnly": false,
    "note": false
@@ -668,6 +1003,18 @@
     "helm.forward.hidden",
     "helm.reload.hidden"
    ],
+   "more": "\u2318[, \u2318] and \u2318R work whichever are shown. In the column they sit beside the window's buttons; across the top, at the row's end.",
+   "words": [
+    "toolbar",
+    "buttons",
+    "navigation",
+    "hide",
+    "back",
+    "forward",
+    "reload",
+    "minimal",
+    "clean"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -681,6 +1028,22 @@
     "foot.bookmarks.hidden",
     "foot.profile.hidden"
    ],
+   "more": "Across the top, the same buttons at the row's end. A pinned extension keeps its own button, and Bookmarks and Settings \u203a Extensions are still in the menus.",
+   "words": [
+    "toolbar",
+    "buttons",
+    "footer",
+    "bottom",
+    "hide",
+    "extensions",
+    "puzzle",
+    "bookmarks",
+    "profile",
+    "customise",
+    "customize",
+    "minimal",
+    "clean"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -691,6 +1054,16 @@
    "detail": "Beside the window's buttons, to hide the sidebar as \u2318S does",
    "keys": [
     "sidebar.foldButton"
+   ],
+   "more": "With the sidebar hidden, \u2318S or the pointer at the window's edge brings it back; the button then keeps it out.",
+   "words": [
+    "hide sidebar",
+    "collapse",
+    "toggle",
+    "fold",
+    "traffic lights",
+    "safari",
+    "arc"
    ],
    "findOnly": false,
    "note": false,
@@ -704,6 +1077,17 @@
    "keys": [
     "sidebar.narrowIcons"
    ],
+   "more": "The strip keeps the space's colour and shows letters or icons as the tabs do. Back, forward and reload stay on their keys. Pull its edge back out, or press \u2318S, for titles again.",
+   "words": [
+    "collapse",
+    "collapsed",
+    "compact",
+    "narrow",
+    "thin",
+    "strip",
+    "icons only",
+    "auto"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -714,6 +1098,16 @@
    "detail": "At the foot of the sidebar, to pause it, play it again or go to it",
    "keys": [
     "sidebar.player"
+   ],
+   "more": "A tab playing sound while you're on another one shows above the sidebar's foot.",
+   "words": [
+    "media",
+    "music",
+    "now playing",
+    "pause",
+    "player",
+    "sound",
+    "audio"
    ],
    "findOnly": false,
    "note": false,
@@ -727,6 +1121,12 @@
    "keys": [
     "glyph"
    ],
+   "more": "Beside the title, and on a pinned square.",
+   "words": [
+    "favicon",
+    "icons",
+    "letters"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -737,6 +1137,15 @@
    "detail": "Tab titles in black or white, instead of soft grey",
    "keys": [
     "tabs.highContrast"
+   ],
+   "more": null,
+   "words": [
+    "contrast",
+    "accessibility",
+    "bold",
+    "readable",
+    "black",
+    "white"
    ],
    "findOnly": false,
    "note": false,
@@ -750,6 +1159,11 @@
    "keys": [
     "tabs.reading"
    ],
+   "more": null,
+   "words": [
+    "progress",
+    "scroll"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "showsReading"
@@ -761,6 +1175,16 @@
    "detail": "A pinned page's unread count, from its title, as a badge on its icon",
    "keys": [
     "tabs.pinCounts"
+   ],
+   "more": null,
+   "words": [
+    "badge",
+    "unread",
+    "count",
+    "messages",
+    "notifications",
+    "pinned",
+    "whatsapp"
    ],
    "findOnly": false,
    "note": false,
@@ -774,6 +1198,12 @@
    "keys": [
     "tabs.give"
    ],
+   "more": null,
+   "words": [
+    "press",
+    "animation",
+    "bounce"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "tabsGive"
@@ -785,6 +1215,10 @@
    "detail": "Your bookmarks in a row above the page",
    "keys": [
     "bookmarks.bar"
+   ],
+   "more": null,
+   "words": [
+    "favorites bar"
    ],
    "findOnly": false,
    "note": false,
@@ -798,6 +1232,14 @@
    "keys": [
     "bookmarks.side"
    ],
+   "more": "A row for each bookmark and folder on the bar, before your pinned rows. A folder opens as a menu, as on the bar.",
+   "words": [
+    "favorites bar",
+    "bookmarks toolbar",
+    "sidebar",
+    "column",
+    "folders"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -808,6 +1250,16 @@
    "detail": "Each bookmark as its site's icon, its name on hover",
    "keys": [
     "bookmarks.iconsOnly"
+   ],
+   "more": "Folders keep their names. A bookmark you renamed to nothing already shows its icon alone.",
+   "words": [
+    "favorites bar",
+    "bookmarks toolbar",
+    "favicons",
+    "compact",
+    "icon only",
+    "names",
+    "titles"
    ],
    "findOnly": false,
    "note": false,
@@ -821,6 +1273,16 @@
    "keys": [
     "bookmarks.newTabOnly"
    ],
+   "more": "The bar comes back as soon as the tab on screen is a new one.",
+   "words": [
+    "favorites bar",
+    "bookmarks toolbar",
+    "new tab",
+    "only",
+    "hide",
+    "chrome",
+    "edge"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "bookmarksNewTabOnly"
@@ -831,6 +1293,12 @@
    "title": "Save power in Low Power Mode",
    "detail": "Simpler motion while saving power or running hot; idle tabs sleep sooner in Low Power Mode",
    "keys": [],
+   "more": "In Low Power Mode, or while the Mac runs hot. Pages are left as they are.",
+   "words": [
+    "battery",
+    "animations",
+    "motion"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "lightMotion"
@@ -841,6 +1309,15 @@
    "title": "Reduce animations",
    "detail": "Switching tabs, spaces and panels happens at once, without sliding or fading",
    "keys": [],
+   "more": "For Search alone, whatever Reduce Motion in System Settings says. The tab \u23181\u2013\u23189 picks is lit at once, and the page shows at once.",
+   "words": [
+    "animations",
+    "motion",
+    "instant",
+    "faster",
+    "reduce motion",
+    "transitions"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "instantMotion"
@@ -853,6 +1330,11 @@
    "keys": [
     "tabs.newPlace"
    ],
+   "more": "After current puts a link you \u2318-click right after its page; \u2318T's new tab and a page a link opens in front go at the end. Pins stay first; a link from a group stays in it.",
+   "words": [
+    "new tab",
+    "order"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -863,6 +1345,15 @@
    "detail": "A link that opens a new tab lands right after the tab it came from",
    "keys": [
     "tabs.frontBeside"
+   ],
+   "more": "In the order you click them, as \u2318-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
+   "words": [
+    "target blank",
+    "new tab",
+    "order",
+    "next to",
+    "opener",
+    "link"
    ],
    "findOnly": false,
    "note": false,
@@ -876,6 +1367,10 @@
    "keys": [
     "tabs.newAfterLast"
    ],
+   "more": null,
+   "words": [
+    "last tab"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "newTabAfterLast"
@@ -887,6 +1382,13 @@
    "detail": "\u2318W on the last, empty tab leaves it; \u21e7\u2318W closes the window",
    "keys": [
     "tabs.keepWindow"
+   ],
+   "more": "As in Arc: closing the last page leaves an empty tab, and closing that one does nothing more, so a window isn't closed by a \u2318W too many.",
+   "words": [
+    "last tab",
+    "close window",
+    "keep window",
+    "cmd w"
    ],
    "findOnly": false,
    "note": false,
@@ -900,6 +1402,12 @@
    "keys": [
     "tabs.closeGoesBack"
    ],
+   "more": "The tab you viewed last in this space, as \u2303Tab would take you. The other half of a Split View stays first.",
+   "words": [
+    "close",
+    "previous tab",
+    "recent"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "closeGoesBack"
@@ -911,6 +1419,17 @@
    "detail": "Back to the tab you were on, as Safari and Arc do",
    "keys": [
     "tabs.swipeBackCloses"
+   ],
+   "more": "On the page a link opened in a new tab, with nothing before it, a swipe back shows a cross and closes the tab, then goes to the tab you viewed last. Pages you clicked through in the tab go back as usual first. Only the swipe: a mouse's back button does nothing there, as before.",
+   "words": [
+    "swipe",
+    "back",
+    "close",
+    "target blank",
+    "new tab",
+    "opener",
+    "gesture",
+    "link"
    ],
    "findOnly": false,
    "note": false,
@@ -924,6 +1443,15 @@
    "keys": [
     "home.grid"
    ],
+   "more": "Make a folder called Home in Bookmarks and put sites in it: a blank tab shows up to 16 of them as tiles with their names, in the order you keep them.",
+   "words": [
+    "home",
+    "home page",
+    "start page",
+    "new tab",
+    "speed dial",
+    "favorites"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "homeGrid"
@@ -935,6 +1463,17 @@
    "detail": "Right after closing it, as \u21e7\u2318T would; tabs just moved into a folder or group go back too",
    "keys": [
     "tabs.undoReopens"
+   ],
+   "more": "Only while closing or moving them is the last thing you did: type or click anything else and \u2318Z undoes as before. A page that uses \u2318Z itself, such as a document or a drawing, keeps it. Several tabs moved together go back together.",
+   "words": [
+    "undo",
+    "reopen",
+    "closed tab",
+    "cmd z",
+    "restore",
+    "move",
+    "folder",
+    "group"
    ],
    "findOnly": false,
    "note": false,
@@ -948,6 +1487,14 @@
    "keys": [
     "tabs.switcherBehindFirst"
    ],
+   "more": "A link you \u2318-click, middle-click or open with Open Link in New Tab comes right after the page in the \u2303Tab switcher, the newest first. Off, it comes after the tab you were on before.",
+   "words": [
+    "ctrl tab",
+    "switcher",
+    "background",
+    "recent",
+    "new tab"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "switcherBehindFirst"
@@ -959,6 +1506,14 @@
    "detail": "Otherwise pinned tabs appear alongside regular tabs",
    "keys": [
     "tabs.switcherLeavesOutPins"
+   ],
+   "more": "When on, pinned tabs stay in their places and do not appear in the \u2303Tab switcher grid. Off, the switcher includes pinned tabs that are awake or in front.",
+   "words": [
+    "ctrl tab",
+    "switcher",
+    "pins",
+    "pinned",
+    "exclude"
    ],
    "findOnly": false,
    "note": false,
@@ -972,6 +1527,11 @@
    "keys": [
     "tabs.lazy"
    ],
+   "more": "With \u2318-click, the middle button, or a batch of links from another app. \u21e7\u2318-click still takes you there at once.",
+   "words": [
+    "lazy",
+    "background"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "lazyTabs"
@@ -983,6 +1543,12 @@
    "detail": "A site asking for a window at its own size gets one, not a tab",
    "keys": [
     "tabs.popupWindows"
+   ],
+   "more": "A call, a sign-in or a chat asking for a window its size gets one, as in Safari. Pop-up blocking still applies.",
+   "words": [
+    "popup",
+    "pop-up",
+    "window"
    ],
    "findOnly": false,
    "note": false,
@@ -996,6 +1562,13 @@
    "keys": [
     "tabs.sleep"
    ],
+   "more": "Pinned tabs, sound, calls and anything typed stay awake. Right-click a site's card to keep it awake.",
+   "words": [
+    "memory",
+    "discard",
+    "suspend",
+    "ram"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1006,6 +1579,14 @@
    "detail": "A resting tab's title and icon fade until you go to it",
    "keys": [
     "tabs.sleep.dim"
+   ],
+   "more": null,
+   "words": [
+    "sleep",
+    "dim",
+    "fade",
+    "inactive",
+    "suspend"
    ],
    "findOnly": false,
    "note": false,
@@ -1019,6 +1600,12 @@
    "keys": [
     "tabs.close.after"
    ],
+   "more": "Counted from when you last left the tab, while Search is quit too. Private tabs, sound, calls and anything typed stay.",
+   "words": [
+    "auto close",
+    "archive",
+    "clean up"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1029,6 +1616,11 @@
    "detail": "Which tab each \u23181\u20139 selects",
    "keys": [
     "tabs.shortcuts"
+   ],
+   "more": null,
+   "words": [
+    "numbers",
+    "shortcut"
    ],
    "findOnly": false,
    "note": false,
@@ -1042,6 +1634,13 @@
    "keys": [
     "tabs.address"
    ],
+   "more": "Look-alike names in other alphabets show as they really are, and plain http says Not secure. Off, the tab you're on still says so for those two.",
+   "words": [
+    "url",
+    "domain",
+    "security",
+    "address bar"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1052,6 +1651,17 @@
    "detail": "Without the site card under it",
    "keys": [
     "tabs.clickAddressOnly"
+   ],
+   "more": "Site Information\u2026 in the tab's menu still shows the card.",
+   "words": [
+    "site card",
+    "site information",
+    "card",
+    "popover",
+    "click",
+    "url",
+    "edit address",
+    "address bar"
    ],
    "findOnly": false,
    "note": false,
@@ -1065,6 +1675,19 @@
    "keys": [
     "tabs.clickKeepsName"
    ],
+   "more": "With Always show the address bar on, in Settings \u203a Appearance \u203a Window: a click on the tab you're on leaves its title as it is, so the tabs stay a list of names. Rename is still in the tab's right-click menu, and Site Information\u2026 still shows the site card.",
+   "words": [
+    "click",
+    "tab name",
+    "title",
+    "keep name",
+    "address bar",
+    "edit address",
+    "url",
+    "sidebar",
+    "rename",
+    "arc"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "tabClickKeepsName"
@@ -1077,6 +1700,15 @@
    "keys": [
     "tabs.clickRenames"
    ],
+   "more": "A click on the tab you're on opens its name to type over, as Rename in its right-click menu does, instead of its address. Edit its address with \u2318L.",
+   "words": [
+    "rename",
+    "name",
+    "title",
+    "double click",
+    "click",
+    "tab name"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "tabClickRenames"
@@ -1088,6 +1720,17 @@
    "detail": "Each window lists the same open tabs in a space, as it lists the same pins",
    "keys": [
     "tabs.mirror"
+   ],
+   "more": "A tab opened, closed, moved, grouped or renamed in one window is so in the others. Each window shows the page on its own, so the same tab can be open in two windows at once. Private tabs stay in their window, and closing a window leaves its tabs in the others.",
+   "words": [
+    "mirror",
+    "arc",
+    "sync tabs",
+    "shared tabs",
+    "every window",
+    "all windows",
+    "same tabs",
+    "windows"
    ],
    "findOnly": false,
    "note": false,
@@ -1103,6 +1746,15 @@
     "search.custom",
     "search.customSuggest"
    ],
+   "more": null,
+   "words": [
+    "google",
+    "duckduckgo",
+    "engine",
+    "kagi",
+    "bing",
+    "suggestions"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1115,6 +1767,14 @@
     "search.shift",
     "search.shiftCustom"
    ],
+   "more": "A second engine one key away: Return asks your default, Shift-Return asks this one, with exactly what you typed.",
+   "words": [
+    "shift enter",
+    "second engine",
+    "alternate",
+    "google",
+    "perplexity"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1125,6 +1785,11 @@
    "detail": "What you type is sent to your engine as you type",
    "keys": [
     "search.suggest"
+   ],
+   "more": "Its suggestions show under the address field. A custom engine can be given one under Search with. Never from a private tab, and never an address.",
+   "words": [
+    "autocomplete",
+    "suggest"
    ],
    "findOnly": false,
    "note": false,
@@ -1138,6 +1803,17 @@
    "keys": [
     "field.top"
    ],
+   "more": "As in Arc's command bar: the first place under the field is picked as you type, so no arrow key is needed. \u2191 lets go of it, and Return searches what you typed. An address typed out still goes where it says.",
+   "words": [
+    "arc",
+    "enter",
+    "return",
+    "first suggestion",
+    "top hit",
+    "autocomplete",
+    "arrow keys",
+    "command bar"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "returnTakesTop"
@@ -1150,6 +1826,11 @@
    "keys": [
     "search.keywords"
    ],
+   "more": null,
+   "words": [
+    "keyword",
+    "bang"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1160,6 +1841,12 @@
    "detail": "To read and close, or keep with Open in Search (\u2318O); a tab's menu opens one too",
    "keys": [
     "links.little"
+   ],
+   "more": null,
+   "words": [
+    "little arc",
+    "mini window",
+    "open in small window"
    ],
    "findOnly": false,
    "note": false,
@@ -1173,6 +1860,13 @@
    "keys": [
     "links.little.tabs"
    ],
+   "more": null,
+   "words": [
+    "switch to tab",
+    "already open",
+    "duplicate",
+    "existing tab"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "linksFindTabs"
@@ -1184,6 +1878,11 @@
    "detail": "When a page has a Markdown copy, reading mode shows that",
    "keys": [
     "reader.twins"
+   ],
+   "more": "\u21e7\u2318R shows a page's article alone, in clean type. Most docs sites publish a Markdown copy; nothing in it can run, its text is escaped.",
+   "words": [
+    "markdown",
+    "reader"
    ],
    "findOnly": false,
    "note": false,
@@ -1197,6 +1896,11 @@
    "keys": [
     "reader.follows"
    ],
+   "more": "A small switch in its corner makes an article light, dark or as the window is, kept for the next one.",
+   "words": [
+    "reader",
+    "dark"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "readerFollowsLook"
@@ -1208,6 +1912,12 @@
    "detail": "Search's own window, or macOS's picture in picture",
    "keys": [
     "float.style"
+   ],
+   "more": "Search's window floats a video without a click and keeps its page alive in it. Picture in picture is the one Safari uses, with the system's controls.",
+   "words": [
+    "pip",
+    "picture in picture",
+    "mini player"
    ],
    "findOnly": false,
    "note": false
@@ -1221,6 +1931,12 @@
     "float.leave",
     "float.away"
    ],
+   "more": "It goes back into its tab when you return, and stays put while its window is still in view on another screen. \u21e7\u2318P still floats one by hand.",
+   "words": [
+    "pip",
+    "picture in picture",
+    "switch apps"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1232,6 +1948,13 @@
    "keys": [
     "float.minimize"
    ],
+   "more": null,
+   "words": [
+    "minimize",
+    "pip",
+    "collapse",
+    "small"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "floatMinimizes"
@@ -1242,6 +1965,11 @@
    "title": "Videos wait for a click",
    "detail": "Videos don't start by themselves, even without sound",
    "keys": [],
+   "more": null,
+   "words": [
+    "autoplay",
+    "auto-play"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "waitsForPlay"
@@ -1253,6 +1981,17 @@
    "detail": "Space plays or pauses a clicked video, and \u2190 \u2192 skip five seconds, as in Chrome",
    "keys": [
     "video.keys"
+   ],
+   "more": "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
+   "words": [
+    "space bar",
+    "spacebar",
+    "arrow keys",
+    "seek",
+    "pause",
+    "play",
+    "keyboard",
+    "video"
    ],
    "findOnly": false,
    "note": false,
@@ -1266,6 +2005,11 @@
    "keys": [
     "fullscreen.escapeTwice"
    ],
+   "more": null,
+   "words": [
+    "escape",
+    "full screen"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "escapeTwice"
@@ -1277,6 +2021,13 @@
    "detail": "Its tabs stay in reach on its own desktop while a video plays on another",
    "keys": [
     "fullscreen.keepsWindow"
+   ],
+   "more": null,
+   "words": [
+    "full screen",
+    "desktop",
+    "space",
+    "video"
    ],
    "findOnly": false,
    "note": false,
@@ -1290,6 +2041,11 @@
    "keys": [
     "translate.target"
    ],
+   "more": null,
+   "words": [
+    "translate",
+    "language"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1301,6 +2057,12 @@
    "keys": [
     "pageZoom"
    ],
+   "more": null,
+   "words": [
+    "zoom",
+    "size",
+    "scale"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1311,6 +2073,15 @@
    "detail": "Capture\u2026 in the View menu copies an area, an element or the whole page",
    "keys": [
     "pages.capture"
+   ],
+   "more": "Drag across an area, click an element, or choose Whole Page; Esc cancels. The picture is copied and saved as a PNG in your downloads folder (unless Copy captures only is on), and goes nowhere else.",
+   "words": [
+    "screenshot",
+    "capture",
+    "snapshot",
+    "picture",
+    "png",
+    "arc"
    ],
    "findOnly": false,
    "note": false,
@@ -1324,6 +2095,16 @@
    "keys": [
     "pages.capture.copyOnly"
    ],
+   "more": null,
+   "words": [
+    "screenshot",
+    "capture",
+    "clipboard",
+    "copy",
+    "png",
+    "downloads",
+    "save"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "copiesCapturesOnly"
@@ -1335,6 +2116,18 @@
    "detail": "Edit Site Style\u2026 in the View menu puts CSS of yours on the site you're on",
    "keys": [
     "sites.styles"
+   ],
+   "more": "Applied as you type, to every page of that site, as Arc's Boosts. CSS only: Search never runs script you write in a page. Off, every style is kept but none is worn.",
+   "words": [
+    "boost",
+    "boosts",
+    "css",
+    "style",
+    "stylesheet",
+    "customize",
+    "custom css",
+    "arc",
+    "theme"
    ],
    "findOnly": false,
    "note": false,
@@ -1349,6 +2142,14 @@
     "pages.120.mode",
     "pages.120"
    ],
+   "more": "Animations and scrolling in pages at up to 120 frames a second, instead of 60 as in Safari.",
+   "words": [
+    "promotion",
+    "frame rate",
+    "fps",
+    "smooth",
+    "120"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1358,6 +2159,16 @@
    "title": "Set Up Like Arc",
    "detail": "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours",
    "keys": [],
+   "more": "Also turns on New tab in a floating field, Float the video on its own, Swipe back closes a tab a link opened, and Peek at a link with a Shift-click. Only what is off changes. Undo puts back what you had.",
+   "words": [
+    "arc",
+    "the browser company",
+    "auto archive",
+    "archive",
+    "peek",
+    "picture in picture",
+    "swipe back"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1367,6 +2178,11 @@
    "title": "Bring Arc's spaces and pins over",
    "detail": "Your spaces, pinned tabs and folders, read from Arc on this Mac",
    "keys": [],
+   "more": null,
+   "words": [
+    "arc",
+    "import"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1378,6 +2194,11 @@
    "keys": [
     "spaces"
    ],
+   "more": "Each space can be signed in where the others are or start afresh. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
+   "words": [
+    "workspaces",
+    "profiles"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "usesSpaces"
@@ -1388,6 +2209,23 @@
    "title": "\u23181\u2013\u23189 switch spaces",
    "detail": "Tabs move to \u23031\u2013\u23039, as in Arc",
    "keys": [],
+   "more": "The two sets of keys swap places. A space's key you changed in Keyboard & Mouse \u203a Shortcuts stays as you set it. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
+   "words": [
+    "arc",
+    "cmd",
+    "command",
+    "control",
+    "ctrl",
+    "spaces",
+    "numbers",
+    "digits",
+    "shortcut",
+    "keys",
+    "\u23181",
+    "\u23031",
+    "switch spaces",
+    "swap"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "spacesOnCommand"
@@ -1398,6 +2236,17 @@
    "title": "One button per space",
    "detail": "Every space beside the bookmarks, one click away",
    "keys": [],
+   "more": "In place of the space's single icon and its menu. A click on the space you are in opens that menu. At the foot of the column the buttons are centred.",
+   "words": [
+    "arc",
+    "spaces",
+    "buttons",
+    "icons",
+    "switcher",
+    "dot",
+    "footer",
+    "bottom"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "spaceButtons"
@@ -1408,6 +2257,16 @@
    "title": "Profiles",
    "detail": "Spaces with their own sign-ins, history and bookmarks",
    "keys": [],
+   "more": "In windows of their own, unless Profiles in one window is on. Extensions, passwords and settings are shared. The arrows beside each profile change their order, which the numbered shortcuts follow.",
+   "words": [
+    "profile",
+    "accounts",
+    "work",
+    "personal",
+    "reorder",
+    "order",
+    "shortcuts"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1419,6 +2278,13 @@
    "keys": [
     "profiles.oneWindow"
    ],
+   "more": "Choosing a space of another profile brings that profile's window into this one's place, so each keeps its own sign-ins. Closing it closes them all.",
+   "words": [
+    "arc",
+    "profiles",
+    "single window",
+    "merge"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "profilesInOneWindow"
@@ -1429,6 +2295,21 @@
    "title": "Send links to a space",
    "detail": "Links to sites you choose open in their space, with its sign-ins",
    "keys": [],
+   "more": "Links from other apps, and links a page in another space opens in a new tab. A site includes its subdomains. Typed addresses, links followed in their own tab and private tabs stay where they are. Right-click a tab to send its site to the space it is in. Everything else sends links from other apps that no site matches to one space.",
+   "words": [
+    "arc",
+    "air traffic control",
+    "route",
+    "routing",
+    "rules",
+    "domain",
+    "site",
+    "open in space",
+    "default space",
+    "default profile",
+    "everything else",
+    "links from other apps"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "sendsLinksToSpaces"
@@ -1441,6 +2322,14 @@
    "keys": [
     "links.ask",
     "links.ask.last"
+   ],
+   "more": "A small panel lists every space: a number key opens the link in that space, and Return in the marked one. With Send links to a space on, Always saves a rule for its site.",
+   "words": [
+    "choose space",
+    "which space",
+    "links from other apps",
+    "panel",
+    "ask"
    ],
    "findOnly": false,
    "note": false,
@@ -1455,6 +2344,12 @@
     "pins.home",
     "pins.peek"
    ],
+   "more": "As in Arc and Safari: a link from a pin to another site opens in a peek over it, and a pin closed with \u2318W, or left open when Search quits, comes back at the page it was pinned at. With Links from pinned tabs open in a new tab on, those links open as tabs instead of peeks.",
+   "words": [
+    "pinned tabs",
+    "go home",
+    "reset pin"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "pinsKeepSite"
@@ -1466,6 +2361,15 @@
    "detail": "Pins as rows under the squares, and Clear over the rest",
    "keys": [
     "pins.list"
+   ],
+   "more": "As in Arc: squares for the sites you live in, rows for pages you keep, and a line over the rest with Clear. Right-click a tab to pin it as a row. A row taken away from its page goes back with a click on its icon.",
+   "words": [
+    "arc",
+    "pinned",
+    "back to pinned page",
+    "reset pin",
+    "favicon",
+    "go home"
    ],
    "findOnly": false,
    "note": false,
@@ -1479,6 +2383,20 @@
    "keys": [
     "pins.preview"
    ],
+   "more": "After a moment, a small card beside the pin shows its page as it is, or as it was left if it's asleep, with its title and, for Gmail and other webmail, how many messages are unread. Nothing is loaded or woken to show it, and a private tab's page is never pictured.",
+   "words": [
+    "preview",
+    "hover",
+    "hover card",
+    "glance",
+    "peek",
+    "thumbnail",
+    "pinned",
+    "gmail",
+    "unread",
+    "calendar",
+    "arc"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "pinPreviews"
@@ -1490,6 +2408,22 @@
    "detail": "Pinned rows in folders, folders in folders, as in Arc",
    "keys": [
     "pins.folders"
+   ],
+   "more": "Right-click a pinned row and choose New Folder, or drag a row onto a folder. A folder folds with a click and holds up to three levels. Bringing Arc over keeps its folders as folders here. New Live Folder\u2026 fills one from a site's RSS or Atom feed, kept fresh every half hour.",
+   "words": [
+    "arc",
+    "folder",
+    "folders",
+    "nested",
+    "subfolder",
+    "pinned folder",
+    "pinned tabs",
+    "organise",
+    "organize",
+    "live folder",
+    "feed",
+    "rss",
+    "atom"
    ],
    "findOnly": false,
    "note": false,
@@ -1503,6 +2437,15 @@
    "keys": [
     "pins.commandNewTab"
    ],
+   "more": "As in Arc: \u2318-clicking a pin opens a new tab at its address; on a pin that has wandered from its page, the wandered page is kept in loose tabs and the pin gets a fresh tab at home. Off, \u2318-click adds the pin to your tab selection.",
+   "words": [
+    "command click",
+    "cmd click",
+    "pinned",
+    "arc",
+    "selection",
+    "multi select"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "pinCommandOpensTab"
@@ -1514,6 +2457,16 @@
    "detail": "A link clicked in a pin opens beside the loose tabs, and the pin stays on its page",
    "keys": [
     "pins.linksNewTab"
+   ],
+   "more": "For pins in folders and loose pins alike, and links to the pin's own site as well as to others. A redirect, a form, a jump within the page and the site's own sign-in pages still go in the pin. Off, a link within the site goes in the pin, as in Arc. While on, it takes the place of Pins keep their site's peek.",
+   "words": [
+    "pinned",
+    "pinned folder",
+    "links",
+    "new tab",
+    "arc",
+    "pin stays",
+    "open links"
    ],
    "findOnly": false,
    "note": false,
@@ -1527,6 +2480,12 @@
    "keys": [
     "newtab.floating"
    ],
+   "more": "Return opens what you typed in a new tab; Escape, \u2318W or a click outside puts it away.",
+   "words": [
+    "command bar",
+    "cmd t",
+    "spotlight"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "floatingNewTab"
@@ -1538,6 +2497,18 @@
    "detail": "\u2318T's and \u2318L's field over a page, centred on the window and higher up",
    "keys": [
     "field.window"
+   ],
+   "more": "As Arc and Zen place it, near where Spotlight comes: the column is dimmed with the page. Off, the field is centred on the page beside the column.",
+   "words": [
+    "command bar",
+    "cmd t",
+    "cmd l",
+    "spotlight",
+    "centre",
+    "center",
+    "position",
+    "arc",
+    "zen"
    ],
    "findOnly": false,
    "note": false,
@@ -1551,6 +2522,18 @@
    "keys": [
     "field.hidesPage"
    ],
+   "more": "Off, the page stays dimmed behind the field and shows through. Escape or a click outside the field brings it back, as before.",
+   "words": [
+    "command bar",
+    "cmd t",
+    "cmd l",
+    "dim",
+    "blur",
+    "cluttered",
+    "busy",
+    "background",
+    "behind"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "fieldHidesPage"
@@ -1562,6 +2545,14 @@
    "detail": "Before you type, \u2318T's field lists the last three places you went",
    "keys": [
     "newtab.recent"
+   ],
+   "more": "From History on this Mac, leaving out pages already open, which \u2318K finds. Nothing is picked until an arrow key picks it, and a private tab lists nothing.",
+   "words": [
+    "recent",
+    "history",
+    "suggestions",
+    "cmd t",
+    "last visited"
    ],
    "findOnly": false,
    "note": false,
@@ -1575,6 +2566,15 @@
    "keys": [
     "newtab.arc"
    ],
+   "more": "As you type, an open tab that matches is picked, else a pin, else the place from history the field completes to, so Return switches to a page you have instead of opening it again. \u2191 lets go of the tab, and Return opens what you typed.",
+   "words": [
+    "arc",
+    "open tabs",
+    "switch tab",
+    "pins",
+    "cmd t",
+    "tab search"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "arcTabPopup"
@@ -1587,6 +2587,11 @@
    "keys": [
     "commandbar"
    ],
+   "more": "Part of a name, like \"down\" or \"dwn\", shows the command lower in the list, with every menu command and Settings page whose name has the words typed, as Arc's Command Bar.",
+   "words": [
+    "commands",
+    "command palette"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "commandBar"
@@ -1597,6 +2602,12 @@
    "title": "Start with a fresh window",
    "detail": "Pins, groups and named tabs come back; last time's others don't",
    "keys": [],
+   "more": null,
+   "words": [
+    "restore",
+    "session",
+    "startup"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "startsFresh"
@@ -1607,6 +2618,10 @@
    "title": "Your passwords",
    "detail": "In the macOS keychain, shown with Touch ID",
    "keys": [],
+   "more": null,
+   "words": [
+    "keychain"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1617,6 +2632,10 @@
    "detail": "Asked once per site, never again for a site you refuse",
    "keys": [
     "passwords.save"
+   ],
+   "more": null,
+   "words": [
+    "save password"
    ],
    "findOnly": false,
    "note": false,
@@ -1630,6 +2649,11 @@
    "keys": [
     "passwords.fill"
    ],
+   "more": null,
+   "words": [
+    "autofill",
+    "login"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "fillsPasswords"
@@ -1641,6 +2665,17 @@
    "detail": "Or your Mac's password, before a saved password goes into a page",
    "keys": [
     "passwords.fill.prove"
+   ],
+   "more": "Once you've said yes, Search doesn't ask again for a minute, until your Mac sleeps or locks. Apple Passwords and extensions ask in their own way.",
+   "words": [
+    "touch id",
+    "authenticate",
+    "autofill",
+    "lock",
+    "biometric",
+    "fingerprint",
+    "password",
+    "secure"
    ],
    "findOnly": false,
    "note": false,
@@ -1654,6 +2689,11 @@
    "keys": [
     "passkeys"
    ],
+   "more": null,
+   "words": [
+    "webauthn",
+    "touch id"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "passkeys"
@@ -1665,6 +2705,11 @@
    "detail": "Your Passwords app's accounts and verification codes under their box. Unofficial",
    "keys": [
     "passwords.apple"
+   ],
+   "more": "Search talks to the helper Apple made for its Chrome extension, as that extension. Never in private tabs.",
+   "words": [
+    "icloud keychain",
+    "apple"
    ],
    "findOnly": false,
    "note": false,
@@ -1678,6 +2723,16 @@
    "keys": [
     "contacts.fill"
    ],
+   "more": "A click fills the rest of the form's empty boxes too. Only your own card is read, and macOS asks first.",
+   "words": [
+    "autofill",
+    "address",
+    "email",
+    "phone",
+    "name",
+    "contacts",
+    "me card"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1688,6 +2743,13 @@
    "detail": "Third parties whose only job is to watch, and YouTube's ads",
    "keys": [
     "shield"
+   ],
+   "more": "On YouTube, the ads announced in the player's own data are taken out before the video starts. Turn it off for one site in its card: click the tab you're on.",
+   "words": [
+    "adblock",
+    "ad blocker",
+    "ads",
+    "youtube"
    ],
    "findOnly": false,
    "note": false,
@@ -1701,6 +2763,12 @@
    "keys": [
     "sites.keep"
    ],
+   "more": "On, as in Safari, a site you mostly reach from a tracker's link (YouTube from Google, GitHub from a sign-in button) can lose its saved preferences, and in time its sign-in, after a week of browsing without a click or typing on it. Off, sites you rarely open keep their sign-ins, and trackers inside other sites can follow you across them again, as in Chrome.",
+   "words": [
+    "itp",
+    "cookies",
+    "tracking"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1711,6 +2779,14 @@
    "detail": "gclid, fbclid and the like go before the page loads. Private tabs always",
    "keys": [
     "privacy.clickIDs"
+   ],
+   "more": "The IDs an ad network adds to a link so the site can tell whose click it was. Campaign tags (utm_) stay, as in Safari.",
+   "words": [
+    "gclid",
+    "fbclid",
+    "click id",
+    "link tracking",
+    "tracking parameters"
    ],
    "findOnly": false,
    "note": false,
@@ -1724,6 +2800,14 @@
    "keys": [
     "privacy.gpc"
    ],
+   "more": "Sends Sec-GPC: 1, which some laws make a site honour.",
+   "words": [
+    "gpc",
+    "do not sell",
+    "do not track",
+    "dnt",
+    "global privacy control"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "sendsPrivacySignal"
@@ -1735,6 +2819,15 @@
    "detail": "An http:// page loads over HTTPS where the site has it",
    "keys": [
     "privacy.httpsFirst"
+   ],
+   "more": "Where it hasn't, the page loads as asked. Local addresses (localhost, .test, .local, IP addresses) are left as they are.",
+   "words": [
+    "https",
+    "https only",
+    "https first",
+    "secure",
+    "upgrade",
+    "http"
    ],
    "findOnly": false,
    "note": false,
@@ -1748,6 +2841,12 @@
    "keys": [
     "notifications.ask"
    ],
+   "more": null,
+   "words": [
+    "notifications",
+    "alerts",
+    "push"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "siteNotifications"
@@ -1758,6 +2857,14 @@
    "title": "Camera, microphone, location and notifications",
    "detail": "What each site was allowed or refused",
    "keys": [],
+   "more": null,
+   "words": [
+    "permissions",
+    "camera",
+    "microphone",
+    "location",
+    "reset"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1767,6 +2874,10 @@
    "title": "History",
    "detail": "Every address you have been to",
    "keys": [],
+   "more": null,
+   "words": [
+    "clear history"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1776,6 +2887,11 @@
    "title": "Cookies and sign-ins",
    "detail": "Signs you out of every site",
    "keys": [],
+   "more": null,
+   "words": [
+    "cookies",
+    "sign out"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1785,6 +2901,12 @@
    "title": "Cache",
    "detail": "Only what was fetched to draw pages",
    "keys": [],
+   "more": null,
+   "words": [
+    "clear cache",
+    "empty caches",
+    "cache storage"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1797,6 +2919,12 @@
     "links.peek",
     "links.peekClick"
    ],
+   "more": "Escape puts it away; the other button keeps it as a tab.",
+   "words": [
+    "preview",
+    "shift click",
+    "peek"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1807,6 +2935,12 @@
    "detail": "Another tab hides it, with its video and sound paused, and coming back shows it",
    "keys": [
     "links.peek.stays"
+   ],
+   "more": null,
+   "words": [
+    "peek",
+    "keep peek",
+    "switch tabs"
    ],
    "findOnly": false,
    "note": false,
@@ -1820,6 +2954,15 @@
    "keys": [
     "links.optionSplit"
    ],
+   "more": "Off, \u2325-click follows the link as a click does. In Safari it downloads the link instead.",
+   "words": [
+    "option click",
+    "alt click",
+    "split",
+    "side by side",
+    "link",
+    "open beside"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "optionClickSplits"
@@ -1831,6 +2974,16 @@
    "detail": "\u232b goes back a page and \u21e7\u232b forward, as older browsers did",
    "keys": [
     "keys.backspaceBack"
+   ],
+   "more": "Only when you aren't typing in a field or editable text, and with no other key held. Off, as in Safari: \u2318[ goes back.",
+   "words": [
+    "backspace",
+    "delete key",
+    "back",
+    "previous page",
+    "go back",
+    "history",
+    "keyboard"
    ],
    "findOnly": false,
    "note": false,
@@ -1844,6 +2997,12 @@
    "keys": [
     "autoscroll"
    ],
+   "more": null,
+   "words": [
+    "middle click",
+    "autoscroll",
+    "wheel"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "autoScroll"
@@ -1855,6 +3014,16 @@
    "detail": "Each notch of the wheel glides over a few frames, as in Chrome, instead of jumping",
    "keys": [
     "wheel.smooth"
+   ],
+   "more": "A trackpad, and a mouse that scrolls smoothly on its own, are left as they are. With \u2318, \u2303 or \u2325 held a notch goes to the page as it comes, for zooming.",
+   "words": [
+    "smooth scrolling",
+    "mouse wheel",
+    "notch",
+    "logitech",
+    "jumpy",
+    "choppy",
+    "chrome"
    ],
    "findOnly": false,
    "note": false,
@@ -1868,6 +3037,15 @@
    "keys": [
     "pages.bounce"
    ],
+   "more": null,
+   "words": [
+    "elastic",
+    "rubber band",
+    "overscroll",
+    "bounce",
+    "smooth scrolling",
+    "safari"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "bounces"
@@ -1879,6 +3057,12 @@
    "detail": "Keep your fingers down after a swipe back to pick a page",
    "keys": [
     "swipe.history"
+   ],
+   "more": "Swipe back or forward and keep your fingers down: the pages that way appear, and moving up or down picks one.",
+   "words": [
+    "gesture",
+    "trackpad",
+    "back"
    ],
    "findOnly": false,
    "note": false,
@@ -1893,6 +3077,18 @@
     "launcher.on",
     "launcher.key"
    ],
+   "more": "Return opens what you typed in a new tab of Search's window in front, or goes to the tab that already has it, and brings Search forward. Escape, a click outside or the key again puts it away and leaves you where you were. With a window of Search's in front, the key is left to the page: \u2318L is the field there.",
+   "words": [
+    "spotlight",
+    "launcher",
+    "global",
+    "hotkey",
+    "shortcut",
+    "quick search",
+    "raycast",
+    "alfred",
+    "anywhere"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "launcher"
@@ -1905,6 +3101,12 @@
    "keys": [
     "launcher.key"
    ],
+   "more": null,
+   "words": [
+    "hotkey",
+    "global shortcut",
+    "shift command space"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1916,6 +3118,14 @@
    "keys": [
     "launcher.little"
    ],
+   "more": "As links from other apps can (Settings \u203a General): a small window with the page and Open in Search, to read and close or to keep. A page already open in a tab, picked from the list, still goes to its tab.",
+   "words": [
+    "little arc",
+    "little window",
+    "small window",
+    "quick look",
+    "option command n"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "launcherLittle"
@@ -1926,6 +3136,11 @@
    "title": "Updates",
    "detail": "Checked every hour on its own",
    "keys": [],
+   "more": null,
+   "words": [
+    "version",
+    "update"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1935,6 +3150,10 @@
    "title": "Install updates on its own",
    "detail": "Off, Search tells you and waits for Install",
    "keys": [],
+   "more": null,
+   "words": [
+    "automatic updates"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "installsUpdates"
@@ -1945,6 +3164,13 @@
    "title": "Show when an update is ready",
    "detail": "\"Update ready\" and Restart at the foot of the column, or a pill by the tabs",
    "keys": [],
+   "more": "Only while a new version is waiting. Its \u00d7 or right-click \u203a Hide puts it away until the next version; Restart is also in the Search menu.",
+   "words": [
+    "update ready",
+    "restart to update",
+    "update notice",
+    "new version"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "showsUpdateReady"
@@ -1955,6 +3181,12 @@
    "title": "Found something wrong?",
    "detail": "Opens a draft with the version already in it",
    "keys": [],
+   "more": null,
+   "words": [
+    "bug",
+    "feedback",
+    "report"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1964,6 +3196,11 @@
    "title": "What's new",
    "detail": "Every version's notes, newest first",
    "keys": [],
+   "more": null,
+   "words": [
+    "release notes",
+    "changelog"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1973,6 +3210,15 @@
    "title": "News by email",
    "detail": "Rare emails: useful new features and big updates, nothing else",
    "keys": [],
+   "more": "Your email goes to searchbrowser.app with the word app-settings and which Mac download this is, and through Resend, our email service. Every email has a link to stop them. This Mac remembers only that you joined, never the address.",
+   "words": [
+    "newsletter",
+    "email",
+    "mailing list",
+    "subscribe",
+    "news",
+    "updates by email"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1982,6 +3228,16 @@
    "title": "Search for iPhone beta",
    "detail": "Ask for the iPhone beta, sent to your email",
    "keys": [],
+   "more": "Your email goes to searchbrowser.app with the word app-settings, for your beta access and now and then news about the beta. Every email has a link to stop them. This Mac remembers only that you asked, never the address.",
+   "words": [
+    "iphone",
+    "ios",
+    "beta",
+    "testflight",
+    "mobile",
+    "phone",
+    "email"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -1993,6 +3249,39 @@
    "keys": [
     "devtools.primary"
    ],
+   "more": "Web Inspector stays in View \u203a Web Inspector; Developer Tools Full, while it is the one View \u203a Developer uses, takes \u2325\u2318I, \u2325\u2318J and \u2325\u2318C. Each package is downloaded only when you ask, checked against Office Commun's signature before every use, and loaded only when you first open one of its tools. Their scripts run in a world of their own, only on a tab you open them on. Remove deletes every file of it.",
+   "words": [
+    "devtools",
+    "developer tools",
+    "lighthouse",
+    "audit",
+    "accessibility",
+    "seo",
+    "performance",
+    "recorder",
+    "device toolbar",
+    "responsive",
+    "emulation",
+    "sensors",
+    "geolocation",
+    "mobile",
+    "chrome devtools",
+    "elements",
+    "styles",
+    "console",
+    "network",
+    "sources",
+    "debugger",
+    "breakpoints",
+    "application",
+    "storage",
+    "cookies",
+    "memory",
+    "heap snapshot",
+    "coverage",
+    "css overview",
+    "issues"
+   ],
    "findOnly": false,
    "note": false
   },
@@ -2002,6 +3291,23 @@
    "title": "Developer Mode for local sites",
    "detail": "localhost, 127.0.0.1 and .test pages show their whole address and a bar of tools",
    "keys": [],
+   "more": "The bar floats over the page's corner: the whole address, Web Inspector, Reload Ignoring Cache, and the cache turned off for the site's reloads. Any site can be put in Developer Mode or taken out of it from its site card or with \u21e7\u2325\u2318I, and is remembered. Off, only the sites you turn on show it.",
+   "words": [
+    "developer mode",
+    "dev mode",
+    "localhost",
+    "local",
+    "127.0.0.1",
+    "dev server",
+    "full url",
+    "full address",
+    "cache",
+    "disable cache",
+    "hard reload",
+    "inspector",
+    "devtools",
+    "web developer"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "developerLocal"
@@ -2013,6 +3319,12 @@
    "detail": "A local socket for testing; its tabs never take over",
    "keys": [
     "bench"
+   ],
+   "more": "Its tabs open beside yours with a flask on them. See ./bench.",
+   "words": [
+    "automation",
+    "script",
+    "developer"
    ],
    "findOnly": false,
    "note": false,
@@ -2026,6 +3338,18 @@
    "keys": [
     "agents"
    ],
+   "more": "Each time one connects, the window asks you first, unless you ticked \u201cAlways allow\u201d for it \u2014 offered only for Claude Code's own `claude`, signed by Anthropic; kept 30 days at most and 7 after its last use, never with your tabs, and asked again after you press Stop; forget it here. Nothing is drawn over the page: the tab it works in wears a small dot, and Stop is on the column's foot (or the tab strip) and in File \u203a Stop Agent (\u2303\u2325\u2318.) until it goes. It works in tabs of its own; your tabs it can read only if you tick \u201cLet it see my open tabs\u201d, and never uses. It never sees passwords, card numbers, one-time codes, private tabs, cookies or Settings, and can't download or choose files. It connects through a file on this Mac only, never the network: claude mcp add search -- /path/to/Search/search-mcp.",
+   "words": [
+    "agent",
+    "ai",
+    "claude",
+    "claude code",
+    "codex",
+    "mcp",
+    "automation",
+    "computer use",
+    "developer"
+   ],
    "findOnly": false,
    "note": false,
    "switch": "agents"
@@ -2037,6 +3361,12 @@
    "detail": "Now in Edit \u203a Spelling and Grammar, as in Safari",
    "keys": [
     "autocorrect"
+   ],
+   "more": null,
+   "words": [
+    "autocorrect",
+    "spelling",
+    "spell"
    ],
    "findOnly": true,
    "note": false,
@@ -2050,6 +3380,17 @@
    "keys": [
     "inlinePredictions"
    ],
+   "more": null,
+   "words": [
+    "inline",
+    "predictions",
+    "predictive text",
+    "suggestions",
+    "completion",
+    "autocomplete",
+    "autocorrect",
+    "spelling"
+   ],
    "findOnly": true,
    "note": false,
    "switch": "inlinePredictions"
@@ -2062,6 +3403,11 @@
    "keys": [
     "splitView"
    ],
+   "more": null,
+   "words": [
+    "split",
+    "side by side"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2072,6 +3418,11 @@
    "detail": "Always there: right-click a tab \u203a Add to New Group",
    "keys": [
     "tabs.groups"
+   ],
+   "more": null,
+   "words": [
+    "groups",
+    "folders"
    ],
    "findOnly": true,
    "note": true
@@ -2084,6 +3435,12 @@
    "keys": [
     "panel.sites"
    ],
+   "more": null,
+   "words": [
+    "side panel",
+    "claude",
+    "chatgpt"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2094,6 +3451,11 @@
    "detail": "Always there: right-click a page \u203a Translate Page",
    "keys": [
     "translate.pages"
+   ],
+   "more": null,
+   "words": [
+    "translate",
+    "language"
    ],
    "findOnly": true,
    "note": true
@@ -2106,6 +3468,17 @@
    "keys": [
     "extensions.sites"
    ],
+   "more": "Fewer sites means less memory on the rest. Right-click an extension's button to run it on the site you're on.",
+   "words": [
+    "site access",
+    "sites",
+    "permissions",
+    "host",
+    "on click",
+    "activetab",
+    "memory",
+    "extension"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2115,6 +3488,14 @@
    "title": "From Safari apps",
    "detail": "Off unless you turn it on, at the foot of Settings \u203a Extensions",
    "keys": [],
+   "more": "Lists the Safari extensions that came inside apps in Applications, to add as unpacked extensions. Only their JavaScript runs: native messaging and content blockers don't work.",
+   "words": [
+    "safari",
+    "safari extension",
+    "app extension",
+    "appex",
+    "mac app"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2125,6 +3506,11 @@
    "detail": "Always there: Keep This Site Awake, on the site's card",
    "keys": [
     "tabs.keepAwake"
+   ],
+   "more": null,
+   "words": [
+    "awake",
+    "sleep"
    ],
    "findOnly": true,
    "note": true
@@ -2137,6 +3523,11 @@
    "keys": [
     "search.sites"
    ],
+   "more": null,
+   "words": [
+    "tab to search",
+    "site search"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2147,6 +3538,16 @@
    "detail": "Always there with Spaces: the space's menu \u203a Colour\u2026, one colour or a gradient",
    "keys": [
     "spaces.gradient"
+   ],
+   "more": null,
+   "words": [
+    "gradient",
+    "theme",
+    "colour",
+    "color",
+    "tint",
+    "grain",
+    "arc"
    ],
    "findOnly": true,
    "note": true
@@ -2159,6 +3560,11 @@
    "keys": [
     "pins.shared"
    ],
+   "more": null,
+   "words": [
+    "favorites",
+    "shared pins"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2169,6 +3575,11 @@
    "detail": "Always there: press a pin's \u2318 number again to go back",
    "keys": [
     "pins.numberBack"
+   ],
+   "more": null,
+   "words": [
+    "cmd 1",
+    "toggle"
    ],
    "findOnly": true,
    "note": true
@@ -2181,6 +3592,11 @@
    "keys": [
     "switcher.keys"
    ],
+   "more": null,
+   "words": [
+    "ctrl tab",
+    "switcher"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2192,6 +3608,11 @@
    "keys": [
     "links.show"
    ],
+   "more": null,
+   "words": [
+    "status bar",
+    "hover"
+   ],
    "findOnly": true,
    "note": true
   },
@@ -2202,6 +3623,11 @@
    "detail": "Always there: two fingers send it to the corner they point at",
    "keys": [
     "float.flicks"
+   ],
+   "more": null,
+   "words": [
+    "flick",
+    "corner"
    ],
    "findOnly": true,
    "note": true

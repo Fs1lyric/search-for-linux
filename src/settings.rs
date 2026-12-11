@@ -29,6 +29,12 @@ struct Item {
     group: String,
     title: Option<String>,
     detail: String,
+    #[serde(default)]
+    more: Option<String>,
+    #[serde(default)]
+    words: Vec<String>,
+    #[serde(default)]
+    keys: Vec<String>,
     #[serde(rename = "findOnly")]
     find_only: bool,
     note: bool,
@@ -395,6 +401,91 @@ pub struct Row {
     pub title: String,
     pub detail: String,
     pub switch: bool,
+    /// What the ⓘ beside its title opens (SettingRow's `more`).
+    pub more: Option<String>,
+}
+
+fn row(it: &Item) -> Row {
+    Row {
+        id: it.id.clone(),
+        title: it.title.clone().unwrap_or_else(|| it.id.clone()),
+        detail: detail(it),
+        switch: it.switch.is_some(),
+        more: it.more.clone(),
+    }
+}
+
+/// A row the find field found, and where it lives.
+#[derive(Clone, Debug)]
+pub struct Hit {
+    pub id: String,
+    pub page: String,
+    pub group: String,
+    pub group_title: String,
+    /// Found only (no row of its own on its page): its head opens the page
+    /// without lighting anything.
+    pub find_only: bool,
+    /// Always there, nothing to set: listed apart, after the settings.
+    pub note: bool,
+    pub row: Row,
+}
+
+/// SettingsIndex.find: the rows whose title, line, ⓘ text, group, page,
+/// words and keys hold every word typed, in the rail's order and then the
+/// groups'.
+pub fn find(typed: &str) -> Vec<Hit> {
+    let words: Vec<String> = typed.to_lowercase().split_whitespace().map(String::from).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let index = index();
+    let pages: Vec<String> = pages_with_rows().into_iter().map(|(p, _)| p).collect();
+    let mut hits: Vec<(usize, usize, Hit)> = Vec::new();
+    for it in &index.items {
+        let Some((gi, g)) = index.groups.iter().enumerate().find(|(_, g)| g.id == it.group) else {
+            continue;
+        };
+        let Some(pi) = pages.iter().position(|p| *p == g.page) else {
+            continue;
+        };
+        let mut hay = vec![
+            it.title.clone().unwrap_or_default(),
+            it.detail.clone(),
+            it.more.clone().unwrap_or_default(),
+            g.title.clone(),
+            page_title(&g.page).to_string(),
+        ];
+        hay.extend(it.words.iter().cloned());
+        hay.extend(it.keys.iter().cloned());
+        let hay = hay.join(" ").to_lowercase();
+        if !words.iter().all(|w| hay.contains(w.as_str())) {
+            continue;
+        }
+        hits.push((
+            pi,
+            gi,
+            Hit {
+                id: it.id.clone(),
+                page: g.page.clone(),
+                group: g.id.clone(),
+                group_title: g.title.clone(),
+                find_only: it.find_only,
+                note: it.note,
+                row: row(it),
+            },
+        ));
+    }
+    hits.sort_by_key(|(p, g, _)| (*p, *g));
+    hits.into_iter().map(|(_, _, h)| h).collect()
+}
+
+/// How many of `hits` each page holds (the rail's counts while finding).
+pub fn counts(hits: &[Hit]) -> std::collections::HashMap<String, usize> {
+    let mut out = std::collections::HashMap::new();
+    for h in hits {
+        *out.entry(h.page.clone()).or_insert(0) += 1;
+    }
+    out
 }
 
 fn index() -> Index {
@@ -426,12 +517,7 @@ pub fn rows_of(page: &str) -> Vec<(String, Vec<Row>)> {
             .items
             .iter()
             .filter(|i| i.group == g.id && !i.find_only && !i.note)
-            .map(|it| Row {
-                id: it.id.clone(),
-                title: it.title.clone().unwrap_or_else(|| it.id.clone()),
-                detail: detail(it),
-                switch: it.switch.is_some(),
-            })
+            .map(row)
             .collect();
         if !rows.is_empty() {
             out.push((g.title.clone(), rows));
@@ -1198,5 +1284,38 @@ mod tests {
             assert!(super::one_sided(id).is_some(), "{id}");
         }
         assert!(super::one_sided("address.width").is_none());
+    }
+
+    #[test]
+    fn find_wants_every_word_somewhere_in_the_row() {
+        assert!(super::find("").is_empty());
+        assert!(super::find("   ").is_empty());
+        // "gmail" is only among the webmail row's own words.
+        let ids: Vec<String> = super::find("gmail").into_iter().map(|h| h.id).collect();
+        assert!(ids.contains(&"mail.webmail".to_string()), "{ids:?}");
+        assert!(super::find("gmail zzqx").is_empty());
+        // A row's ⓘ text counts too (SettingsIndex.find's hay).
+        let ids: Vec<String> = super::find("mailto").into_iter().map(|h| h.id).collect();
+        assert!(ids.contains(&"mail.webmail".to_string()));
+    }
+
+    #[test]
+    fn found_rows_keep_the_rails_order_and_each_page_counts_its_own() {
+        let hits = super::find("tabs");
+        assert!(hits.len() > 3);
+        let pages: Vec<String> = super::pages_with_rows().into_iter().map(|(p, _)| p).collect();
+        let place = |p: &str| pages.iter().position(|x| x == p).unwrap();
+        assert!(hits.windows(2).all(|w| place(&w[0].page) <= place(&w[1].page)));
+        let counts = super::counts(&hits);
+        assert_eq!(counts.values().sum::<usize>(), hits.len());
+        // Nothing comes from a page the rail doesn't show.
+        assert!(hits.iter().all(|h| pages.contains(&h.page)));
+    }
+
+    #[test]
+    fn a_row_with_more_to_say_carries_it() {
+        let rows = super::rows_of("general");
+        let webmail = rows.iter().flat_map(|(_, r)| r).find(|r| r.id == "mail.webmail").unwrap();
+        assert!(webmail.more.as_deref().unwrap_or("").contains("mailto"));
     }
 }

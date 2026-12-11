@@ -16,10 +16,13 @@ items = []
 for m in re.finditer(r'\.init\(id: "([^"]+)", group: "([^"]+)"(.*?)\)(?:,\n|\n\s*\])', idx, re.S):
     block = m.group(3)
     keys = re.search(r'keys: \[([^\]]*)\]', block)
+    words = re.search(r'words: \[([^\]]*)\]', block)
     items.append({
         "id": m.group(1), "group": m.group(2),
         "title": field(block, "title"), "detail": field(block, "detail") or "",
         "keys": re.findall(r'"([^"]+)"', keys.group(1)) if keys else [],
+        "more": field(block, "more"),
+        "words": re.findall(r'"([^"]+)"', words.group(1)) if words else [],
         "findOnly": "findOnly: true" in block, "note": "kind: .note" in block,
     })
 switches = dict(re.findall(r'case "([^"]+)": Switch\(on: \$prefs\.(\w+)\)', st))
