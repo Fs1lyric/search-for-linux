@@ -283,7 +283,9 @@ bools! {
     pin_previews, set_pin_previews = "pins.preview", true;
     screenshots_in_downloads, set_screenshots_in_downloads = "downloads.screenshots", false;
     high_contrast_text, set_high_contrast_text = "tabs.highContrast", false;
-    shows_address, set_shows_address = "tabs.address", true;
+    // Off, as the Mac tour shows it (upstream code: on); see the test
+    // a_new_install_shows_the_title_in_the_live_row.
+    shows_address, set_shows_address = "tabs.address", false;
     tab_click_address_only, set_tab_click_address_only = "tabs.clickAddressOnly", false;
     tab_click_keeps_name, set_tab_click_keeps_name = "tabs.clickKeepsName", false;
     tab_click_renames, set_tab_click_renames = "tabs.clickRenames", false;
@@ -745,6 +747,15 @@ mod tests {
         assert_eq!(p.fast_pages(), FastPages::OnPower);
         assert!(p.pins_go_home());
         assert_eq!(p.helm_doors(), 3);
+    }
+
+    /// The tab you're on says its title, as in the Mac tour
+    /// (hero-tour-v5: "Water Lilies (Monet series)…" in the live row), not
+    /// its address; upstream's code defaults tabs.address on. Not upstream.
+    #[test]
+    fn a_new_install_shows_the_title_in_the_live_row() {
+        let p = Preferences { store: temp() };
+        assert!(!p.shows_address());
     }
 
     /// LittleLinksDefaultTests.testANewInstallGetsSmallWindows and
