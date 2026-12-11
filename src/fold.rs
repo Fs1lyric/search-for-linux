@@ -72,6 +72,9 @@ pub struct Fold {
     ticket: Cell<u64>,
     away: RefCell<Option<gtk::glib::SourceId>>,
     browser: crate::browser::BrowserRef,
+    /// The page, whose edge follows the column or the strip as it docks or
+    /// goes (page_hold.rs).
+    hold: Rc<crate::page_hold::PageHold>,
 }
 
 impl Fold {
@@ -84,6 +87,7 @@ impl Fold {
         strip: &gtk::Widget,
         column: &gtk::Box,
         over: &gtk::Overlay,
+        hold: &Rc<crate::page_hold::PageHold>,
     ) -> Rc<Fold> {
         let holder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         holder.add_css_class("fold-column");
@@ -137,6 +141,7 @@ impl Fold {
             ticket: Cell::new(0),
             away: RefCell::new(None),
             browser: browser.clone(),
+            hold: hold.clone(),
         });
         f.watch();
         if crate::store::settings().bool(KEY) {
@@ -225,11 +230,33 @@ impl Fold {
         if self.peeking.replace(out) == out {
             return;
         }
-        self.slide(out, false);
+        self.slide(out, false, false);
     }
 
-    fn slide(&self, out: bool, dock: bool) {
+    /// The column's (or the strip's) room across the page's edge.
+    fn room(sidebar: bool) -> f64 {
+        crate::prefs::with(|p| {
+            if sidebar {
+                p.column_width()
+            } else {
+                crate::design::metrics::strip(p.compact_strip(), false)
+            }
+        })
+    }
+
+    /// `push`: the page's edge goes with the column, docking or going for
+    /// good (Fold.swift: the page's frame on the same animation as the
+    /// slide). Without it the column goes over the page and back.
+    fn slide(&self, out: bool, dock: bool, push: bool) {
         self.holder.set_visible(true);
+        let sidebar = crate::prefs::with(|p| p.sidebar());
+        let room = Self::room(sidebar);
+        let hold = self.hold.clone();
+        if push {
+            let size = hold.page_size();
+            let to = if out || sidebar { size } else { (size.0, size.1 + room as i32) };
+            hold.glide("fold", to);
+        }
         let progress = self.progress.clone();
         let holder = self.holder.clone();
         let side = self.side.clone();
@@ -245,8 +272,19 @@ impl Fold {
             move |overlay, value| {
                 progress.set(value);
                 overlay.queue_allocate();
+                if push {
+                    let inset = crate::page_hold::inset_at(room, value);
+                    if sidebar {
+                        hold.set_inset(inset, 0.0);
+                    } else {
+                        hold.set_inset(0.0, inset);
+                    }
+                }
                 if !out && value == 0.0 {
                     holder.set_visible(false);
+                    if push {
+                        hold.landed("fold");
+                    }
                 } else if dock
                     && value == 1.0
                     && side.parent().as_ref() == Some(holder.upcast_ref())
@@ -257,6 +295,7 @@ impl Fold {
                     paned.set_start_child(Some(&side));
                     paned.set_position(crate::prefs::with(|p| p.column_width()) as i32);
                     holder.set_visible(false);
+                    hold.landed("fold");
                 }
             },
         );
@@ -307,11 +346,12 @@ impl Fold {
                 if me.ticket.get() != ticket || !me.folding_away.replace(false) {
                     return;
                 }
-                me.slide(false, false);
+                me.slide(false, false, false);
             });
             return;
         }
-        self.slide(!folded, !folded);
+        // The strip going for good: the page's top goes up with it.
+        self.slide(!folded, !folded, !folded || !sidebar);
     }
 }
 

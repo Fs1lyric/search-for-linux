@@ -257,7 +257,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         });
     }
     std::mem::forget(beside);
-    paned.set_end_child(Some(&page_and_panel));
+    // Held still while the chrome glides around it (page_hold.rs).
+    let hold = crate::page_hold::PageHold::new(&page_and_panel);
+    paned.set_end_child(Some(&hold.root));
     paned.set_position(prefs::with(|p| p.column_width()) as i32);
     paned.connect_position_notify(|p| {
         // Mid-slide the position is the animation's, not a pull's: neither
@@ -290,12 +292,15 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     crate::space_gradient::wears_wash(&browser, &stage.root);
     crate::space_gradient::watch(&browser, &window);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    column.append(&bar.root);
+    // The strip's room glides with it rather than being taken at once.
+    let room = Rc::new(crate::page_hold::Room::new(&bar.root));
+    column.append(&room.root);
     column.append(&paned);
     paned.set_vexpand(true);
     let place = {
         let (side, bar_root, window) = (side.root.clone(), bar.root.clone(), window.clone());
         let paned_for_place = paned.clone();
+        let (hold, room) = (hold.clone(), room.clone());
         move || {
             // A page filling the screen has the window to itself: no column,
             // no strip (full_screen.rs, the Linux side of App.swift's
@@ -304,16 +309,28 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let strip = !prefs::with(|p| p.sidebar()) && !crate::full_screen::immersed(&window);
             // Upstream animates the whole window on Motion.glide as
             // prefs.sidebar changes, and gives the strip a move-from-the-top
-            // transition (App.swift). Here the column's width is tweened on
-            // the same curve and the strip slides down out of the window's
-            // top edge, since GTK tweens no layout of its own.
-            slide_column(&paned_for_place, &side, sidebar);
-            crate::motion_run::show_moved(
-                &bar_root,
-                strip,
-                crate::motion_run::Edge::Top,
-                crate::design::motion::glide_curve(),
-            );
+            // transition (App.swift). Here the column's width and the strip's
+            // room are tweened on the same curve, the strip coming down out
+            // of the window's top edge, and the page is held at the larger
+            // of its two sizes meanwhile (page_hold.rs), since GTK tweens no
+            // layout of its own and WebKitGTK draws nothing new mid-resize.
+            let curve = crate::design::motion::glide_curve();
+            if curve.is_some() {
+                let (pw, ph) = hold.page_size();
+                let column_now = if side.get_visible() { paned_for_place.position() } else { 0 };
+                let column_then = if sidebar { prefs::with(|p| p.column_width()) as i32 } else { 0 };
+                let strip_now = if bar_root.get_visible() { room.root.height() } else { 0 };
+                let strip_then = if strip { bar_root.measure(gtk::Orientation::Vertical, -1).1 } else { 0 };
+                let to = (pw + column_now - column_then, ph + strip_now - strip_then);
+                if to != (pw, ph) {
+                    hold.glide("column", to);
+                    hold.glide("strip", to);
+                }
+            }
+            let h = hold.clone();
+            slide_column(&paned_for_place, &side, sidebar, move || h.landed("column"));
+            let h = hold.clone();
+            glide_strip(&room, bar_root.upcast_ref(), strip, curve, move || h.landed("strip"));
             if sidebar {
                 window.remove_css_class("edge")
             } else {
@@ -365,7 +382,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     if crate::whats_new::due(welcoming) {
         crate::whats_new::show_again();
     }
-    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), strip.upcast_ref(), &column, &over);
+    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), strip.upcast_ref(), &room.root, &over, &hold);
 
     let w = Rc::new(Window {
         window: window.clone(),
@@ -1780,7 +1797,12 @@ fn sliding() -> bool {
 /// its width is tweened rather than switched, so the page is pushed over
 /// instead of jumping (App.swift's `.animation(Motion.glide, value:
 /// browser.prefs.sidebar)`).
-fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
+fn slide_column(
+    paned: &gtk::Paned,
+    side: &impl IsA<gtk::Widget>,
+    shown: bool,
+    landed: impl Fn() + 'static,
+) {
     let side = side.as_ref();
     let home = prefs::with(|p| p.column_width()) as f64;
     let Some(curve) = crate::design::motion::glide_curve() else {
@@ -1788,9 +1810,11 @@ fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
         SLIDING.with(|s| s.set(false));
         side.set_visible(shown);
         paned.set_position(home as i32);
+        landed();
         return;
     };
     if !side.get_visible() && !shown {
+        landed();
         return;
     }
     SLIDING.with(|s| s.set(true));
@@ -1811,13 +1835,54 @@ fn slide_column(paned: &gtk::Paned, side: &impl IsA<gtk::Widget>, shown: bool) {
         if shown { home } else { 0.0 },
         move |p, width| {
             p.set_position(width.round().max(0.0) as i32);
-            let landed = (width - if shown { home } else { 0.0 }).abs() < 0.5;
             if !shown && width <= 0.0 {
                 side.set_visible(false);
             }
-            if landed {
+            if (width - if shown { home } else { 0.0 }).abs() < 0.5 {
                 SLIDING.with(|s| s.set(false));
                 p.set_shrink_start_child(false);
+                landed();
+            }
+        },
+    );
+}
+
+/// The strip across the top coming down out of the window's top edge, or
+/// going back up it, its room growing or shrinking with it (App.swift's
+/// `.transition(.move(edge: .top))` on Motion.glide).
+fn glide_strip(
+    room: &Rc<crate::page_hold::Room>,
+    strip: &gtk::Widget,
+    shown: bool,
+    curve: Option<crate::motion_run::Curve>,
+    landed: impl Fn() + 'static,
+) {
+    let at_rest = strip.get_visible() && room.fraction().is_none();
+    if curve.is_none() || at_rest == shown && room.fraction().is_none() {
+        crate::motion_run::cancel(&room.root, "strip");
+        room.set_fraction(None);
+        strip.set_visible(shown);
+        landed();
+        return;
+    }
+    let from = room
+        .fraction()
+        .unwrap_or(if strip.get_visible() { 1.0 } else { 0.0 });
+    strip.set_visible(true);
+    room.set_fraction(Some(from));
+    let (room2, strip) = (room.clone(), strip.clone());
+    crate::motion_run::run(
+        &room.root,
+        "strip",
+        curve,
+        from,
+        if shown { 1.0 } else { 0.0 },
+        move |_, f| {
+            room2.set_fraction(Some(f));
+            if (f - if shown { 1.0 } else { 0.0 }).abs() < 1e-3 {
+                room2.set_fraction(None);
+                strip.set_visible(shown);
+                landed();
             }
         },
     );

@@ -154,8 +154,9 @@ glib::wrapper! {
 pub struct PageHold {
     pub root: gtk::Box,
     layout: HoldLayout,
-    /// Glides that have yet to land; the page is released when none are left.
-    gliding: Cell<u32>,
+    /// Glides that have yet to land, by name; the page is released when none
+    /// are left. A glide begun again before it landed is still one.
+    gliding: RefCell<std::collections::HashSet<&'static str>>,
     released: RefCell<Vec<Box<dyn Fn()>>>,
 }
 
@@ -172,7 +173,7 @@ impl PageHold {
         std::rc::Rc::new(PageHold {
             root,
             layout,
-            gliding: Cell::new(0),
+            gliding: RefCell::new(Default::default()),
             released: RefCell::new(Vec::new()),
         })
     }
@@ -188,13 +189,13 @@ impl PageHold {
     /// A glide begins that will leave the page `to` in size: it is held at
     /// the larger of that and its size now until every glide begun has
     /// landed.
-    pub fn glide(&self, to: (i32, i32)) {
+    pub fn glide(&self, name: &'static str, to: (i32, i32)) {
         let now = self.page_size();
         let held = match self.layout.imp().held.get() {
             Some(h) => union(h, union(now, to)),
             None => union(now, to),
         };
-        self.gliding.set(self.gliding.get() + 1);
+        self.gliding.borrow_mut().insert(name);
         if now.0 > 0 && now.1 > 0 {
             self.layout.imp().held.set(Some(held));
             self.root.queue_allocate();
@@ -202,10 +203,13 @@ impl PageHold {
     }
 
     /// One glide landed; the last one gives the page its own size back.
-    pub fn landed(&self) {
-        let left = self.gliding.get().saturating_sub(1);
-        self.gliding.set(left);
-        if left == 0 {
+    pub fn landed(&self, name: &'static str) {
+        let mut gliding = self.gliding.borrow_mut();
+        if !gliding.remove(name) || !gliding.is_empty() {
+            return;
+        }
+        drop(gliding);
+        {
             self.layout.imp().held.set(None);
             self.layout.imp().inset.set((0.0, 0.0));
             self.root.queue_allocate();
