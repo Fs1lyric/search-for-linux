@@ -214,6 +214,9 @@ pub struct Browser {
     pub space_step: Cell<i32>,
     pub making_space: Cell<bool>,
     pub space_heading: RefCell<Option<String>>,
+    /// The page of the space on its way in, on the stage before the
+    /// column takes the space (Browser.pageAhead).
+    pub page_ahead: RefCell<Option<TabRef>>,
     /// Which merged window it is part of, with profiles in one window
     /// (OneWindow.swift); none for a window of its own.
     pub merge_id: RefCell<Option<String>>,
@@ -292,6 +295,7 @@ impl Browser {
             space_step: Cell::new(0),
             making_space: Cell::new(false),
             space_heading: RefCell::new(None),
+            page_ahead: RefCell::new(None),
             merge_id: RefCell::new(None),
             tucked: Cell::new(false),
             profile,

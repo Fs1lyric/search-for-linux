@@ -482,6 +482,7 @@ impl SpaceSwipe {
         }
         *browser.space_coming.borrow_mut() = Some(id.to_string());
         browser.tell(crate::browser::Event::Space);
+        browser.show_ahead(id);
         let (b, id) = (browser.clone(), id.to_string());
         let land_b = b.clone();
         let land_id = id.clone();
@@ -491,6 +492,7 @@ impl SpaceSwipe {
             self.let_go_speed.get(),
             Some(Box::new(move || {
                 *land_b.space_coming.borrow_mut() = None;
+                *land_b.page_ahead.borrow_mut() = None;
                 land_b.making_space.set(false);
                 land_b.switch_space(&land_id);
                 // Its rows are the column's own now, and their place is its.
@@ -551,12 +553,24 @@ impl SpaceSwipe {
         let (b, id) = (browser.clone(), id.to_string());
         let done_b = b.clone();
         let done_id = id.clone();
+        // Its page comes halfway: put in front as they set off, the
+        // stage's work stalled the slide's first frames; put there as they
+        // stopped, the page fell behind them.
+        let half_b = Rc::downgrade(&b);
+        let half_id = id.clone();
         glide_start(
             browser,
             -(slot as f64) * width,
             self.let_go_speed.get(),
             None,
-            None,
+            Some(Box::new(move || {
+                if let Some(b) = half_b.upgrade()
+                    && (b.space_coming.borrow().as_deref() == Some(half_id.as_str())
+                        || *b.space.borrow() == half_id)
+                {
+                    b.show_ahead(&half_id);
+                }
+            })),
             Box::new(move || {
                 if done_b.space_coming.borrow().as_deref() == Some(done_id.as_str())
                     || *done_b.space.borrow() == done_id
@@ -628,6 +642,7 @@ impl SpaceSwipe {
         let shift = browser.coming_slot.get() as f64 * width;
         *browser.space_coming.borrow_mut() = None;
         browser.coming_slot.set(0);
+        *browser.page_ahead.borrow_mut() = None;
         browser.making_space.set(false);
         browser.switch_space(&id);
         browser.set_space_swipe(browser.space_swipe.get() + shift);

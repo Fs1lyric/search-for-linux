@@ -59,6 +59,8 @@ pub struct Stage {
     split_name: RefCell<Option<String>>,
     /// Split View's stage, made once and never rebuilt (PaneStage.swift).
     panes: RefCell<Option<Rc<crate::pane_stage::PaneStage>>>,
+    /// Whether the last show was of a page ahead (Browser.page_ahead).
+    ahead_was: std::cell::Cell<bool>,
 }
 
 /// The line that says one thing, coming up from the foot of the page and
@@ -176,6 +178,7 @@ impl Stage {
             split_key: RefCell::new(None),
             split_name: RefCell::new(None),
             panes: RefCell::new(None),
+            ahead_was: std::cell::Cell::new(false),
         });
         stage.apply_layout();
         stage.carried();
@@ -262,15 +265,34 @@ impl Stage {
     }
 
     fn show(&self) {
-        let active = self.browser.active();
+        let before = self.shown.borrow().clone();
+        self.show_now();
+        // A page put in front for a space on its way in, or back to this
+        // space's own on a swipe brought back short, fades in
+        // (PaneStage.show(now:, fading: true)).
+        let ahead = self.browser.page_ahead.borrow().is_some();
+        let after = self.shown.borrow().clone();
+        if after != before && (ahead || self.ahead_was.replace(ahead)) {
+            self.pages.set_opacity(0.0);
+            crate::motion_run::quick_opacity(&self.pages, 1.0);
+        }
+        self.ahead_was.set(ahead);
+    }
+
+    fn show_now(&self) {
+        // The page of a space on its way in, already (SplitView's
+        // `browser.pageAhead`): in front of this space's, never a pair.
+        let ahead = self.browser.page_ahead.borrow().clone();
+        let active = ahead.clone().or_else(|| self.browser.active());
         // Pages no longer in this window leave the stack.
-        let ids: Vec<String> = self
+        let mut ids: Vec<String> = self
             .browser
             .tabs
             .borrow()
             .iter()
             .map(|t| t.id.clone())
             .collect();
+        ids.extend(ahead.as_ref().map(|t| t.id.clone()));
         let mut child = self.pages.first_child();
         while let Some(c) = child {
             child = c.next_sibling();
@@ -301,7 +323,9 @@ impl Stage {
             }
         }
         // A split on screen: its pages side by side, the one with the keys outlined.
-        if let Some(pair) = self.browser.active_split() {
+        if ahead.is_none()
+            && let Some(pair) = self.browser.active_split()
+        {
             self.show_split(&pair);
             self.loading();
             return;

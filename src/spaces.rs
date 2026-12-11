@@ -377,6 +377,38 @@ impl Browser {
         self.tell(Event::Space);
     }
 
+    /// The page in front of space `id`, put on the stage now (pageAhead),
+    /// before the column has taken the space: woken if it sleeps, as the
+    /// space would wake it. Not a page of a pair: that one comes with the
+    /// space (Spaces.showAhead).
+    pub fn show_ahead(&self, id: &str) {
+        // Back to this space's own, on a swipe brought back short.
+        if *self.space.borrow() == id {
+            if self.page_ahead.borrow_mut().take().is_some() {
+                self.tell(Event::Active);
+            }
+            return;
+        }
+        let front = {
+            let parked = self.parked.borrow();
+            let Some((row, active)) = parked.get(id) else {
+                return;
+            };
+            active
+                .as_ref()
+                .and_then(|a| row.iter().find(|t| &t.id == a))
+                .or_else(|| row.iter().find(|t| t.pin.borrow().is_none()))
+                .cloned()
+        };
+        let Some(front) = front else { return };
+        if self.splits.borrow().iter().any(|s| s.contains(&front.id)) {
+            return;
+        }
+        front.revive();
+        *self.page_ahead.borrow_mut() = Some(front);
+        self.tell(Event::Active);
+    }
+
     /// ⌃1…⌃9 (Settings › Spaces › Spaces on number keys) or a step along.
     pub fn switch_space_index(&self, index: usize) {
         // With profiles in one window, ⌃1–⌃9 count through every
@@ -594,6 +626,33 @@ fn prefs_on_spaces() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spaces.showAhead: the parked space's front page, on the stage
+    /// before the column takes the space; none for this space, for one
+    /// never parked, or for a page of a pair.
+    #[test]
+    fn the_page_ahead_is_the_parked_spaces_front() {
+        crate::move_picked::tests::on_webkit(|| {
+            let world = "test-page-ahead";
+            let b = crate::browser::Browser::new(world);
+            let here = b.space.borrow().clone();
+            let (one, two) = (crate::tab::Tab::new(false, world), crate::tab::Tab::new(false, world));
+            one.restore("https://example.invalid/1", "One", None);
+            two.restore("https://example.invalid/2", "Two", None);
+            b.parked
+                .borrow_mut()
+                .insert("away".into(), (vec![one.clone(), two.clone()], Some(two.id.clone())));
+            b.show_ahead("away");
+            assert_eq!(b.page_ahead.borrow().as_ref().map(|t| t.id.clone()), Some(two.id.clone()));
+            b.show_ahead(&here);
+            assert!(b.page_ahead.borrow().is_none(), "back to its own");
+            b.show_ahead("never-parked");
+            assert!(b.page_ahead.borrow().is_none());
+            b.splits.borrow_mut().push(crate::split::TabSplit::new(vec![one.id.clone(), two.id.clone()], None));
+            b.show_ahead("away");
+            assert!(b.page_ahead.borrow().is_none(), "a pair comes with its space");
+        });
+    }
 
     #[test]
     fn records_and_icons() {
