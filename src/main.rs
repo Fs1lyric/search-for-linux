@@ -116,6 +116,7 @@ mod reader;
 mod recall;
 mod recording_indicator;
 mod registrable;
+mod response_policy;
 mod screenshots;
 mod scrollbars;
 mod session;

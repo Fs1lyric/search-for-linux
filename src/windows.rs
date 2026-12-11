@@ -882,9 +882,18 @@ fn hook_pages(w: &Rc<Window>) {
             }
             if kind == webkit6::PolicyDecisionType::Response
                 && let Some(r) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>()
-                && !r.is_mime_type_supported()
                 && r.is_main_frame_main_resource()
+                && let mime = r
+                    .response()
+                    .and_then(|x| x.mime_type())
+                    .map(|m| m.to_string())
+                    .unwrap_or_default()
+                && crate::response_policy::downloads(&mime, r.is_mime_type_supported())
             {
+                eprintln!(
+                    "search: downloading {} ({mime})",
+                    r.response().and_then(|x| x.uri()).unwrap_or_default()
+                );
                 decision.download();
                 // A tab opened only to send this file to disk never had a
                 // page: it goes rather than sitting there empty
