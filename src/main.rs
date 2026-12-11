@@ -92,6 +92,7 @@ mod page_find;
 mod page_menu;
 mod page_questions;
 mod pane_question;
+mod page_hold;
 mod pane_stage;
 mod passwords_panel;
 mod peek;
