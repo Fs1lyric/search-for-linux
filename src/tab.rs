@@ -389,6 +389,9 @@ impl Tab {
                     *t.failure.borrow_mut() = Some(err.message().to_string());
                     *t.address.borrow_mut() = Some(uri.to_string());
                     t.tell(Change::Address);
+                    // The stage's own failure covers the page; WebKit's
+                    // error page, white in every look, isn't loaded.
+                    return true;
                 }
                 false
             }

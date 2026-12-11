@@ -128,6 +128,7 @@ window.search.edge { background: @search_ground; }
 .loading-line, .loading-line trough, .loading-line progress { min-height: 2px; background: none; border: none; box-shadow: none; padding: 0; }
 .loading-line progress { background: @search_muted; border-radius: 0; }
 .failure { padding: 40px; }
+.failure-ground { background: @search_ground; }
 .split-hint-edge { border-radius: 10px; background: alpha(@search_ground, 0.35); box-shadow: inset 0 0 0 1px alpha(@search_ink, 0.18); color: alpha(@search_ink, 0.4); }
 .stage:drop(active) { box-shadow: none; }
 .split-preview { padding: 10px; background: alpha(@search_ground, 0.12); }

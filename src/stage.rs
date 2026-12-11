@@ -120,10 +120,16 @@ impl Stage {
         line.set_can_target(false);
         root.add_overlay(&line);
 
-        let failure = gtk::Box::new(gtk::Orientation::Vertical, 8);
-        failure.add_css_class("failure");
-        failure.set_halign(gtk::Align::Center);
-        failure.set_valign(gtk::Align::Center);
+        // The failure covers the page in the ground's colour: WebKit's own
+        // failed page under it is white, in the dark look too.
+        let failure = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        failure.add_css_class("failure-ground");
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        words.add_css_class("failure");
+        words.set_halign(gtk::Align::Center);
+        words.set_valign(gtk::Align::Center);
+        words.set_vexpand(true);
+        failure.append(&words);
         let head = gtk::Label::new(Some("This page didn't open"));
         head.add_css_class("failure-head");
         let failure_text = gtk::Label::new(None);
@@ -134,9 +140,9 @@ impl Stage {
         again.add_css_class("plain-button");
         again.set_action_name(Some("win.reload"));
         again.set_halign(gtk::Align::Start);
-        failure.append(&head);
-        failure.append(&failure_text);
-        failure.append(&again);
+        words.append(&head);
+        words.append(&failure_text);
+        words.append(&again);
         failure.set_visible(false);
         root.add_overlay(&failure);
 
