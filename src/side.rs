@@ -179,6 +179,21 @@ pub fn title_size() -> f64 {
 /// A site's mark: its icon, or its letter on a faint square (Icons.swift's
 /// `Mark`): corners 22% of the side, the letter at 56%.
 pub fn mark(tab: &TabRef, size: i32) -> gtk::Widget {
+    // One of Search's own pages: its symbol, in the row's ink at 0.75,
+    // inset 6% (Mark's template icon), light or dark.
+    if let Some(page) = tab.page() {
+        let pic = gtk::Image::from_icon_name(page.kind.icon());
+        pic.set_pixel_size((size as f64 * 0.88).round() as i32);
+        pic.add_css_class("mark-symbol");
+        let frame = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        frame.set_size_request(size, size);
+        frame.set_valign(gtk::Align::Center);
+        frame.set_halign(gtk::Align::Start);
+        frame.set_hexpand(false);
+        frame.set_homogeneous(true);
+        frame.append(&pic);
+        return frame.upcast();
+    }
     let show_icons = prefs::with(|p| p.glyph()) == prefs::Glyph::Icons;
     if let (true, Some(icon)) = (show_icons, tab.icon.borrow().clone()) {
         let pic = gtk::Image::from_paintable(Some(&icon));

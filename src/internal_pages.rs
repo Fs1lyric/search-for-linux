@@ -57,6 +57,29 @@ impl Kind {
             Kind::Notes => "What's New",
         }
     }
+
+    /// The page's symbol in its row (InternalPage.symbol), as the icon
+    /// name GTK knows it by.
+    pub fn icon(self) -> &'static str {
+        match self {
+            // gearshape
+            Kind::Settings => "emblem-system-symbolic",
+            // clock
+            Kind::History => "document-open-recent-symbolic",
+            // arrow.down.circle
+            Kind::Downloads => "folder-download-symbolic",
+            // book
+            Kind::Bookmarks => "user-bookmarks-symbolic",
+            // key
+            Kind::Passwords => "dialog-password-symbolic",
+            // archivebox
+            Kind::Archive => "package-x-generic-symbolic",
+            // square.and.arrow.down
+            Kind::Importing => "document-save-symbolic",
+            // sparkles
+            Kind::Notes => "starred-symbolic",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,6 +197,16 @@ pub fn register() {
 #[cfg(test)]
 mod page_tests {
     use super::*;
+
+    /// InternalPage.symbol: each page's own symbol in the row, never a
+    /// letter; Settings is the gear.
+    #[test]
+    fn every_page_has_its_symbol() {
+        assert_eq!(Kind::Settings.icon(), "emblem-system-symbolic");
+        for k in Kind::ALL {
+            assert!(k.icon().ends_with("-symbolic"), "{k:?}");
+        }
+    }
 
     #[test]
     fn addresses_go_both_ways() {
