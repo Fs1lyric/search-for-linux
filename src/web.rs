@@ -197,9 +197,63 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
     view
 }
 
+/// A page a page asked for (the `create` signal): made beside the one
+/// that asked, as WebKitGTK requires of the view `create` returns
+/// (`related-view`, whose web context and session it takes). Returned
+/// unrelated, WebKit later read the new window's features that were never
+/// set and aborted (std::optional<WindowFeatures>::operator*, 2026-12-11).
+pub fn view_beside(
+    related: &webkit6::WebView,
+    shy: bool,
+    content: &webkit6::UserContentManager,
+) -> webkit6::WebView {
+    let view: webkit6::WebView = gtk::glib::Object::builder()
+        .property("related-view", related)
+        .property("settings", settings(shy))
+        .property("user-content-manager", content)
+        .build();
+    view.set_vexpand(true);
+    view.set_hexpand(true);
+    view
+}
+
+thread_local! {
+    /// The page asking for a new one, handed to the next tab made, which
+    /// is the one opened for it (windows.rs `create`).
+    static BESIDE: std::cell::RefCell<Option<webkit6::WebView>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `make` with `related` handed to the tab it makes first.
+pub fn made_beside<T>(related: &webkit6::WebView, make: impl FnOnce() -> T) -> T {
+    BESIDE.with(|b| *b.borrow_mut() = Some(related.clone()));
+    let made = make();
+    BESIDE.with(|b| b.borrow_mut().take());
+    made
+}
+
+/// The page a tab being made now is to be made beside, if any.
+pub fn take_beside() -> Option<webkit6::WebView> {
+    BESIDE.with(|b| b.borrow_mut().take())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A page a page asked for (`create`) is made beside it, as WebKitGTK
+    /// requires (`related-view`): on its store, never one of its own.
+    #[test]
+    fn a_page_asked_for_is_made_beside_its_opener() {
+        crate::move_picked::tests::on_webkit(|| {
+            let content = webkit6::UserContentManager::new();
+            let opener = view(false, "personal", &content);
+            let asked = view_beside(&opener, false, &webkit6::UserContentManager::new());
+            assert_eq!(
+                asked.network_session().map(|s| s.as_ptr()),
+                opener.network_session().map(|s| s.as_ptr()),
+            );
+        });
+    }
 
     /// Two pages of one space are on one store: the same session object,
     /// not two folders of cookies.

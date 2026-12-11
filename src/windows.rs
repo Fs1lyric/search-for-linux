@@ -694,7 +694,7 @@ fn hook_pages(w: &Rc<Window>) {
                     return None;
                 }
             }
-            let _ = (v, frame);
+            let _ = frame;
             let uri = action
                 .request()
                 .and_then(|r| r.uri())
@@ -721,7 +721,7 @@ fn hook_pages(w: &Rc<Window>) {
             let by_hand = action.navigation_type() == webkit6::NavigationType::LinkClicked
                 && (state.contains(gdk::ModifierType::CONTROL_MASK) || action.mouse_button() == 2);
             let behind = by_hand && !state.contains(gdk::ModifierType::SHIFT_MASK);
-            let tab = b.open(Some(&uri), behind);
+            let tab = crate::web::made_beside(v, || b.open(Some(&uri), behind));
             if clicked {
                 crate::popup_gesture::with(&opener.id, |g| g.opened(&tab.id));
             }

@@ -71,6 +71,9 @@ pub struct Tab {
     pub muted: Cell<bool>,
     /// Where the tab waits to load: set while it sleeps or is restored.
     pending: RefCell<Option<String>>,
+    /// The page that asked for this one (windows.rs `create`): its view is
+    /// made beside that one, and WebKit loads it.
+    beside: RefCell<Option<webkit6::WebView>>,
     pub touched: Cell<f64>,
     pub let_go: Cell<Option<f64>>,
     /// The tab that opened this one, for closing back to it.
@@ -155,6 +158,7 @@ impl Tab {
             group_id: RefCell::new(None),
             muted: Cell::new(false),
             pending: RefCell::new(None),
+            beside: RefCell::new(crate::web::take_beside()),
             touched: Cell::new(session::now()),
             let_go: Cell::new(None),
             opener: RefCell::new(None),
@@ -231,14 +235,22 @@ impl Tab {
         if let Some(v) = self.built() {
             return v;
         }
-        let view = web::view(self.shy, &self.space.borrow(), &self.content);
+        let beside = self.beside.borrow_mut().take();
+        let view = match &beside {
+            Some(related) => web::view_beside(related, self.shy, &self.content),
+            None => web::view(self.shy, &self.space.borrow(), &self.content),
+        };
         self.hook(&view);
         *self.built.borrow_mut() = Some(view.clone());
         if let Some(f) = self.on_build.borrow().as_ref() {
             f(&self.me(), &view);
         }
         let pending = self.pending.borrow_mut().take();
-        if let Some(url) = pending {
+        // A page made for `create` is loaded by WebKit, with the request
+        // the opener made (its method, body and referrer).
+        if let Some(url) = pending
+            && beside.is_none()
+        {
             view.load_uri(&url);
         }
         self.tell(Change::Built);
