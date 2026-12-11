@@ -43,6 +43,7 @@ mod fetching;
 mod find;
 mod float;
 mod fold;
+mod fold_cover;
 mod forms;
 mod full_screen;
 mod full_screen_escape;
