@@ -11,8 +11,11 @@
 //!
 //! While a tab's address is being typed, the column stays out.
 //!
-//! Not ported: the cover WebKit's undrawn room wears (WebKitGTK draws the
-//! page's own ground while it lays the page out again), the overshoot past
+//! Folding away, the page is given the column's room first and the column
+//! slides once WebKit has drawn the page at that size; the room it hasn't
+//! drawn yet is covered in the page's colour (fold_cover.rs).
+//!
+//! Not ported: the overshoot past
 //! a window that isn't against the screen's edge (Wayland says nothing of a
 //! pointer outside the window).
 
@@ -63,6 +66,10 @@ pub struct Fold {
     side: gtk::Widget,
     pub folded: Cell<bool>,
     pub peeking: Cell<bool>,
+    /// Folded, the column waiting for the page to be drawn at its new size
+    /// before it slides (Fold.swift `foldingAway`, `foldTicket`).
+    folding_away: Cell<bool>,
+    ticket: Cell<u64>,
     away: RefCell<Option<gtk::glib::SourceId>>,
     browser: crate::browser::BrowserRef,
 }
@@ -126,6 +133,8 @@ impl Fold {
             side: side.clone(),
             folded: Cell::new(false),
             peeking: Cell::new(false),
+            folding_away: Cell::new(false),
+            ticket: Cell::new(0),
             away: RefCell::new(None),
             browser: browser.clone(),
         });
@@ -255,15 +264,24 @@ impl Fold {
 
     /// ⌘S. The column out of the way, or back. Out over the page already
     /// (the pointer brought it): it stays where it is, beside the page now.
-    pub fn toggle(&self) {
+    pub fn toggle(self: &Rc<Self>) {
         self.set_folded(!self.folded.get());
     }
 
-    pub fn set_folded(&self, folded: bool) {
+    pub fn set_folded(self: &Rc<Self>, folded: bool) {
         if self.folded.get() == folded {
             return;
         }
         self.cancel_away();
+        self.ticket.set(self.ticket.get() + 1);
+        // Pressed again before the column went: it stays.
+        let was_going = self.folding_away.replace(false);
+        // Going away, what the page grows into wears its own colour until
+        // WebKit has drawn it there.
+        let pages = crate::fold_cover::shown_pages(&self.browser);
+        if folded && !was_going {
+            crate::fold_cover::cover(&self.over, &pages);
+        }
         self.folded.set(folded);
         self.peeking.set(false);
         crate::store::settings().set(KEY, folded);
@@ -275,6 +293,23 @@ impl Fold {
             self.holder.append(&self.strip);
             self.holder.append(&self.side);
             self.progress.set(1.0);
+        }
+        // Going away, the page is given the column's room first, and the
+        // column slides only once WebKit has drawn the page at that size.
+        let sidebar = crate::prefs::with(|p| p.sidebar());
+        if folded && sidebar && crate::design::motion::folding(false).is_some() && !pages.is_empty() {
+            self.folding_away.set(true);
+            self.holder.set_visible(true);
+            let ticket = self.ticket.get();
+            let me = Rc::downgrade(self);
+            crate::fold_cover::drawn(&pages, 0.12, move || {
+                let Some(me) = me.upgrade() else { return };
+                if me.ticket.get() != ticket || !me.folding_away.replace(false) {
+                    return;
+                }
+                me.slide(false, false);
+            });
+            return;
         }
         self.slide(!folded, !folded);
     }
