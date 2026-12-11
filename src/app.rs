@@ -686,14 +686,19 @@ pub fn shot_any(window: &gtk::Window, path: &str) {
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, w as f64, h as f64);
     let Some(node) = snapshot.to_node() else {
+        eprintln!("search: shot {path}: nothing drawn");
         return;
     };
     let Some(native) = window.native() else {
+        eprintln!("search: shot {path}: no native");
         return;
     };
     let Some(renderer) = native.renderer() else {
+        eprintln!("search: shot {path}: no renderer");
         return;
     };
     let texture = renderer.render_texture(&node, None);
-    let _ = texture.save_to_png(path);
+    if let Err(e) = texture.save_to_png(path) {
+        eprintln!("search: shot {path} not saved: {e}");
+    }
 }
