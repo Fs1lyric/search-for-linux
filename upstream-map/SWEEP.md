@@ -178,7 +178,11 @@ there is no read root to work out.
 `search://settings/<section>` through `Tab::moved_to` (address, title and the
 session entry, with the stage's url moved against the drawn panel so the panel
 that moved itself is not drawn again).
-`takeFiles` / `leaveFiles`: DROPPED.md (one window here).
+`takeFiles` / `leaveFiles`: DONE 2026-12-12 — the oldest window of a profile has the
+session files (`Browser::uses_files`), another keeps its rows as its own
+(`read_row` / `write_row`); a closing window leaves them and the next of its
+profile takes them (`windows::hand_over_files`, `become_primary`). Was in
+DROPPED.md while there was one window.
 
 ## B. Mac-only — later, by the user's word (2026-12-03)
 

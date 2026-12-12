@@ -87,6 +87,28 @@ pub fn open_beside(space: &str) -> Option<BrowserRef> {
     }
 }
 
+/// Whether a window of `profile` opening beside `others` has the session
+/// files: when no other window of the profile has them (Browser.init's
+/// usesFiles).
+pub fn owns_files(profile: &str, others: &[BrowserRef]) -> bool {
+    !others
+        .iter()
+        .any(|b| b.profile == profile && b.uses_files.get())
+}
+
+/// A window closing, `rest` the ones still open, oldest first: its
+/// profile's session files go to the oldest other window of the profile,
+/// or are kept as they are for the next one (Browsers.retire's `owned`).
+pub fn hand_over_files(closing: &BrowserRef, rest: &[BrowserRef]) {
+    if !closing.uses_files.get() {
+        return;
+    }
+    closing.leave_files();
+    if let Some(heir) = rest.iter().find(|b| b.profile == closing.profile) {
+        heir.take_files();
+    }
+}
+
 /// What a window is called where one is named — its space, as the window
 /// menu's rows name them (Browser.windowName).
 pub fn name_of(browser: &BrowserRef) -> String {
@@ -503,11 +525,17 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         // it (OneWindow.swift).
         crate::one_window::closing(&b);
         ALL.with(|a| a.borrow_mut().retain(|w| !Rc::ptr_eq(&w.browser, &b)));
+        // Its profile's session files: written now, then to another window
+        // of the profile, or kept as they are for the next one. Before
+        // anything else writes, so nothing of it lands in them after.
+        let rest: Vec<BrowserRef> = all().iter().map(|w| w.browser.clone()).collect();
+        hand_over_files(&b, &rest);
         // Its tabs in small windows stay open: another window of this
         // profile keeps them, so a quit still writes them down
         // (LittleWindow.rehome).
         if let Some(heir) = all().first().map(|w| w.browser.clone()) {
             crate::little::rehome(&b, &heir);
+            heir.save_now();
             // The oldest window closed: the next oldest is the oldest now,
             // and a new window opens at its space (Browser.becomePrimary).
             if was_oldest {

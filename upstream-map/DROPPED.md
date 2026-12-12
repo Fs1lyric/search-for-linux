@@ -104,9 +104,6 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   access — `webkit_web_view_load_uri` on a `file://` page reads its
   neighbours already — so there is no read root to compute and nothing in the
   tree waiting on one (2026-12-05).
-- The sweep's `takeFiles` / `leaveFiles` (A12's neighbours): which window of a
-  profile owns the session files while several are open. One window here, so
-  the files are always this window's (2026-12-05).
 - `pickedSplit`'s pinned-pair half, `mapScroll`, `unpicture`, `ownFloater`,
   `picture`: macOS's own picture-in-picture and the spaces map's scroll.
   WebKitGTK has no native PiP (float.rs moves the page itself instead), and

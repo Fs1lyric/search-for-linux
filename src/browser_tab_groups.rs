@@ -874,7 +874,7 @@ impl Browser {
             splits: vec![],
         };
         drop(parked);
-        crate::session::write(true, space, &shape);
+        self.write_row(space, &shape, true);
     }
 
     /// One tab into another space, as part of a move: it leaves this row
@@ -925,7 +925,7 @@ impl Browser {
             return;
         }
         drop(parked);
-        let mut shape = crate::session::read(space);
+        let mut shape = self.read_row(space);
         let mut entry = tab.entry();
         entry.group_id = group.map(|g| g.id.clone());
         shape.tabs.push(entry);
@@ -943,7 +943,7 @@ impl Browser {
             }
             shape.groups = Some(groups);
         }
-        crate::session::write(true, space, &shape);
+        self.write_row(space, &shape, true);
     }
 }
 

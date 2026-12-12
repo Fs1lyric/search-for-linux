@@ -236,6 +236,13 @@ pub struct Browser {
     /// The tabs that have made a sound, the newest last: the player's row
     /// is the newest of them that is out of sight (Player.swift).
     pub sounding: RefCell<Vec<String>>,
+    /// Whether its rows are the session files (Browser.usesFiles): true for
+    /// the oldest window of its profile, which a relaunch opens with.
+    /// Another window's rows are its own, in `rows`, until it takes them.
+    pub uses_files: Cell<bool>,
+    /// Its rows by space while another window has the files
+    /// (WindowRecord.rows).
+    rows: RefCell<std::collections::HashMap<String, Shape>>,
 }
 
 impl Browser {
@@ -248,6 +255,13 @@ impl Browser {
             .find(|s| s.id == space)
             .map(|s| s.profile_id())
             .unwrap_or_else(|| crate::profiles::PERSONAL_ID.to_string());
+        let uses_files = crate::windows::owns_files(
+            &profile,
+            &crate::windows::all()
+                .iter()
+                .map(|w| w.browser.clone())
+                .collect::<Vec<_>>(),
+        );
         let b = Rc::new(Browser {
             space: RefCell::new(space.to_string()),
             tabs: RefCell::new(Vec::new()),
@@ -306,6 +320,8 @@ impl Browser {
             announced_file: RefCell::new(None),
             hush: RefCell::new(None),
             sounding: RefCell::new(Vec::new()),
+            uses_files: Cell::new(uses_files),
+            rows: RefCell::new(std::collections::HashMap::new()),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -1076,12 +1092,12 @@ impl Browser {
             self.save_now();
             return;
         }
-        let mut saved = session::read(from);
+        let mut saved = self.read_row(from);
         let count = saved.tabs.len();
         saved.tabs.retain(|e| e.lifted.as_deref() != Some(id));
         // Not there, as in a space deleted since: nothing to write.
         if saved.tabs.len() < count {
-            session::write(true, from, &saved);
+            self.write_row(from, &saved, true);
         }
     }
 
@@ -2303,7 +2319,7 @@ impl Browser {
 
     pub fn restore_session(&self) {
         let space = self.space.borrow().clone();
-        let saved = session::read(&space);
+        let saved = self.read_row(&space);
         let mut row = vec![];
         for e in &saved.tabs {
             // A tab still in its small window: written so a quit keeps it,
@@ -2399,7 +2415,8 @@ impl Browser {
             return;
         }
         self.write_pins();
-        session::write(true, &self.space.borrow(), &self.shape());
+        let space = self.space.borrow().clone();
+        self.write_row(&space, &self.shape(), true);
     }
 
     /// Saved a moment after the last change, not at every one.
@@ -2414,9 +2431,90 @@ impl Browser {
         gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(800), move || {
             if let Some(b) = me.upgrade() {
                 b.saving.set(false);
-                session::write(false, &b.space.borrow(), &b.shape());
+                let space = b.space.borrow().clone();
+                b.write_row(&space, &b.shape(), false);
             }
         });
+    }
+
+    // MARK: - this window's rows, wherever they are kept
+
+    /// A space's row as saved: the session files' for the oldest window of
+    /// its profile, this window's own for any other (Browser.readRow).
+    pub fn read_row(&self, space: &str) -> Shape {
+        if self.uses_files.get() {
+            session::read(space)
+        } else {
+            self.rows.borrow().get(space).cloned().unwrap_or_else(empty_row)
+        }
+    }
+
+    /// Browser.writeRow.
+    pub fn write_row(&self, space: &str, shape: &Shape, now: bool) {
+        if self.uses_files.get() {
+            session::write(now, space, shape);
+        } else {
+            self.rows.borrow_mut().insert(space.to_string(), shape.clone());
+        }
+    }
+
+    /// Every row this window has, by space: the one on screen, and the
+    /// rest as saved — a parked space's row is written as it changes here
+    /// (Browser.allRows).
+    fn all_rows(&self) -> std::collections::HashMap<String, Shape> {
+        let mut rows = std::collections::HashMap::new();
+        for space in self.spaces() {
+            let saved = self.read_row(&space.id);
+            if !saved.tabs.is_empty() {
+                rows.insert(space.id, saved);
+            }
+        }
+        rows.insert(self.space.borrow().clone(), self.shape());
+        rows
+    }
+
+    /// The oldest window of its profile closed: this one's rows go into the
+    /// profile's session files, every space's — an empty row where it has
+    /// none, or the closed window's would come back there
+    /// (Browser.takeFiles).
+    pub fn take_files(&self) {
+        if self.uses_files.get() {
+            return;
+        }
+        let rows = self.all_rows();
+        self.uses_files.set(true);
+        let mut spaces: Vec<String> = self.spaces().into_iter().map(|s| s.id).collect();
+        let here = self.space.borrow().clone();
+        if !spaces.contains(&here) {
+            spaces.push(here);
+        }
+        for space in spaces {
+            let row = rows.get(&space).cloned().unwrap_or_else(empty_row);
+            session::write(true, &space, &row);
+        }
+        self.rows.borrow_mut().clear();
+    }
+
+    /// The last window of its profile closing, others open: its rows stay
+    /// in the profile's files, written now, and nothing it does from here
+    /// on touches them — the next window of the profile opens with its
+    /// tabs (Browser.leaveFiles).
+    pub fn leave_files(&self) {
+        if !self.uses_files.get() {
+            return;
+        }
+        self.save_now();
+        let rows = self.all_rows();
+        *self.rows.borrow_mut() = rows;
+        self.uses_files.set(false);
+    }
+}
+
+/// A row with no tabs (Session.Shape(tabs: [], active: 0)).
+fn empty_row() -> Shape {
+    Shape {
+        active: -1,
+        ..Shape::default()
     }
 }
 
@@ -3800,7 +3898,7 @@ impl Browser {
         if let Some((row, _)) = self.parked.borrow().get(space) {
             return row.iter().all(|t| t.pin.borrow().is_none() && t.is_blank());
         }
-        crate::session::read(space)
+        self.read_row(space)
             .tabs
             .iter()
             .all(|e| e.pin.is_none() && (e.url.is_empty() || e.url == "about:blank"))
@@ -4208,13 +4306,11 @@ impl Browser {
         self.move_to_window(tab, None)
     }
 
-    /// The oldest window closed, and this is the oldest now: the space it
-    /// shows is the one a new window opens at, and its rows are the ones
-    /// the session files keep (Browser.becomePrimary). Upstream also hands
-    /// over the session files themselves through `takeFiles`; every window
-    /// here writes its own space's row, so there is nothing to hand over
-    /// (upstream-map/DROPPED.md).
+    /// The oldest window closed: this one is the oldest now, and its rows
+    /// go into the session files, every space's (Browser.becomePrimary);
+    /// the space it shows is the one a new window opens at.
     pub fn become_primary(self: &Rc<Self>) {
+        self.take_files();
         crate::store::settings().set("space.current", self.space.borrow().clone());
         self.save_now();
     }
@@ -4547,4 +4643,57 @@ pub fn retire_view(view: webkit6::WebView) {
         }
         view.terminate_web_process();
     });
+}
+
+#[cfg(test)]
+mod session_files_tests {
+    use super::Browser;
+
+    fn urls(space: &str) -> Vec<String> {
+        crate::session::read(space)
+            .tabs
+            .iter()
+            .map(|e| e.url.clone())
+            .collect()
+    }
+
+    /// Two windows of one profile at one space: only the oldest writes the
+    /// session files (Browser.usesFiles), and closing either never loses
+    /// the other's tabs or mixes the two after a relaunch (takeFiles /
+    /// leaveFiles, Browsers.retire).
+    #[test]
+    fn closing_either_window_keeps_the_others_tabs() {
+        crate::move_picked::tests::on_webkit(|| {
+            for close_oldest in [false, true] {
+                let space = format!("test-files-{close_oldest}");
+                crate::session::erase(&space);
+                let old = Browser::new(&space);
+                let new = Browser::new(&space);
+                // Opened second, beside a window of its profile that has them.
+                new.uses_files.set(crate::windows::owns_files(
+                    &new.profile,
+                    std::slice::from_ref(&old),
+                ));
+                assert!(old.uses_files.get() && !new.uses_files.get());
+                old.open(Some("https://example.com/old"), false);
+                new.open(Some("https://example.com/new"), false);
+                old.save_now();
+                new.save_now();
+                assert_eq!(urls(&space), ["https://example.com/old"], "the oldest's");
+                let (closing, open) = if close_oldest { (&old, &new) } else { (&new, &old) };
+                crate::windows::hand_over_files(closing, std::slice::from_ref(open));
+                // What the closing window writes on its way out (windows.rs).
+                closing.save_now();
+                open.save_now();
+                let kept = if close_oldest { "https://example.com/new" } else { "https://example.com/old" };
+                assert_eq!(urls(&space), [kept], "the window left open's, alone");
+                assert!(open.uses_files.get(), "the window left keeps the files");
+                // And it goes on writing them.
+                open.open(Some("https://example.com/later"), true);
+                open.save_now();
+                assert_eq!(urls(&space).len(), 2);
+                crate::session::erase(&space);
+            }
+        });
+    }
 }
