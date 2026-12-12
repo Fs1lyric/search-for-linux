@@ -621,6 +621,12 @@ fn line(
             ("Forward", "helm.forward.hidden"),
             ("Reload", "helm.reload.hidden"),
         ]), None);
+    } else if row.id == "foot.shown" {
+        return wide_line(row, ticks(&[
+            ("Extensions", "foot.extensions.hidden"),
+            ("Bookmarks", "foot.bookmarks.hidden"),
+            ("Profile", "foot.profile.hidden"),
+        ]), None);
     } else if row.switch {
         match prefs::with(|p| p.bool_by_key(&row.id)) {
             Some(on) => {
