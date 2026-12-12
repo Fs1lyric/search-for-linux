@@ -46,7 +46,6 @@ replaces it and shares no code with it.
   WebKitWebViewBase, so nothing can be run in it — the coat (Chrome's colors, Keep the Web
   Inspector dark) stays off, and ⌥⌘J's console tab and ⌥⌘C's element picking are the inspector's
   own keys. Upstream's stylesheet is kept whole in assets/css/Inspector.skin.css.
-- Twins.swift waits for more than one window (Windows/OneWindow).
 - Translate.swift: no on-device translator on Linux (see DROPPED.md; Bergamot is the way in).
 
 ## Motion parity (opened 2026-12-09)
@@ -881,3 +880,37 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   - **`comeBackIfShut`** (A2's STILL OPEN list) — parked as "a window shut to the dock: one window
     here".
   None of these block B13.
+- 2026-12-12: **multi-window finished: the seven items of 2026-12-06 (3), one commit each.**
+  - **New Window.** `file.newWindow` runs `win.new-window` → `windows::new_window` (Browsers.newWindow):
+    a window at the front window's space, with one empty tab. The fold is one setting for every
+    window here, so "folded as the window it came from" holds already. The desktop entry's New
+    Window action (upstream's Dock menu) runs `search-for-linux --new-window`, an app action that
+    opens one in the running Search.
+  - **Session files: takeFiles / leaveFiles un-dropped.** The oldest window of a profile has the
+    session files (`Browser::uses_files`); any other keeps its rows in memory (`rows`, upstream's
+    WindowRecord.rows) through `read_row` / `write_row`, which every session read and write of a
+    window now goes through. A closing window leaves the files (written now) and the oldest other
+    window of its profile takes them, every space's row, empty where it has none
+    (`windows::hand_over_files`, before anything else writes). Closing either of two windows of one
+    profile neither loses nor mixes the other's tabs after a relaunch (tested both ways). Still
+    owed: upstream keeps the other windows' records in windows.json and opens them all at launch;
+    here a relaunch opens one window, so a second window's tabs last only as long as it is open.
+  - **Twins.swift ported** (src/twins.rs, upstream's 15 tests). Pure core as upstream (plan, merge,
+    sharedGroups, apply); the window half posts by direct call to the windows that joined.
+    `move_to_window` asks `show_twin` first. Differences: catchUp takes the twin's page and title
+    but not its history and scroll (no per-tab session state kept here); a space in memory has no
+    groups or pairs of its own in `parked`, so those come from its row and are carried by tab id.
+  - **Undo close** is turned down once a window has closed since (`windows::last_closed_at`,
+    upstream's Browsers.lastClosedAt). There is no reopening a closed window yet.
+  - **Link chooser:** a window already at the chosen space takes the link; the front window moves
+    only when none is there (`windows::window_showing`, Browsers.window(showing:)). `take_asked`
+    and its flag went with it.
+  - **Small windows:** a closing window's small windows go to the oldest open window of its own
+    profile (`windows::heir_of`), and Keep in Row's destination finds or moves a window to the
+    chosen space, where before it gave up when no window showed it. The "nowhere to go" comment
+    in little.rs is upstream's own, about stepping between small windows, and stays.
+  - **comeBackIfShut:** the window out of sight here is the hidden one the launcher makes with no
+    window open; Ctrl+T and Ctrl+Shift+N bring it up first.
+  - Checked: `cargo test --release` 839 pass under tools/headless.sh (one earlier run failed
+    `every_space_follows_the_profiles_order` once, a shared-world race that passed on its own and
+    in reruns); clippy at 526 warnings (527 before; none in the new code); Ctrl+N shot off-screen.
