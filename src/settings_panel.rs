@@ -627,6 +627,26 @@ fn line(
             ("Bookmarks", "foot.bookmarks.hidden"),
             ("Profile", "foot.profile.hidden"),
         ]), None);
+    } else if row.id == "arc.setup" {
+        let undo = settings::like_arc_undoable();
+        if !undo && settings::looks_like_arc() {
+            Some(plate::foot_text("Set up", true).upcast())
+        } else {
+            let action = gtk::Button::with_label(if undo { "Undo" } else { "Set Up" });
+            let browser = browser.clone();
+            action.connect_clicked(move |_| {
+                // Each changed preference travels through the same chrome watchers.
+                if undo {
+                    settings::like_arc_undo();
+                    browser.announce("Put back as it was");
+                } else {
+                    let changes = settings::like_arc_set_up();
+                    browser.announce(&settings::like_arc_said(&changes));
+                }
+                redraw();
+            });
+            Some(action.upcast())
+        }
     } else if row.switch {
         match prefs::with(|p| p.bool_by_key(&row.id)) {
             Some(on) => {
@@ -791,6 +811,24 @@ mod tests {
 
 #[cfg(test)]
 mod section_navigation_tests {
+    #[test]
+    fn chrome_controls_are_present() {
+        crate::move_picked::tests::on_webkit(|| {
+            let browser = crate::browser::Browser::new("test-controls");
+            for (id, count) in [("tabs.layout",4), ("layout.cards",2), ("helm.shown",3), ("foot.shown",3), ("arc.setup",1)] {
+                let row = settings::Row { id:id.into(), title:id.into(), detail:String::new(), switch:false, more:None };
+                let widget = line(&row, &browser, || {});
+                fn controls(w: &gtk::Widget) -> usize {
+                    if w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() { return 1; }
+                    let mut n = 0;
+                    let mut child = w.first_child();
+                    while let Some(c) = child { n += controls(&c); child = c.next_sibling(); }
+                    n
+                }
+                assert_eq!(controls(widget.upcast_ref()), count, "{id}");
+            }
+        });
+    }
     use super::*;
 
     #[test]
