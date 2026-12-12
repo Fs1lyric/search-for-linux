@@ -1210,7 +1210,17 @@ fn actions(w: &Rc<Window>) {
     }
     let f = w.find.clone();
     let st = w.stage.clone();
+    let fb = w.browser.clone();
     add(win, "find", move || {
+        // ⌘F on the Settings tab: its Find a setting field takes the keys
+        // (Browser.openFind, settingsFind).
+        let on_settings = fb
+            .page_tab(crate::internal_pages::Kind::Settings)
+            .zip(fb.active())
+            .is_some_and(|(s, a)| s.id == a.id);
+        if on_settings && crate::settings_panel::focus_find(&st.root) {
+            return;
+        }
         f.fit(Some(st.root.width()).filter(|w| *w > 0));
         f.open_find();
     });
