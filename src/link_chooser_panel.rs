@@ -528,25 +528,62 @@ fn space_row(row: &Row) -> gtk::Box {
 }
 
 /// Links.open(_:in:little:): the link in a tab of a window showing that
-/// space, the window in front. One window here: it moves to the space.
+/// space — one already at it, the one in front first; only with none there
+/// does the window in front move to it.
 fn open_in(url: &str, space: &str) -> bool {
-    if !crate::spaces::read().iter().any(|s| s.id == space) {
-        return false;
-    }
-    let Some(w) = crate::windows::front() else {
+    let Some(space) = crate::spaces::read().into_iter().find(|s| s.id == space) else {
         return false;
     };
-    if w.browser.space().id != space {
-        w.browser.switch_space(space);
-    }
-    crate::links::take_asked(url);
-    w.window.present();
+    let Some(front) = crate::windows::front() else {
+        return false;
+    };
+    let mut windows = vec![front.browser.clone()];
+    windows.extend(crate::windows::all().iter().rev().map(|w| w.browser.clone()));
+    let Some(browser) = window_showing(&space, &front.browser, &windows) else {
+        return false;
+    };
+    crate::links::arrive_at(&browser, url);
+    crate::windows::show(&browser);
     true
+}
+
+/// Browsers.window(showing:): none while spaces are off, even for a space
+/// a window shows.
+fn window_showing(
+    space: &crate::spaces::Space,
+    source: &crate::browser::BrowserRef,
+    windows: &[crate::browser::BrowserRef],
+) -> Option<crate::browser::BrowserRef> {
+    if !crate::prefs::with(|p| p.uses_spaces()) {
+        return None;
+    }
+    crate::space_routes::window_among(space, source, windows)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A space chosen for a link: a window already at it takes the link,
+    /// and the window in front stays where it is (Browsers.window(showing:)
+    /// through SpaceRoutes.window).
+    #[test]
+    fn a_window_already_at_the_space_takes_the_link() {
+        crate::move_picked::tests::on_webkit(|| {
+            let front = crate::browser::Browser::new("test-chooser-front");
+            let there = crate::browser::Browser::new("test-chooser-there");
+            let space = crate::spaces::Space {
+                id: "test-chooser-there".into(),
+                ..crate::spaces::Space::first()
+            };
+            let was = crate::prefs::with(|p| p.uses_spaces());
+            crate::prefs::with(|p| p.set_uses_spaces(true));
+            let got = window_showing(&space, &front, &[front.clone(), there.clone()]);
+            crate::prefs::with(|p| p.set_uses_spaces(was));
+            assert!(got.is_some_and(|b| std::rc::Rc::ptr_eq(&b, &there)));
+            assert_eq!(*front.space.borrow(), "test-chooser-front", "the front window didn't move");
+        });
+    }
 
     #[test]
     fn site_of_a_web_address() {
