@@ -602,6 +602,7 @@ impl Side {
         self.space_row
             .set_visible(spaces.len() > 1 || badge.is_some());
         if let Some(badge) = badge {
+            crate::stage::door_visibility(&badge, "foot.profile.hidden");
             self.space_row.append(&badge);
         }
         let root = self.root.clone();
