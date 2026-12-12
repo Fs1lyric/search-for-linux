@@ -35,6 +35,7 @@ mod email_typo;
 mod engine;
 mod engine_suggest;
 mod extension_files;
+mod extension_page_script;
 mod extension_redirect_policy;
 mod extension_sandbox;
 mod extension_shims;
