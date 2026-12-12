@@ -16,7 +16,26 @@ use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// The choices upstream draws as its sliding Segmented rather than a menu.
+thread_local! {
+    /// Each panel's Find a setting field, for ⌘F (Browser.settingsFind).
+    static FIELDS: RefCell<Vec<gtk::glib::WeakRef<gtk::SearchEntry>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// ⌘F on the Settings tab: its Find a setting field takes the keys. False
+/// if no panel is on screen.
+pub fn focus_find(stage: &gtk::Overlay) -> bool {
+    FIELDS.with(|f| {
+        let mut f = f.borrow_mut();
+        f.retain(|w| w.upgrade().is_some());
+        match f.iter().filter_map(|w| w.upgrade()).find(|e| e.is_mapped() && e.root() == stage.root()) {
+            Some(e) => {
+                e.grab_focus();
+                true
+            }
+            None => false,
+        }
+    })
+}
 
 /// `search://settings`, and `search://settings/privacy` opening on that
 /// page.
@@ -48,6 +67,29 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     root.append(&white.holder);
     root.append(&held);
 
+    // The rail's head: its title, then Find a setting (Settings.swift
+    // `pages`, FindField). Escape empties it.
+    let title = gtk::Label::new(Some("Settings"));
+    title.add_css_class("settings-rail-title");
+    title.set_xalign(0.0);
+    nav.append(&title);
+    let field = plate::hunt("Find a setting");
+    field.add_css_class("settings-find");
+    field.set_margin_bottom(10);
+    field.connect_stop_search(|e| e.set_text(""));
+    let find = gtk::Overlay::new();
+    find.set_child(Some(&field));
+    let hint = gtk::Label::new(Some("⌘F"));
+    hint.set_halign(gtk::Align::End);
+    hint.set_margin_end(9);
+    hint.set_margin_bottom(10);
+    hint.set_can_target(false);
+    hint.add_css_class("plate-detail");
+    find.add_overlay(&hint);
+    field.connect_changed(move |e| hint.set_visible(e.text().is_empty()));
+    nav.append(&find);
+    FIELDS.with(|f| f.borrow_mut().push(field.downgrade()));
+    let query: Rc<RefCell<String>> = Rc::new(RefCell::new(String::new()));
     let pages = settings::pages_with_rows();
     let showing: Rc<RefCell<String>> = Rc::new(RefCell::new(
         page.map(|p| p.raw().to_string())
@@ -67,11 +109,18 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     };
 
     let buttons: Rc<RefCell<Vec<(String, gtk::Button)>>> = Rc::new(RefCell::new(vec![]));
+    // Each rail row's count of rows found, while finding.
+    let counts: Rc<RefCell<Vec<(String, gtk::Label)>>> = Rc::new(RefCell::new(vec![]));
     // Where the white stands, and how it gets there: the row's own place in
-    // the rail, read after GTK has laid the rail out.
+    // the rail, read after GTK has laid the rail out. None while finding.
     let place: Rc<dyn Fn()> = {
         let (white, buttons, showing) = (white.clone(), buttons.clone(), showing.clone());
+        let query = query.clone();
         Rc::new(move || {
+            if !query.borrow().trim().is_empty() {
+                white.none();
+                return;
+            }
             let here = showing.borrow().clone();
             match buttons.borrow().iter().find(|(id, _)| *id == here) {
                 Some((_, button)) => white.at(button, crate::design::motion::rail_curve()),
@@ -95,13 +144,27 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
         label.set_xalign(0.0);
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
         label.add_css_class("settings-page-title");
+        label.set_hexpand(true);
         row.append(&label);
+        // While finding: how many rows of this page match.
+        let count = gtk::Label::new(None);
+        count.add_css_class("settings-count");
+        count.set_visible(false);
+        row.append(&count);
+        counts.borrow_mut().push((id.clone(), count));
         b.set_child(Some(&row));
         let (chosen, showing, redraw) = (id.clone(), showing.clone(), redraw.clone());
         let (browser, root) = (browser.clone(), root.clone());
         let slide = place.clone();
+        let (query, field) = (query.clone(), field.clone());
         b.connect_clicked(move |_| {
             *showing.borrow_mut() = chosen.clone();
+            // Picked while finding: the field empties, and the page is
+            // drawn as that does.
+            if !query.borrow().is_empty() {
+                query.borrow_mut().clear();
+                field.set_text("");
+            }
             redraw();
             slide();
             // Where it is now, said in the address as well as on screen
@@ -115,9 +178,15 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                 Some(&chosen),
             )
             .url();
-            root.set_widget_name(&url);
-            if let Some(held) = root.parent() {
-                held.set_widget_name(&url);
+            // The stage holds the panel in a ScrolledWindow, through a
+            // Viewport: each of them carries the url (stage.rs `stale`).
+            let mut at = Some(root.clone().upcast::<gtk::Widget>());
+            while let Some(w) = at {
+                w.set_widget_name(&url);
+                if w.is::<gtk::ScrolledWindow>() {
+                    break;
+                }
+                at = w.parent();
             }
             if let Some(tab) = browser.page_tab(crate::internal_pages::Kind::Settings) {
                 tab.moved_to(&url);
@@ -135,15 +204,26 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
             buttons.clone(),
             browser.clone(),
         );
+        let (query, counts) = (query.clone(), counts.clone());
         let redraw = redraw.clone();
         Rc::new(move || {
             let here = showing.borrow().clone();
+            let typed = query.borrow().trim().to_string();
+            let hits = if typed.is_empty() { Vec::new() } else { settings::find(&typed) };
+            let per_page = settings::counts(&hits);
             for (id, b) in buttons.borrow().iter() {
-                if *id == here {
+                if *id == here && typed.is_empty() {
                     b.add_css_class("on");
                 } else {
                     b.remove_css_class("on");
                 }
+                let n = per_page.get(id).copied().unwrap_or(0);
+                b.set_opacity(if !typed.is_empty() && n == 0 { 0.4 } else { 1.0 });
+            }
+            for (id, label) in counts.borrow().iter() {
+                let n = per_page.get(id).copied().unwrap_or(0);
+                label.set_text(&n.to_string());
+                label.set_visible(!typed.is_empty() && n > 0);
             }
             while let Some(c) = body.first_child() {
                 body.remove(&c);
@@ -168,7 +248,8 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                     if i > 0 {
                         card.append(&plate::rule(None));
                     }
-                    card.append(&line(row, &browser, redraw.clone()));
+                    let l = line(row, &browser, redraw.clone());
+                    card.append(&l);
                 }
                 // Settings › Themes: upstream makes ThemesPage the
                 // control of the themes page's own row (Settings.swift's
@@ -211,6 +292,18 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
     };
     *draw.borrow_mut() = Some(paint.clone());
     paint();
+    {
+        let (query, redraw, place) = (query.clone(), redraw.clone(), place.clone());
+        field.connect_changed(move |e| {
+            let text = e.text().to_string();
+            if *query.borrow() == text {
+                return;
+            }
+            *query.borrow_mut() = text;
+            redraw();
+            place();
+        });
+    }
     {
         // Nothing is laid out until the rail is on screen, so the white takes
         // its first place there rather than here.
@@ -338,11 +431,12 @@ fn line(
             .upcast()
         })
     };
-    plate::line(
+    let l = plate::line(
         &row.title,
         Some(&row.detail).filter(|d| !d.is_empty()).map(|x| &**x),
         control.as_ref(),
-    )
+    );
+    l
 }
 
 /// A row whose control has the width to itself (upstream's `wide`): the
@@ -403,7 +497,11 @@ mod section_navigation_tests {
             // The rail is an overlay now — the white that slides under the
             // rows is its child, the rows are over it.
             let nav = panel.first_child().unwrap().last_child().unwrap();
-            let mut child = nav.first_child();
+            let title = nav.first_child().unwrap();
+            assert_eq!(title.downcast_ref::<gtk::Label>().unwrap().text(), "Settings");
+            let find = title.next_sibling().unwrap().downcast::<gtk::Overlay>().unwrap();
+            assert!(find.child().unwrap().is::<gtk::SearchEntry>());
+            let mut child = find.next_sibling();
             while let Some(widget) = child {
                 let button = widget.clone().downcast::<gtk::Button>().unwrap();
                 if rail_title(&button).as_deref() == Some(Page::Privacy.title()) {
