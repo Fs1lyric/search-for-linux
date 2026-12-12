@@ -220,6 +220,15 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let split = paned.downgrade();
     let position = move || {
         if let Some(p) = split.upgrade() {
+            // Settings.swift:619–624. Left to Right keeps the same widths.
+            // Follow the two allocations across the split on Motion.glide.
+            let rows: Vec<_> = [p.start_child(), p.end_child()]
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(i, w)| (i.to_string(), w))
+                .collect();
+            let old = crate::motion_run::RowPositions::capture(&p, &rows);
             p.set_direction(
                 if prefs::with(|x| x.side_position()) == prefs::SidebarPosition::Right {
                     gtk::TextDirection::Rtl
@@ -227,6 +236,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
                     gtk::TextDirection::Ltr
                 },
             );
+            old.glide(&p, &rows);
         }
     };
     position();
