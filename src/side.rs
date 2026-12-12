@@ -490,6 +490,28 @@ impl Side {
                 s.lay_out();
             }
         });
+        // Settings.swift:650–654. Retarget the tab heights from the current frame.
+        let weak = Rc::downgrade(&side);
+        crate::prefs::watch(move |k| {
+            if k == "sidebar.roomy" && let Some(s) = weak.upgrade() {
+                let from = s.line.height_request();
+                if crate::browser_tab_edit::icon_column() { s.line.set_height_request(row_height()); return; }
+                let to = row_height();
+                s.rebuild();
+                let weak = Rc::downgrade(&s);
+                crate::motion_run::run(&s.root, "roomy", crate::design::motion::glide_curve(),
+                    from as f64, to as f64, move |_, h| {
+                        let Some(s) = weak.upgrade() else { return };
+                        let height = h.round() as i32;
+                        s.line.set_height_request(height);
+                        for (_, row) in s.rows.borrow().iter() {
+                            if row.parent().as_ref() == Some(s.list.upcast_ref()) && row.height_request() > 0 {
+                                row.set_height_request(height);
+                            }
+                        }
+                    });
+            }
+        });
         // One button per space turned on or off: the dot or the buttons.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
