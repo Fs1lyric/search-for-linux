@@ -237,17 +237,23 @@ impl Stage {
         } else {
             0
         };
-        self.card.set_margin_top(gap);
-        self.card.set_margin_bottom(gap);
-        self.card.set_margin_end(gap);
+        let line = self.line.clone();
+        crate::motion_run::run(&self.card, "cards", crate::design::motion::glide_curve(),
+            self.card.margin_top() as f64, gap as f64, move |card, value| {
+                let gap = value.round().max(0.0) as i32;
+                card.set_margin_top(gap);
+                card.set_margin_bottom(gap);
+                card.set_margin_end(gap);
+                line.set_margin_top(gap);
+                line.set_margin_end(gap);
+            });
         self.card.set_margin_start(0);
         if cards {
             self.card.add_css_class("on");
         } else {
             self.card.remove_css_class("on");
         }
-        self.line.set_margin_top(gap);
-        self.line.set_margin_end(gap);
+
     }
 
     /// What Browser.announce last said, or nothing.

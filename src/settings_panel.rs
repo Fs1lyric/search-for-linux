@@ -541,17 +541,26 @@ fn picture(title: &str, on: bool, pick: impl Fn() + 'static) -> gtk::Button {
         "Icons only" => (17, 5, 54),
         _ => (27, 5, 44),
     };
-    block(x, y, width, 45-y, "paper");
+    let card = matches!(title, "As a card" | "Edge to edge");
+    if title == "Edge to edge" {
+        block(0,0,76,50,"paper");
+        block(22,0,1,50,"text-line");
+    } else {
+        block(x, y, width, 45-y, "paper");
+    }
+    if !card {
     for (i, w) in [22,30,26].into_iter().enumerate() {
         block(x+5, y+5+i as i32*5, w, 3, "text-line");
     }
+    }
     for i in 0..3 {
         let class = if i == 0 { "lit-tab" } else { "tab-mark" };
-        if title != "Right" {
+        if !card && title != "Right" {
             let (x,y) = if title == "Icons only" { (7,5+i*4) } else { (5+i*4,5) };
             block(x,y,3,3,"tab-mark");
         }
         match title {
+            "As a card" | "Edge to edge" => block(5,8+i*7,if i==2 {11} else {15},4,class),
             "Top" => block(20+i*17,5,if i==2 {10} else {14},4,class),
             "Icons only" => block(6,19+i*9,6,6,class),
             _ => block(if title=="Right" {53} else {5},11+i*7,if i==2 {12} else {16},4,class),
@@ -578,6 +587,16 @@ fn line(
             let again = redraw.clone();
             pictures.append(&picture(title, settings::tabs_layout() == layout, move || {
                 settings::set_tabs_layout(layout);
+                again();
+            }));
+        }
+        return wide_line(row, pictures.upcast(), None);
+    } else if row.id == "layout.cards" {
+        let pictures = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        for (card, title) in [(true, "As a card"), (false, "Edge to edge")] {
+            let again = redraw.clone();
+            pictures.append(&picture(title, prefs::with(|p| p.cards()) == card, move || {
+                prefs::with(|p| p.set_cards(card));
                 again();
             }));
         }
