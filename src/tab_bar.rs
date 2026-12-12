@@ -65,13 +65,19 @@ impl TabBar {
         // for the site. Rebuild also applies AtRest's warning and fit rules.
         let weak = Rc::downgrade(&bar);
         prefs::watch(move |key| {
-            if key != "tabs.address" { return; }
+            if key != "tabs.address" {
+                return;
+            }
             let Some(view) = weak.upgrade() else { return };
+            let Some(tab) = view.browser.active() else {
+                return;
+            };
+            if !crate::at_rest::changes_with_address(tab.rest_address().as_deref()) {
+                return;
+            }
             view.rebuild();
-            let Some(tab) = view.browser.active() else { return };
-            if let Some((_, row)) = view.tabs.borrow().iter().find(|(id,_)| *id == tab.id) {
-                crate::motion_run::run(row, "address", crate::design::motion::glide_curve(),
-                    0.0, 1.0, |row, opacity| row.set_opacity(opacity.clamp(0.0, 1.0)));
+            if let Some((_, row)) = view.tabs.borrow().iter().find(|(id, _)| *id == tab.id) {
+                crate::at_rest::glide_title(row);
             }
         });
         let w = Rc::downgrade(&bar);

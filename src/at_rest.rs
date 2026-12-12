@@ -607,6 +607,32 @@ thread_local! {
     static MEASURED: RefCell<HashMap<String, f64>> = RefCell::new(HashMap::new());
 }
 
+// Settings.swift:741–745, Side.swift:2379,2436, TabBar.swift:993.
+// Warnings stay, and internal pages have no site to exchange for their title.
+pub fn changes_with_address(url: Option<&str>) -> bool {
+    AtRest::of(url).is_some_and(|rest| !rest.warns())
+}
+
+pub fn glide_title(widget: &gtk::Widget) {
+    use gtk::prelude::*;
+    if widget.has_css_class("title-at-rest") {
+        crate::motion_run::run(
+            widget,
+            "address",
+            crate::design::motion::glide_curve(),
+            0.0,
+            1.0,
+            |label, opacity| label.set_opacity(opacity.clamp(0.0, 1.0)),
+        );
+        return;
+    }
+    let mut child = widget.first_child();
+    while let Some(w) = child {
+        glide_title(&w);
+        child = w.next_sibling();
+    }
+}
+
 pub fn title_at_rest(
     title: &gtk::Label,
     rest: Option<AtRest>,
@@ -615,9 +641,11 @@ pub fn title_at_rest(
 ) -> gtk::Widget {
     use gtk::prelude::*;
     let Some(rest) = rest else {
+        title.add_css_class("title-at-rest");
         return title.clone().upcast();
     };
     let stack = gtk::Stack::new();
+    stack.add_css_class("title-at-rest");
     stack.set_hhomogeneous(true);
     stack.set_hexpand(true);
     stack.set_transition_type(if crate::design::motion::reduced() {
@@ -841,6 +869,13 @@ mod tests {
         let u = "https://docs.github.com/en";
         assert_eq!(AtRest::of(Some(u)), rest(u));
         assert_eq!(AtRest::of(Some(u)), AtRest::of(Some(u)));
+    }
+
+    #[test]
+    fn address_glide_only_for_a_title_that_changes() {
+        assert!(!super::changes_with_address(None));
+        assert!(!super::changes_with_address(Some("http://example.com")));
+        assert!(super::changes_with_address(Some("http://localhost:3000")));
     }
 
     #[test]

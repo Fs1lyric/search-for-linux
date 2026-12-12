@@ -493,43 +493,68 @@ impl Side {
         // Settings.swift:650–654. Retarget the tab heights from the current frame.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
-            if k == "sidebar.roomy" && let Some(s) = weak.upgrade() {
+            if k == "sidebar.roomy"
+                && let Some(s) = weak.upgrade()
+            {
                 let from = s.line.height_request();
-                if crate::browser_tab_edit::icon_column() { s.line.set_height_request(row_height()); return; }
+                if crate::browser_tab_edit::icon_column() {
+                    s.line.set_height_request(row_height());
+                    return;
+                }
                 let to = row_height();
                 s.rebuild();
                 let weak = Rc::downgrade(&s);
-                crate::motion_run::run(&s.root, "roomy", crate::design::motion::glide_curve(),
-                    from as f64, to as f64, move |_, h| {
+                crate::motion_run::run(
+                    &s.root,
+                    "roomy",
+                    crate::design::motion::glide_curve(),
+                    from as f64,
+                    to as f64,
+                    move |_, h| {
                         let Some(s) = weak.upgrade() else { return };
                         let height = h.round() as i32;
                         s.line.set_height_request(height);
                         for (_, row) in s.rows.borrow().iter() {
-                            if row.parent().as_ref() == Some(s.list.upcast_ref()) && row.height_request() > 0 {
+                            if row.parent().as_ref() == Some(s.list.upcast_ref())
+                                && row.height_request() > 0
+                            {
                                 row.set_height_request(height);
                             }
                         }
-                    });
+                    },
+                );
             }
         });
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |key| {
-            if matches!(key, "sidebar.doorsUp" | "sidebar.width" | "spaces.buttons" | "spaces")
-                || key.starts_with("helm.") || key.starts_with("foot.") {
-                if let Some(s) = weak.upgrade() { s.place_doors(); }
+            if matches!(
+                key,
+                "sidebar.doorsUp" | "sidebar.width" | "spaces.buttons" | "spaces"
+            ) || key.starts_with("helm.")
+                || key.starts_with("foot.")
+            {
+                if let Some(s) = weak.upgrade() {
+                    s.place_doors();
+                }
             }
         });
         // Settings.swift:740–745. Only the active tab exchanges its title
         // for the site. Rebuild also applies AtRest's warning and fit rules.
         let weak = Rc::downgrade(&side);
         prefs::watch(move |key| {
-            if key != "tabs.address" { return; }
+            if key != "tabs.address" {
+                return;
+            }
             let Some(view) = weak.upgrade() else { return };
+            let Some(tab) = view.browser.active() else {
+                return;
+            };
+            if !crate::at_rest::changes_with_address(tab.rest_address().as_deref()) {
+                return;
+            }
             view.rebuild();
-            let Some(tab) = view.browser.active() else { return };
-            if let Some((_, row)) = view.rows.borrow().iter().find(|(id,_)| *id == tab.id) {
-                crate::motion_run::run(row, "address", crate::design::motion::glide_curve(),
-                    0.0, 1.0, |row, opacity| row.set_opacity(opacity.clamp(0.0, 1.0)));
+            if let Some((_, row)) = view.rows.borrow().iter().find(|(id, _)| *id == tab.id) {
+                crate::at_rest::glide_title(row);
             }
         });
         // Prefs.swift:445–447. Creating a second profile makes the door available.
@@ -1397,19 +1422,40 @@ impl Side {
     fn place_doors(&self) {
         let full = crate::lights::full(&self.root);
         let up = prefs::with(|p| {
-            if !p.sidebar() || !p.doors_up() { return false; }
-            if p.icon_column() { return !p.side_icons(); }
+            if !p.sidebar() || !p.doors_up() {
+                return false;
+            }
+            if p.icon_column() {
+                return !p.side_icons();
+            }
             let width = p.column_width();
             let helm = metrics::helm_doors(p.helm_doors());
-            let fold = if p.fold_button() && (full || width-50.0-helm >= metrics::SIDE_LIGHTS_LEAST) {30.0} else {0.0};
-            let lights = if full {0.0} else {(width-20.0-helm-fold).clamp(0.0, metrics::SIDE_LIGHTS)};
-            let spaces = if p.space_buttons() { self.browser.every_space().len() } else { usize::from(p.uses_spaces()) };
-            let kept = 1 + spaces + usize::from(!p.hides_extensions_door())
+            let fold =
+                if p.fold_button() && (full || width - 50.0 - helm >= metrics::SIDE_LIGHTS_LEAST) {
+                    30.0
+                } else {
+                    0.0
+                };
+            let lights = if full {
+                0.0
+            } else {
+                (width - 20.0 - helm - fold).clamp(0.0, metrics::SIDE_LIGHTS)
+            };
+            let spaces = if p.space_buttons() {
+                self.browser.every_space().len()
+            } else {
+                usize::from(p.uses_spaces())
+            };
+            let kept = 1
+                + spaces
+                + usize::from(!p.hides_extensions_door())
                 + usize::from(!p.hides_bookmarks_door())
                 + usize::from(!p.hides_profile_door() && crate::profiles::with(|p| p.several()));
-            width-20.0-lights-fold-metrics::helm(p.helm_doors()) >= (kept*28-2) as f64
+            width - 20.0 - lights - fold - metrics::helm(p.helm_doors()) >= (kept * 28 - 2) as f64
         });
-        if up == (self.foot.parent().as_ref() == Some(self.band.upcast_ref())) { return; }
+        if up == (self.foot.parent().as_ref() == Some(self.band.upcast_ref())) {
+            return;
+        }
         let rows = [("doors".to_string(), self.foot.clone().upcast())];
         let old = crate::motion_run::RowPositions::capture(&self.root, &rows);
         if up {
@@ -1459,7 +1505,8 @@ impl Side {
             }
             c = w.next_sibling();
         }
-        self.helm.set_visible(!prefs::with(|p| p.icon_column() && !p.side_icons()));
+        self.helm
+            .set_visible(!prefs::with(|p| p.icon_column() && !p.side_icons()));
         self.helm.set_orientation(o);
         self.helm
             .set_margin_start(crate::lights::helm_margin(icons, full));
