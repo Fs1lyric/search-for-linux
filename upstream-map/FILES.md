@@ -51,7 +51,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [-] `Stuck.swift` (94)
 - [x] `Tab.swift` (4,065)
 - [x] `Trim.swift` (61)
-- [ ] `Twins.swift` (485)
+- [x] `Twins.swift` (485)
 
 ## B03 Sidebar + tab bar — 29 files, 14,080 lines
 

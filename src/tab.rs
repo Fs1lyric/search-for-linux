@@ -97,6 +97,9 @@ pub struct Tab {
     pub reader: Cell<bool>,
     /// A twin asked for and not yet answered (Tab.seekingTwin).
     seeking_twin: Cell<bool>,
+    /// Which tab it is in every window, with Same tabs in every window on
+    /// (Tab.twinID, Twins.swift).
+    pub twin_id: RefCell<Option<String>>,
     pub picking: Cell<bool>,
     /// Its page is out in the floating window.
     pub floating: Cell<bool>,
@@ -174,6 +177,7 @@ impl Tab {
             field_contact: RefCell::new(None),
             reader: Cell::new(false),
             seeking_twin: Cell::new(false),
+            twin_id: RefCell::new(None),
             picking: Cell::new(false),
             floating: Cell::new(false),
             playing_video: Cell::new(false),
@@ -800,7 +804,7 @@ impl Tab {
         }
     }
 
-    fn discard(&self) {
+    pub(crate) fn discard(&self) {
         // The page goes: the frames that played, the quiet timer and the
         // player's pause with it (MediaKeys.leaving, Player.swift).
         self.leaving_media();
@@ -1555,7 +1559,11 @@ impl Tab {
             let_go: self.let_go.get(),
             listed: self.listed.get(),
             muted: self.muted.get(),
-            twin_id: None,
+            // Only with Same tabs in every window on: off, the file is what
+            // it always was.
+            twin_id: (crate::prefs::with(|p| p.mirrors_tabs()) && self.twinnable())
+                .then(|| self.twin_id.borrow().clone())
+                .flatten(),
             lifted: None,
         }
     }
@@ -1575,6 +1583,7 @@ impl Tab {
         *t.pin_id.borrow_mut() = e.pin_id.clone();
         *t.home.borrow_mut() = e.home.clone();
         *t.group_id.borrow_mut() = e.group_id.clone();
+        *t.twin_id.borrow_mut() = e.twin_id.clone();
         t.listed.set(e.listed);
         t.muted.set(e.muted);
         t.let_go.set(e.let_go);

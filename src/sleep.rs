@@ -179,6 +179,9 @@ impl Browser {
         if self.active().is_some_and(|a| a.id == tab.id) {
             return Some("on screen");
         }
+        if self.twin_on_screen(tab) {
+            return Some("on screen in another window");
+        }
         if tab.built().is_none() {
             return Some("asleep already");
         }
@@ -258,8 +261,7 @@ impl Browser {
             .borrow()
             .iter()
             .filter(|t| {
-                t.touched.get().max(t.let_go.get().unwrap_or(f64::MIN)) <= since
-                    && self.stays(t).is_none()
+                self.last_left(t) <= since && self.stays(t).is_none()
             })
             .cloned()
             .collect();

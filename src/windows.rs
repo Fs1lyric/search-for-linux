@@ -510,6 +510,31 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     });
 
     browser.restore_session();
+    // The open tabs every window lists, a turn from now (see twins.rs).
+    let me = Rc::downgrade(&browser);
+    glib::idle_add_local_once(move || {
+        if let Some(b) = me.upgrade() {
+            b.join_twins();
+        }
+    });
+    // Same tabs in every window, switched: on, every window's open tabs
+    // come together, nothing lost; off, each window keeps what it has.
+    // On the next turn, once the setting has changed.
+    let me = Rc::downgrade(&browser);
+    prefs::watch(move |key| {
+        if key != "tabs.mirror" {
+            return;
+        }
+        let me = me.clone();
+        glib::idle_add_local_once(move || {
+            let Some(b) = me.upgrade() else { return };
+            if crate::prefs::with(|p| p.mirrors_tabs()) {
+                b.join_twins();
+            } else {
+                b.leave_twins();
+            }
+        });
+    });
     browser.watch_for_sleep();
     // Two fingers sideways over the tabs, a wheel's notch, the mouse's
     // back and forward buttons: the spaces, paged through (SpaceSwipe).
@@ -530,6 +555,8 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         // anything else writes, so nothing of it lands in them after.
         let rest: Vec<BrowserRef> = all().iter().map(|w| w.browser.clone()).collect();
         hand_over_files(&b, &rest);
+        // Gone from the windows the open tabs are passed to.
+        b.forget_twins();
         // Its tabs in small windows stay open: another window of this
         // profile keeps them, so a quit still writes them down
         // (LittleWindow.rehome).

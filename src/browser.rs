@@ -243,6 +243,10 @@ pub struct Browser {
     /// Its rows by space while another window has the files
     /// (WindowRecord.rows).
     rows: RefCell<std::collections::HashMap<String, Shape>>,
+    /// It has taken in the open tabs every window lists (Twins.swift), and
+    /// a pass of its own to them is due.
+    pub(crate) twins_joined: Cell<bool>,
+    pub(crate) twins_due: Cell<bool>,
 }
 
 impl Browser {
@@ -322,6 +326,8 @@ impl Browser {
             sounding: RefCell::new(Vec::new()),
             uses_files: Cell::new(uses_files),
             rows: RefCell::new(std::collections::HashMap::new()),
+            twins_joined: Cell::new(false),
+            twins_due: Cell::new(false),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
         b
@@ -449,6 +455,9 @@ impl Browser {
                 crate::tab_switcher::picture(&me, &old);
             }
         }
+        // Asleep here and read in another window since: it wakes where that
+        // window is (see twins.rs).
+        self.catch_up(&tab);
         *self.active_id.borrow_mut() = Some(id.to_string());
         // Its process went away while nobody was looking: the page is loaded
         // again rather than showing the white that is left (Tab.revive).
@@ -2319,7 +2328,7 @@ impl Browser {
 
     pub fn restore_session(&self) {
         let space = self.space.borrow().clone();
-        let saved = self.read_row(&space);
+        let saved = self.twinned(self.read_row(&space), &space);
         let mut row = vec![];
         for e in &saved.tabs {
             // A tab still in its small window: written so a quit keeps it,
@@ -2368,6 +2377,7 @@ impl Browser {
         if let Some(f) = front {
             self.select(&f.id);
         }
+        self.twins_soon();
     }
 
     pub fn shape(&self) -> Shape {
@@ -2417,6 +2427,7 @@ impl Browser {
         self.write_pins();
         let space = self.space.borrow().clone();
         self.write_row(&space, &self.shape(), true);
+        self.twins_soon();
     }
 
     /// Saved a moment after the last change, not at every one.
@@ -2424,6 +2435,8 @@ impl Browser {
         if self.retired.get() {
             return;
         }
+        // The other windows hear at once; the file waits a moment.
+        self.twins_soon();
         if self.saving.replace(true) {
             return;
         }
@@ -4280,8 +4293,12 @@ impl Browser {
                 fresh
             }
         };
-        self.detach(tab);
-        destination.receive(tab);
+        // With Same tabs in every window, it is there already: that window
+        // goes to it, and this one keeps it (see twins.rs).
+        if !self.show_twin(tab, &destination) {
+            self.detach(tab);
+            destination.receive(tab);
+        }
         crate::windows::show(&destination);
         self.announce(&format!(
             "Moved to {}",
