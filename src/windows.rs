@@ -1893,7 +1893,7 @@ fn slide_column(
 /// The strip across the top coming down out of the window's top edge, or
 /// going back up it, its room growing or shrinking with it (App.swift's
 /// `.transition(.move(edge: .top))` on Motion.glide).
-fn glide_strip(
+pub(crate) fn glide_strip(
     room: &Rc<crate::page_hold::Room>,
     strip: &gtk::Widget,
     shown: bool,

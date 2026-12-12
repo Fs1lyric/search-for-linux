@@ -182,9 +182,13 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
     });
     root.add_controller(right);
 
+    // Settings.swift:686–690. Keep the departing contents until their room
+    // has closed. The same Room and curve drive the top tab strip.
+    let room = Rc::new(crate::page_hold::Room::new(&root));
     let fill = {
+        let room = room.clone();
         let (root, row, more) = (root.clone(), row.clone(), more.clone());
-        move |browser: &BrowserRef| {
+        move |browser: &BrowserRef, glide: bool| {
             // It goes with the tabs when they fold away (Ctrl+S) and when a
             // page takes the whole screen, and it isn't drawn twice when
             // it has moved into the column.
@@ -193,7 +197,15 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
                 && !crate::store::settings().bool(crate::fold::KEY)
                 && !crate::windows::of(browser)
                     .is_some_and(|w| crate::full_screen::immersed(&w.window));
-            root.set_visible(shown);
+            if glide {
+                crate::windows::glide_strip(&room, root.upcast_ref(), shown,
+                    crate::design::motion::glide_curve(), || {});
+                if !shown { return; }
+            } else if room.fraction().is_none() {
+                root.set_visible(shown);
+            } else if !shown {
+                return;
+            }
             while let Some(child) = row.first_child() {
                 row.remove(&child);
             }
@@ -229,7 +241,7 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
             }
         }
     };
-    fill(browser);
+    fill(browser, false);
 
     let weak = Rc::downgrade(browser);
     let again = fill.clone();
@@ -244,7 +256,7 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
                 | Event::Tabs
                 | Event::Tab(_, crate::tab::Change::Address)
         ) {
-            again(&browser);
+            again(&browser, false);
         }
     });
     let weak = Rc::downgrade(browser);
@@ -254,7 +266,7 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
             return;
         };
         if key.starts_with("bookmarks.") || key == "sidebar" || key == crate::fold::KEY {
-            again(&browser);
+            again(&browser, key == "bookmarks.side");
         }
     });
     // What fits changes with the bar's own width — the window resized, the
@@ -273,17 +285,17 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
         };
         if root.is_visible() && root.width() != last.get() {
             last.set(root.width());
-            again(&browser);
+            again(&browser, false);
         }
         gtk::glib::ControlFlow::Continue
     });
     let weak = Rc::downgrade(browser);
     crate::full_screen::when_it_changes(move || {
         if let Some(browser) = weak.upgrade() {
-            fill(&browser);
+            fill(&browser, false);
         }
     });
-    root.upcast()
+    room.root.clone().upcast()
 }
 
 /// One on the bar: a folder with its name and a chevron, or a bookmark with
@@ -467,11 +479,23 @@ pub fn side_bookmarks(browser: &BrowserRef) -> gtk::Widget {
     rule.set_margin_bottom(6);
     root.append(&rule);
 
+    // Settings.swift:686–690. Keep the departing contents until their room
+    // has closed. The same Room and curve drive the top tab strip.
+    let room = Rc::new(crate::page_hold::Room::new(&root));
     let fill = {
+        let room = room.clone();
         let (root, rows, rule) = (root.clone(), rows.clone(), rule.clone());
-        move |browser: &BrowserRef| {
+        move |browser: &BrowserRef, glide: bool| {
             let shown = crate::prefs::with(|p| p.side_bookmarks());
-            root.set_visible(shown);
+            if glide {
+                crate::windows::glide_strip(&room, root.upcast_ref(), shown,
+                    crate::design::motion::glide_curve(), || {});
+                if !shown { return; }
+            } else if room.fraction().is_none() {
+                root.set_visible(shown);
+            } else if !shown {
+                return;
+            }
             while let Some(child) = rows.first_child() {
                 rows.remove(&child);
             }
@@ -492,7 +516,7 @@ pub fn side_bookmarks(browser: &BrowserRef) -> gtk::Widget {
             }
         }
     };
-    fill(browser);
+    fill(browser, false);
     let weak = Rc::downgrade(browser);
     let again = fill.clone();
     browser.watch(move |_, e| {
@@ -500,7 +524,7 @@ pub fn side_bookmarks(browser: &BrowserRef) -> gtk::Widget {
             return;
         };
         if matches!(e, Event::Bookmarks) {
-            again(&browser);
+            again(&browser, false);
         }
     });
     let weak = Rc::downgrade(browser);
@@ -509,10 +533,10 @@ pub fn side_bookmarks(browser: &BrowserRef) -> gtk::Widget {
             return;
         };
         if key.starts_with("bookmarks.") || key.starts_with("sidebar") || key.starts_with("tabs.") {
-            fill(&browser);
+            fill(&browser, key == "bookmarks.side");
         }
     });
-    root.upcast()
+    room.root.clone().upcast()
 }
 
 /// One row of the column's bar: a tile with icons only, else the mark, the
