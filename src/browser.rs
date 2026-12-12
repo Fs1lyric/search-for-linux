@@ -3134,17 +3134,15 @@ impl Browser {
     }
 
     /// Whether ⌘Z brings back a close (Browser.canUndoClose): the one made
-    /// last here, with nothing done since. Upstream also turns it down when
-    /// a window has closed since; there is one window here (see Twins).
+    /// last here, with nothing done since, not even a window closed.
     pub fn can_undo_close(&self) -> bool {
+        let window_closed = crate::windows::last_closed_at().unwrap_or(f64::MIN);
         LAST_CLOSE.with(|c| {
             c.borrow().as_ref().is_some_and(|last| {
                 std::ptr::eq(last.browser, self)
-                    && self
-                        .ghosts
-                        .borrow()
-                        .last()
-                        .is_some_and(|g| (g.id.clone(), g.at) == last.ghost)
+                    && self.ghosts.borrow().last().is_some_and(|g| {
+                        (g.id.clone(), g.at) == last.ghost && window_closed <= g.at
+                    })
                     && last.scene.as_ref().is_none_or(|s| *s == self.close_scene())
             })
         })
@@ -3240,6 +3238,24 @@ mod undo_close_tests {
             assert_eq!(b.tabs.borrow().len(), 3);
             assert!(b.ghosts.borrow().is_empty());
             assert!(!b.can_undo_close(), "once only");
+        });
+    }
+
+    /// Nothing done since, not even a window closed (Browser.canUndoClose's
+    /// Browsers.lastClosedAt).
+    #[test]
+    fn a_window_closed_since_turns_the_undo_down() {
+        crate::move_picked::tests::on_webkit(|| {
+            let b = row("test-undo-close-window", 3);
+            let going = b.tabs.borrow()[2].id.clone();
+            b.close(&going);
+            assert!(b.can_undo_close());
+            let at = b.ghosts.borrow().last().map(|g| g.at).unwrap_or_default();
+            crate::windows::window_closed(at + 1.0);
+            assert!(!b.can_undo_close(), "a window closed since");
+            b.undo_close();
+            assert_eq!(b.tabs.borrow().len(), 2, "nothing came back");
+            crate::windows::window_closed(f64::MIN);
         });
     }
 

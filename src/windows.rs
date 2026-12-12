@@ -20,6 +20,19 @@ thread_local! {
     static STATUS: std::cell::RefCell<Option<Rc<crate::status_line::StatusLine>>> = const { std::cell::RefCell::new(None) };
     static FLOAT: std::cell::RefCell<Option<Rc<crate::float::Float>>> = const { std::cell::RefCell::new(None) };
     static QUESTIONS: std::cell::RefCell<Option<Rc<crate::page_questions::Questions>>> = const { std::cell::RefCell::new(None) };
+    /// When a window last closed with others open (Browsers.lastClosedAt).
+    static LAST_CLOSED: std::cell::Cell<Option<f64>> = const { std::cell::Cell::new(None) };
+}
+
+/// A window closed, at `at`, while others stayed open.
+pub fn window_closed(at: f64) {
+    LAST_CLOSED.with(|c| c.set(Some(at)));
+}
+
+/// When a window last closed with others open, if one has
+/// (Browsers.lastClosedAt).
+pub fn last_closed_at() -> Option<f64> {
+    LAST_CLOSED.with(|c| c.get())
 }
 
 pub struct Window {
@@ -555,6 +568,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         // anything else writes, so nothing of it lands in them after.
         let rest: Vec<BrowserRef> = all().iter().map(|w| w.browser.clone()).collect();
         hand_over_files(&b, &rest);
+        if !rest.is_empty() {
+            window_closed(crate::session::now());
+        }
         // Gone from the windows the open tabs are passed to.
         b.forget_twins();
         // Its tabs in small windows stay open: another window of this
