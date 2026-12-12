@@ -467,6 +467,42 @@ fn light(row: &gtk::Box, held: &gtk::ScrolledWindow) {
     });
 }
 
+/// The ⓘ beside a row's title and what it opens under the row's line,
+/// fading in and out on Motion.quick (SettingRow's `more`).
+fn more(line: &gtk::Box, title: &str, more: &str) {
+    let Some(words) = line.first_child().and_then(|w| w.downcast::<gtk::Box>().ok()) else {
+        return;
+    };
+    let Some(t) = words.first_child() else { return };
+    words.remove(&t);
+    let top = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    top.append(&t);
+    let info = gtk::Button::from_icon_name("help-about-symbolic");
+    info.add_css_class("settings-more");
+    info.set_valign(gtk::Align::Center);
+    info.set_tooltip_text(Some(more));
+    info.update_property(&[gtk::accessible::Property::Label(&format!("More about {title}"))]);
+    top.append(&info);
+    words.prepend(&top);
+    let text = gtk::Label::new(Some(more));
+    text.set_xalign(0.0);
+    text.set_wrap(true);
+    text.set_max_width_chars(42);
+    text.add_css_class("plate-detail");
+    text.set_margin_top(3);
+    text.set_visible(false);
+    words.append(&text);
+    info.connect_clicked(move |b| {
+        let open = !b.has_css_class("open");
+        if open {
+            b.add_css_class("open");
+        } else {
+            b.remove_css_class("open");
+        }
+        crate::motion_run::fade_visible(&text, open, crate::design::motion::quick_curve());
+    });
+}
+
 /// The page a rail row stands for, read off the row itself: its button
 /// holds an icon and a label rather than a label of its own.
 pub fn rail_title(button: &gtk::Button) -> Option<String> {
@@ -584,6 +620,9 @@ fn line(
         Some(&row.detail).filter(|d| !d.is_empty()).map(|x| &**x),
         control.as_ref(),
     );
+    if let Some(m) = row.more.as_deref() {
+        more(&l, &row.title, m);
+    }
     l
 }
 
