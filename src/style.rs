@@ -166,6 +166,10 @@ window.search.edge { background: @search_ground; }
 .settings-rail-title { font-size: 13px; font-weight: 600; color: @search_ink; margin: 14px 10px 10px 10px; }
 .settings-find { min-height: 28px; font-size: 12.5px; }
 .settings-count { font-size: 10.5px; font-weight: 500; font-feature-settings: "tnum"; color: @search_ink; background: @search_ground; border-radius: 9px; padding: 0 6px; min-height: 17px; }
+.settings-found-head { font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; color: @search_muted; background: none; border: none; box-shadow: none; padding: 0 2px; min-height: 0; }
+.settings-found-arrow { font-size: 9px; opacity: 0.6; }
+.settings .plate-line { transition: background-color 140ms ease-out; }
+.settings .plate-line.lit { background: @search_hover; }
 /* The white behind the chosen row, which slides rather than switching
    rows (PageRow's chosen background: ground, radius 8, a 3px shadow). */
 .settings-chosen { background: @search_ground; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
