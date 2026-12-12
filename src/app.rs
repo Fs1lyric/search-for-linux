@@ -308,11 +308,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         // change animates can be seen (Settings does this on a Mac).
         "pref" => {
             if let Some((key, value)) = arg.split_once('=') {
-                let on = value == "true" || value == "1";
-                match key {
-                    "sidebar" => crate::prefs::with(|p| p.set_sidebar(on)),
-                    other => eprintln!("pref: no such switch: {other}"),
-                }
+                let v = serde_json::from_str(value).unwrap_or_else(|_| value.into());
+                crate::prefs::with(|p| p.set_raw(key, v));
             }
             delay = 0.0;
         }
@@ -606,13 +603,6 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         "launcher" => {
             if let Some(app) = w.window.application() {
                 app.activate_action("launcher", None);
-            }
-        }
-        // `pref:key=value`: a setting, as Settings would set it (JSON value).
-        "pref" => {
-            if let Some((k, v)) = arg.split_once('=') {
-                let v = serde_json::from_str(v).unwrap_or_else(|_| v.into());
-                crate::prefs::with(|p| p.set_raw(k, v));
             }
         }
         // `swipe:WHAT`: the swipe between spaces, driven as the trackpad
