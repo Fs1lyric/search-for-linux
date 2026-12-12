@@ -436,12 +436,18 @@ impl RowPositions {
     }
 
     pub fn settle(self, parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)]) {
+        self.move_rows(parent, rows, crate::design::motion::settle_curve());
+    }
+
+    pub fn glide(self, parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)]) {
+        self.move_rows(parent, rows, crate::design::motion::glide_curve());
+    }
+
+    fn move_rows(self, parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)], curve: Option<Curve>) {
         if self.0.is_empty() {
             return;
         }
-        let Some(curve) = crate::design::motion::settle_curve() else {
-            return;
-        };
+        let Some(curve) = curve else { return };
         let parent = parent.as_ref();
         // GTK assigns the new rows their positions during layout. Read them
         // after that pass, before starting the next frame's transforms.

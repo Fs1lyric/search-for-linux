@@ -512,6 +512,13 @@ impl Side {
                     });
             }
         });
+        let weak = Rc::downgrade(&side);
+        crate::prefs::watch(move |key| {
+            if matches!(key, "sidebar.doorsUp" | "sidebar.width" | "spaces.buttons" | "spaces")
+                || key.starts_with("helm.") || key.starts_with("foot.") {
+                if let Some(s) = weak.upgrade() { s.place_doors(); }
+            }
+        });
         // One button per space turned on or off: the dot or the buttons.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
@@ -1364,6 +1371,35 @@ impl Side {
     /// back, forward and reload stacked at the top, no address line (a
     /// click on the tile you're on opens the field over the page), the foot
     /// stacked too.
+    // Side.swift:181–208,2032–2041. Reserve Downloads even when idle.
+    fn place_doors(&self) {
+        let full = crate::lights::full(&self.root);
+        let up = prefs::with(|p| {
+            if !p.sidebar() || !p.doors_up() { return false; }
+            if p.icon_column() { return !p.side_icons(); }
+            let width = p.column_width();
+            let helm = metrics::helm_doors(p.helm_doors());
+            let fold = if p.fold_button() && (full || width-50.0-helm >= metrics::SIDE_LIGHTS_LEAST) {30.0} else {0.0};
+            let lights = if full {0.0} else {(width-20.0-helm-fold).clamp(0.0, metrics::SIDE_LIGHTS)};
+            let spaces = if p.space_buttons() { self.browser.every_space().len() } else { usize::from(p.uses_spaces()) };
+            let kept = 1 + spaces + usize::from(!p.hides_extensions_door())
+                + usize::from(!p.hides_bookmarks_door())
+                + usize::from(!p.hides_profile_door() && crate::profiles::with(|p| p.several()));
+            width-20.0-lights-fold-metrics::helm(p.helm_doors()) >= (kept*28-2) as f64
+        });
+        if up == (self.foot.parent().as_ref() == Some(self.band.upcast_ref())) { return; }
+        let rows = [("doors".to_string(), self.foot.clone().upcast())];
+        let old = crate::motion_run::RowPositions::capture(&self.root, &rows);
+        if up {
+            self.root.remove(&self.foot);
+            self.band.append(&self.foot);
+        } else {
+            self.band.remove(&self.foot);
+            self.root.append(&self.foot);
+        }
+        old.glide(&self.root, &rows);
+    }
+
     pub fn lay_out(&self) {
         let icons = crate::browser_tab_edit::icon_column();
         if icons {
@@ -1413,6 +1449,7 @@ impl Side {
         self.helm.set_margin_bottom(if icons { 8 } else { 0 });
         self.line.set_visible(!icons);
         self.foot.set_orientation(o);
+        self.place_doors();
         self.space_row.set_orientation(o);
         self.pins_layout.set_icons(icons);
         self.rebuild();
