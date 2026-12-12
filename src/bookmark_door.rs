@@ -24,7 +24,7 @@ const MOST: i32 = 360;
 /// The button, with its popover: the list, or the card for one bookmark.
 pub fn door(browser: &BrowserRef) -> gtk::Widget {
     let button = crate::stage::door("bookmark-new-symbolic", "Bookmarks");
-    button.set_visible(!crate::prefs::with(|p| p.hides_bookmarks_door()));
+    crate::stage::door_visibility(&button, "foot.bookmarks.hidden");
     let pop = gtk::Popover::new();
     pop.add_css_class("bookmark-pop");
     pop.set_parent(&button);
@@ -37,7 +37,6 @@ pub fn door(browser: &BrowserRef) -> gtk::Widget {
     pop.connect_closed(move |_| b.close_bookmarks());
 
     let shown = |browser: &BrowserRef, button: &gtk::Button, pop: &gtk::Popover| {
-        button.set_visible(!crate::prefs::with(|p| p.hides_bookmarks_door()));
         set_kept(button, browser.page_kept());
         if !browser.bookmarks_open() {
             pop.popdown();
@@ -61,8 +60,6 @@ pub fn door(browser: &BrowserRef) -> gtk::Widget {
         match e {
             Event::Bookmarks => shown(&browser, &held.0, &held.1),
             Event::Active | Event::Tabs | Event::Tab(_, crate::tab::Change::Address) => {
-                held.0
-                    .set_visible(!crate::prefs::with(|p| p.hides_bookmarks_door()));
                 set_kept(&held.0, browser.page_kept());
             }
             _ => {}
