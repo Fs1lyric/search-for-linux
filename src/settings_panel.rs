@@ -487,7 +487,7 @@ fn more(line: &gtk::Box, title: &str, more: &str) {
     let text = gtk::Label::new(Some(more));
     text.set_xalign(0.0);
     text.set_wrap(true);
-    text.set_max_width_chars(42);
+    text.set_max_width_chars(1);
     text.add_css_class("plate-detail");
     text.set_margin_top(3);
     text.set_visible(false);
@@ -634,6 +634,9 @@ fn wide_line(row: &settings::Row, control: gtk::Widget, note: Option<&str>) -> g
         Some(&row.detail).filter(|d| !d.is_empty()).map(|x| &**x),
         None,
     );
+    if let Some(m) = row.more.as_deref() {
+        more(&line, &row.title, m);
+    }
     if let Some(words) = line.first_child().and_then(|w| w.downcast::<gtk::Box>().ok()) {
         let under = gtk::Box::new(gtk::Orientation::Vertical, 7);
         under.set_margin_top(7);

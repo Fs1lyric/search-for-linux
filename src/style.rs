@@ -169,6 +169,7 @@ window.search.edge { background: @search_ground; }
 .settings-found-head { font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; color: @search_muted; background: none; border: none; box-shadow: none; padding: 0 2px; min-height: 0; }
 .settings-found-arrow { font-size: 9px; opacity: 0.6; }
 .settings-more { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; min-width: 0; color: alpha(@search_muted, 0.8); -gtk-icon-size: 11px; }
+.settings-more.open { background: @search_hover; border-radius: 50%; color: @search_ink; }
 .settings .plate-line { transition: background-color 140ms ease-out; }
 .settings .plate-line.lit { background: @search_hover; }
 /* The white behind the chosen row, which slides rather than switching
