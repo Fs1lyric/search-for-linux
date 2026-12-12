@@ -20,6 +20,7 @@ pub mod context;
 pub mod controller;
 pub mod manifest;
 pub mod match_pattern;
+pub mod message_port;
 pub mod permissions;
 pub mod storage;
 
@@ -27,4 +28,5 @@ pub use context::Context;
 pub use controller::Controller;
 pub use manifest::{Background, ContentScript, LoadError, WebExtension};
 pub use match_pattern::MatchPattern;
+pub use message_port::MessagePort;
 pub use permissions::{PermissionStatus, Permissions};
