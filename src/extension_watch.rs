@@ -26,6 +26,7 @@
 //! PropertiesChanged signal. A session whose idle daemon never sets IdleHint
 //! reads as active, as Chrome on Linux does without one.
 
+use gtk::gio::prelude::*;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
