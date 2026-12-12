@@ -1401,6 +1401,7 @@ impl Side {
             }
             c = w.next_sibling();
         }
+        self.helm.set_visible(!prefs::with(|p| p.icon_column() && !p.side_icons()));
         self.helm.set_orientation(o);
         self.helm
             .set_margin_start(crate::lights::helm_margin(icons, full));

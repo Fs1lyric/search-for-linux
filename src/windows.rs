@@ -282,6 +282,14 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         if sliding() {
             return;
         }
+        // Side.swift:174–178,477–480. Only a pull changes the remembered strip.
+        if prefs::with(|x| x.sidebar() && !x.side_icons() && x.narrows_to_icons()) {
+            let narrow = (p.position() as f64) < crate::design::metrics::NARROW_LINE;
+            if narrow != prefs::with(|x| x.narrowed()) {
+                prefs::with(|x| x.set_narrowed(narrow));
+                return;
+            }
+        }
         // Icons only: a fixed width; the one pulled is kept, not used.
         if crate::browser_tab_edit::icon_column() {
             let w = crate::design::metrics::ICON_COLUMN as i32;
@@ -378,7 +386,7 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         move || place()
     });
     prefs::watch(move |k| {
-        if matches!(k, "sidebar" | "sidebar.icons") {
+        if matches!(k, "sidebar" | "sidebar.icons" | "sidebar.narrowIcons" | "sidebar.narrowed") {
             place();
             if let Some(s) = sd.upgrade() {
                 s.lay_out();

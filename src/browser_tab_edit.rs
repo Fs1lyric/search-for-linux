@@ -37,7 +37,7 @@ pub struct TabEdit {
 /// Prefs.iconColumn: the column of icons, or the strip narrowed to them.
 /// The narrow strip isn't ported, so it's the column's own switch.
 pub fn icon_column() -> bool {
-    crate::prefs::with(|p| p.sidebar() && p.side_icons())
+    crate::prefs::with(|p| p.icon_column())
 }
 
 impl Browser {

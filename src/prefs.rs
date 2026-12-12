@@ -466,6 +466,10 @@ impl Preferences {
     }
 
     fn put(&self, key: &str, v: serde_json::Value) {
+        // Settings.swift:657–663. Turning it back on starts with titles.
+        if key == "sidebar.narrowIcons" && v == false && self.narrowed() {
+            self.set_narrowed(false);
+        }
         if self.store.object(key).as_ref() == Some(&v) {
             return;
         }
@@ -508,11 +512,17 @@ impl Preferences {
     /// Prefs.columnWidth: the column of icons' own width, else the one
     /// pulled (kept while icons only, not used).
     pub fn column_width(&self) -> f64 {
-        if self.sidebar() && self.side_icons() {
+        if self.icon_column() {
             crate::design::metrics::ICON_COLUMN
+        } else if self.narrows_to_icons() {
+            self.side_width().max(crate::design::metrics::NARROW_LINE)
         } else {
             self.side_width()
         }
+    }
+    // Prefs.swift:289–301.
+    pub fn icon_column(&self) -> bool {
+        self.sidebar() && (self.side_icons() || self.narrows_to_icons() && self.narrowed())
     }
     pub fn set_side_width(&self, v: f64) {
         self.put("sidebar.width", v.into());
@@ -718,6 +728,17 @@ pub fn with<R>(f: impl FnOnce(&Preferences) -> R) -> R {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn turning_off_narrow_icons_restores_titles() {
+        let p = Preferences { store: temp() };
+        p.set_sidebar(true);
+        p.set_narrows_to_icons(true);
+        p.set_narrowed(true);
+        assert_eq!(p.column_width(), crate::design::metrics::ICON_COLUMN);
+        p.set_narrows_to_icons(false);
+        assert!(!p.narrowed());
+        assert_eq!(p.column_width(), p.side_width());
+    }
     use super::*;
 
     fn temp() -> &'static Settings {
