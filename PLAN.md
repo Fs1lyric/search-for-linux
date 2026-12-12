@@ -18,7 +18,7 @@ replaces it and shares no code with it.
 4. **Pinned upstream.** `UPSTREAM` holds the commit we port from. Re-sync = bump it and port the diff
    (`git -C ../search-upstream diff <old>..<new> -- Sources/Search`).
 5. Small commits, one file or one piece of a file each.
-6. **Copy or translate; write new code ONLY when necessary** (user, 2026-11-26). Copy page scripts verbatim.
+6. **Copy or translate; write new code ONLY when necessary** (2026-11-26). Copy page scripts verbatim.
    Translate Swift function by function, keeping names, order and edge cases. New code is allowed only where
    a Mac API has no Linux equivalent (AppKit/SwiftUI views → GTK widgets, keychain → Secret Service, …), and
    even then it follows upstream's structure. No simplified rewrites, no inventions.
@@ -155,7 +155,7 @@ Order: B00 → B01 → B02 gives a usable browser (one window, address line, tab
 like Search. Then B04–B12 in order, B13 last of the big ones.
 
 **B07, B09, B11 and B12 are all done (B11 2026-12-04, B09, B12 and B07 2026-12-05). B13
-extensions is last, by the user (2026-12-03).** The part3 branch turned out to be in master
+extensions is last (decided 2026-12-03).** The part3 branch turned out to be in master
 already (`git log origin/part3 ^master` is empty), so B07's tail was its five open files, all
 ported on 2026-12-05: proxy ← Proxy, client_certificates ← ClientCertificates,
 site_notifications ← Notifications, recording_indicator ← RecordingIndicator, site_card ← SiteCard.
@@ -320,7 +320,7 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
   Lights' buttons didn't show under Xvfb's default layout (end controls just added to the side band; check
   with the `decor:` step). FoldFrames (bench) and LiquidTab (macOS 26 glass) go in DROPPED.md.
   HAND-OFF, next in order: B03 rest (MovePicked selection, PinDrop, PinPreview, SideIcons, SidePanel,
-  TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says, skipping B14 (AI) and B15 (Mac-only), both dropped by the user. Use upstream-map/FILES.md for what's open.
+  TabDrag, TabGroups, TabOffers), then B04 → B15 as the table says, skipping B14 (AI) and B15 (Mac-only), both dropped. Use upstream-map/FILES.md for what's open.
 
 - 2026-11-26 (6): FoldFrames + LiquidTab in DROPPED.md. tab_groups ← TabGroups (drop geometry with upstream's
   test, heading: click folds, double-click/Rename edits in place, menu with New Tab in Group, Colour, Ungroup,
@@ -400,7 +400,7 @@ newline-separated when a step has `;` in it. SEARCH_TRACE=1 prints form messages
     "email", both of the card's emails come up with "Ada Lovelace · Home/Work" under them, and ↓ then
     Return fills name, email, phone, address, city and postcode from the one pick. Screenshots taken.
   - **Owed, and not B10's:** the passwords panel's foot still has no File…, because `Browser.importFile`
-    / `takeFile` are unported (B11's, which the user put off), and Passkeys' rows stay empty for good.
+    / `takeFile` are unported (B11's, put off), and Passkeys' rows stay empty for good.
 
 - 2026-12-02 (lighter): what a run weighs, and the three things that changed it. `tools/mem.py` prints a
   run's process tree from /proc (rss, pss, private — pss and private are what compare, since most of the
@@ -651,7 +651,7 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
 - 2026-12-03 (sweep): the rework list is cleared; what is left of rule 6 is the **Browser.swift /
   Tab.swift sweep**, and it now has a file of its own: **`upstream-map/SWEEP.md`**, which lists
   every function of those two with no counterpart here, triaged into A1–A12 (portable, in the
-  order to take them) and B (Mac-only — the user said 2026-12-03 to leave those for later).
+  order to take them) and B (Mac-only — left for later, 2026-12-03).
   Regenerate the measurement with `python3 upstream-map/sweep.py`. 585/585 pass.
   Measured now: Browser.swift 146 of 415 missing (was 167 this morning, 190 on the first count),
   Tab.swift 68 of 155 — and a good share of both is bucket B. The name match is crude: a function
@@ -796,7 +796,7 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   takeFiles/leaveFiles, mapScroll/unpicture/ownFloater/native PiP, the first-frame fade,
   fillCode. 732 passed, `cargo fmt` and clippy clean.
   **HAND-OFF:** what is left of rule 6 is **B13's 13 extension files**, and bucket B of
-  SWEEP.md whenever the user wants the Mac-only halves (more than one window first — Twins,
+  SWEEP.md when it is wanted: the Mac-only halves (more than one window first — Twins,
   moveToWindow, dragOut — since several others wait on it).
 
 - 2026-12-05 (2): **B07 is done.** The part3 branch was already in master
@@ -827,9 +827,9 @@ Archive, Twins), B04 Spaces, B05 Split/Peek/Little, B06 rest (Reader, Hidden pic
   `routeRuleRedirect`, `handOverExtensionReturn`); B10's and B11's halves of it are already in.
   **HAND-OFF: B13's 13 unported extension files are what is left of rule 6** — `Extensions.swift`
   (2,950) and `ExtensionFetch.swift` (953) are the bulk — and then bucket B of SWEEP.md (the
-  Mac-only halves, more than one window first) whenever the user wants it.
+  Mac-only halves, more than one window first) when it is wanted.
 
-- 2026-12-06 (2): **bucket B's multi-window group is done** (the user asked for it; the rest of
+- 2026-12-06 (2): **bucket B's multi-window group is done** (the rest of
   bucket B is still parked). `Browser::receive` takes a tab out of another window into this row
   after the one in front; `move_to_window` carries it, with upstream's guards (no pin, not this
   same window, not another profile's, and never the only tab here into a window of its own) and
