@@ -117,6 +117,23 @@ pub fn open(app: &gtk::Application) -> Rc<Window> {
     )
 }
 
+/// ⌘N (Browsers.newWindow): a new window, with one empty tab, in the
+/// space of the window in front. Folded or not as the window it came from
+/// already: the fold is one setting for every window here (fold::KEY).
+pub fn new_window(app: &gtk::Application) -> Rc<Window> {
+    let space = new_window_space(front().map(|w| w.browser.clone()).as_ref());
+    let w = open_in(app, &space);
+    w.window.present();
+    w
+}
+
+/// The space a new window opens at: the front window's, or the first.
+fn new_window_space(front: Option<&BrowserRef>) -> String {
+    front
+        .map(|b| b.space.borrow().clone())
+        .unwrap_or_else(|| crate::session::FIRST_SPACE.to_string())
+}
+
 /// A window at `space` (Browser(record: WindowRecord(space:))).
 pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let browser = Browser::new(space);
@@ -1065,6 +1082,12 @@ fn actions(w: &Rc<Window>) {
 
     let b1 = b.clone();
     add(win, "new-tab", move || b1.new_tab());
+    let app = w.window.application();
+    add(win, "new-window", move || {
+        if let Some(app) = &app {
+            new_window(app);
+        }
+    });
     let b1 = b.clone();
     add(win, "open-address", move || b1.edit_address());
     let b1 = b.clone();
@@ -2034,4 +2057,27 @@ pub fn announce_file(text: &str, file: Option<std::path::PathBuf>) {
 #[allow(dead_code)]
 pub fn announcement_text() -> Option<String> {
     LAST_ANNOUNCEMENT.with(|l| l.borrow().clone())
+}
+
+#[cfg(test)]
+mod tests {
+    /// ⌘N (Browsers.newWindow): Ctrl+N runs New Window, and the new window
+    /// opens at the space of the window in front, or the first space with
+    /// none.
+    #[test]
+    fn new_window_is_ctrl_n_at_the_front_space() {
+        let command = crate::shortcuts::Command::named("file.newWindow").expect("New Window");
+        assert!(command.runs(), "New Window runs");
+        assert!(matches!(
+            command.run,
+            crate::shortcuts::Run::Action("new-window")
+        ));
+        assert_eq!(
+            command.default_key(),
+            Some(crate::shortcuts::KeyCombo::cmd("n"))
+        );
+        assert_eq!(super::new_window_space(None), crate::session::FIRST_SPACE);
+        let front = crate::browser::Browser::new("work");
+        assert_eq!(super::new_window_space(Some(&front)), "work");
+    }
 }

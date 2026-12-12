@@ -388,8 +388,13 @@ pub fn all() -> &'static [Command] {
                 Some(KeyCombo::cmd("l").option()),
                 Action("passwords"),
             ),
-            // One window (Windows/OneWindow): no second one to open.
-            c("file.newWindow", "New Window", S::File, k("n"), NotYet),
+            c(
+                "file.newWindow",
+                "New Window",
+                S::File,
+                k("n"),
+                Action("new-window"),
+            ),
             c("file.newTab", "New Tab", S::File, k("t"), Action("new-tab")),
             c(
                 "file.newPrivateTab",

@@ -62,6 +62,31 @@ pub fn run() {
         app.activate_action("launcher", None);
         return;
     }
+    // `--new-window`: New Window in the launcher's menu (the Dock icon's
+    // menu upstream, Links.swift's applicationDockMenu), in the Search that
+    // is running.
+    let fresh = gtk::gio::SimpleAction::new("new-window", None);
+    fresh.connect_activate(|_, _| {
+        if let Some(app) = gtk::gio::Application::default().and_downcast::<gtk::Application>() {
+            crate::windows::new_window(&app);
+        }
+    });
+    app.add_action(&fresh);
+    app.add_main_option(
+        "new-window",
+        gtk::glib::Char::from(b'n'),
+        gtk::glib::OptionFlags::NONE,
+        gtk::glib::OptionArg::None,
+        "Open a new window",
+        None,
+    );
+    if std::env::args().any(|a| a == "--new-window")
+        && app.register(gtk::gio::Cancellable::NONE).is_ok()
+        && app.is_remote()
+    {
+        app.activate_action("new-window", None);
+        return;
+    }
     app.connect_startup(|_| {
         crate::style::apply();
         crate::style::watch_look();

@@ -13,4 +13,4 @@ Actions=new-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=search-for-linux
+Exec=search-for-linux --new-window
