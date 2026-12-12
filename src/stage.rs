@@ -75,6 +75,24 @@ fn rise(line: &gtk::Box, shown: bool) {
     );
 }
 
+/// The card's gap from the window's edges: only as a card.
+pub fn card_gap(cards: bool) -> f64 {
+    if cards { crate::design::metrics::CARD_GAP } else { 0.0 }
+}
+
+/// The card's top, bottom and trailing margins with its top at `top` on the
+/// way to `to`, the top and bottom together `sum` meanwhile: the page keeps
+/// one height while its top glides (WebKitGTK draws nothing new mid-resize;
+/// see page_hold.rs), and has its own once the top lands. Its trailing edge
+/// is out past the held page's clip, so it takes its place at once.
+pub fn gap_margins(top: f64, sum: f64, to: f64) -> (i32, i32, i32) {
+    let r = |v: f64| v.round().max(0.0) as i32;
+    if (top - to).abs() < 0.5 {
+        return (r(to), r(to), r(to));
+    }
+    (r(top), r(sum - top), r(to))
+}
+
 impl Stage {
     pub fn new(browser: &BrowserRef) -> Rc<Stage> {
         let root = gtk::Overlay::new();
@@ -180,7 +198,7 @@ impl Stage {
             panes: RefCell::new(None),
             ahead_was: std::cell::Cell::new(false),
         });
-        stage.apply_layout();
+        stage.apply_layout(false);
         stage.carried();
         // A file just saved: the line shows it in the file manager.
         let weak = Rc::downgrade(&stage);
@@ -222,32 +240,46 @@ impl Stage {
             if let Some(s) = weak.upgrade()
                 && matches!(k, "layout.cards" | "sidebar")
             {
-                s.apply_layout();
+                s.apply_layout(k == "sidebar");
             }
         });
         stage
     }
 
     /// With the tabs down the side the page is a card: 8 from the window's
-    /// edges, its corners 10 round.
-    fn apply_layout(&self) {
+    /// edges, its corners 10 round. `glide`: the layout is changing, and the
+    /// gap goes on Motion.glide with the rest of the window (App.swift's
+    /// `.animation(Motion.glide, value: prefs.sidebar)` takes the card's
+    /// padding along); set at once, the page jumped 8 the wrong way on the
+    /// first frame of a switch and then glided back.
+    fn apply_layout(&self, glide: bool) {
         let cards = prefs::with(|p| p.cards() && p.sidebar());
-        let gap = if cards {
-            crate::design::metrics::CARD_GAP as i32
-        } else {
-            0
-        };
-        self.card.set_margin_top(gap);
-        self.card.set_margin_bottom(gap);
-        self.card.set_margin_end(gap);
-        self.card.set_margin_start(0);
+        let gap = card_gap(cards);
         if cards {
             self.card.add_css_class("on");
         } else {
             self.card.remove_css_class("on");
         }
-        self.line.set_margin_top(gap);
-        self.line.set_margin_end(gap);
+        let line = self.line.clone();
+        // Taller of before and after, so no margin goes under nothing.
+        let sum = f64::from(self.card.margin_top() + self.card.margin_bottom()).max(gap);
+        let set = move |card: &gtk::Box, top: f64| {
+            let (t, b, e) = gap_margins(top, sum, gap);
+            card.set_margin_top(t);
+            card.set_margin_bottom(b);
+            card.set_margin_end(e);
+            card.set_margin_start(0);
+            line.set_margin_top(t);
+            line.set_margin_end(e);
+        };
+        let curve = if glide { crate::design::motion::glide_curve() } else { None };
+        let from = f64::from(self.card.margin_top());
+        if curve.is_none() || from == gap {
+            crate::motion_run::cancel(&self.card, "card-gap");
+            set(&self.card, gap);
+            return;
+        }
+        crate::motion_run::run(&self.card, "card-gap", curve, from, gap, set);
     }
 
     /// What Browser.announce last said, or nothing.
@@ -571,5 +603,29 @@ impl Stage {
 
     pub fn web(&self) -> Option<webkit6::WebView> {
         self.browser.active().and_then(|t| t.built())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_card_stands_off_the_edges_only_as_a_card() {
+        assert_eq!(super::card_gap(true), crate::design::metrics::CARD_GAP);
+        assert_eq!(super::card_gap(false), 0.0);
+    }
+
+    #[test]
+    fn mid_glide_the_page_keeps_its_height_and_only_its_top_moves() {
+        use super::gap_margins;
+        // side to top: 8 all round to none
+        let s = 16.0;
+        assert_eq!(gap_margins(8.0, s, 0.0), (8, 8, 0));
+        assert_eq!(gap_margins(4.0, s, 0.0), (4, 12, 0));
+        assert_eq!(gap_margins(0.0, s, 0.0), (0, 0, 0));
+        // top to side: the page is 8 shorter from the start, and stays so
+        let s = 8.0;
+        assert_eq!(gap_margins(0.0, s, 8.0), (0, 8, 8));
+        assert_eq!(gap_margins(5.0, s, 8.0), (5, 3, 8));
+        assert_eq!(gap_margins(8.0, s, 8.0), (8, 8, 8));
     }
 }
