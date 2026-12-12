@@ -410,7 +410,11 @@ fn row(it: &Item) -> Row {
         id: it.id.clone(),
         title: it.title.clone().unwrap_or_else(|| it.id.clone()),
         detail: detail(it),
-        switch: it.switch.is_some(),
+        // Settings.swift:644–668,686–690,741–745 use custom Bindings,
+        // so SettingsIndex has no simple switch key path for these rows.
+        switch: it.switch.is_some() || matches!(it.id.as_str(),
+            "tabs.compact" | "sidebar.roomy" | "sidebar.narrowIcons"
+            | "sidebar.doorsUp" | "bookmarks.side" | "tabs.address"),
         more: it.more.clone(),
     }
 }
@@ -1082,6 +1086,15 @@ pub fn told(message: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn custom_glide_bindings_are_switches_in_pages_and_find() {
+        for id in ["tabs.compact", "sidebar.roomy", "sidebar.narrowIcons", "sidebar.doorsUp", "bookmarks.side", "tabs.address"] {
+            let hit = super::find(id).into_iter().find(|h| h.id == id).unwrap();
+            assert!(hit.row.switch, "{id}");
+            assert!(super::rows_of(&hit.page).into_iter().flat_map(|(_, rows)| rows).any(|r| r.id == id && r.switch));
+            assert!(crate::prefs::with(|p| p.bool_by_key(id)).is_some());
+        }
+    }
     /// LikeArcTests: Set Up Like Arc (idea 964) — the Arc habits come on
     /// with it, a choice already made is left alone, and Undo puts every
     /// key back. Here the pins' two keys are one switch (pins_go_home), so
