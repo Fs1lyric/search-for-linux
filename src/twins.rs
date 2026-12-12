@@ -116,7 +116,10 @@ pub fn set(space: &str, defs: Vec<TwinDef>, groups: &[TabGroup], from: Option<&B
         s.rows.insert(space.to_string(), defs);
         s.groups_by.insert(space.to_string(), shared);
         s.windows.retain(|w| w.strong_count() > 0);
-        s.windows.iter().filter_map(Weak::upgrade).collect::<Vec<_>>()
+        s.windows
+            .iter()
+            .filter_map(Weak::upgrade)
+            .collect::<Vec<_>>()
     });
     for window in tell {
         if from.is_some_and(|f| std::ptr::eq(f, Rc::as_ptr(&window))) {
@@ -197,7 +200,13 @@ pub fn plan(
         .collect();
     for at in 0..twins.len() {
         order.push(held.get(&at).map_or(Place::Made(at), |&i| Place::Kept(i)));
-        order.extend(after.get(&(at as i64)).into_iter().flatten().map(|&i| Place::Kept(i)));
+        order.extend(
+            after
+                .get(&(at as i64))
+                .into_iter()
+                .flatten()
+                .map(|&i| Place::Kept(i)),
+        );
     }
     (order, gone)
 }
@@ -246,14 +255,22 @@ fn to_records(groups: &[TabGroup]) -> Vec<TabGroupRecord> {
 /// as they were, then the open tabs in the twins' order, each twin's page,
 /// name and group from the twin. The tab in front, gone, gives way to the
 /// one after it; pairs keep only what stays.
-pub fn apply(shape: &Shape, defs: &[TwinDef], groups: &[TabGroup], known: &HashSet<String>) -> Shape {
+pub fn apply(
+    shape: &Shape,
+    defs: &[TwinDef],
+    groups: &[TabGroup],
+    known: &HashSet<String>,
+) -> Shape {
     let pinned: Vec<usize> = (0..shape.tabs.len())
         .filter(|&i| shape.tabs[i].pin.is_some())
         .collect();
     let loose: Vec<usize> = (0..shape.tabs.len())
         .filter(|&i| shape.tabs[i].pin.is_none())
         .collect();
-    let current: Vec<Option<String>> = loose.iter().map(|&i| shape.tabs[i].twin_id.clone()).collect();
+    let current: Vec<Option<String>> = loose
+        .iter()
+        .map(|&i| shape.tabs[i].twin_id.clone())
+        .collect();
     let ids: Vec<String> = defs.iter().map(|d| d.id.clone()).collect();
     let (order, _) = plan(&current, &ids, known);
     let mut by_id: HashMap<&str, &TwinDef> = HashMap::new();
@@ -317,7 +334,11 @@ pub fn apply(shape: &Shape, defs: &[TwinDef], groups: &[TabGroup], known: &HashS
         .splits
         .iter()
         .filter_map(|pair| {
-            let moved: Vec<usize> = pair.tabs.iter().filter_map(|i| places.get(i).copied()).collect();
+            let moved: Vec<usize> = pair
+                .tabs
+                .iter()
+                .filter_map(|i| places.get(i).copied())
+                .collect();
             if moved.len() != pair.tabs.len() {
                 return None;
             }
@@ -328,7 +349,11 @@ pub fn apply(shape: &Shape, defs: &[TwinDef], groups: &[TabGroup], known: &HashS
         })
         .collect();
     // No groups and none before: none written, as before.
-    let merged = merge(groups, &to_groups(shape.groups.as_deref().unwrap_or_default()), &local);
+    let merged = merge(
+        groups,
+        &to_groups(shape.groups.as_deref().unwrap_or_default()),
+        &local,
+    );
     Shape {
         tabs,
         active,
@@ -449,7 +474,11 @@ impl Browser {
         STATE.with(|s| {
             let mut s = s.borrow_mut();
             s.windows.retain(|w| w.strong_count() > 0);
-            if !s.windows.iter().any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(self))) {
+            if !s
+                .windows
+                .iter()
+                .any(|w| std::ptr::eq(w.as_ptr(), Rc::as_ptr(self)))
+            {
                 s.windows.push(Rc::downgrade(self));
             }
         });
@@ -638,11 +667,25 @@ impl Browser {
         ours: &[TabGroup],
         visible: &HashSet<String>,
     ) -> TwinRow {
-        let pinned: Vec<TabRef> = row.iter().filter(|t| t.pin.borrow().is_some()).cloned().collect();
-        let loose: Vec<TabRef> = row.iter().filter(|t| t.pin.borrow().is_none()).cloned().collect();
+        let pinned: Vec<TabRef> = row
+            .iter()
+            .filter(|t| t.pin.borrow().is_some())
+            .cloned()
+            .collect();
+        let loose: Vec<TabRef> = row
+            .iter()
+            .filter(|t| t.pin.borrow().is_none())
+            .cloned()
+            .collect();
         let current: Vec<Option<String>> = loose
             .iter()
-            .map(|t| if t.twinnable() { t.twin_id.borrow().clone() } else { None })
+            .map(|t| {
+                if t.twinnable() {
+                    t.twin_id.borrow().clone()
+                } else {
+                    None
+                }
+            })
             .collect();
         let ids: Vec<String> = defs.iter().map(|d| d.id.clone()).collect();
         let (order, gone) = plan(&current, &ids, &known());
@@ -727,7 +770,9 @@ impl Browser {
         });
         windows
             .into_iter()
-            .filter(|b| !std::ptr::eq(Rc::as_ptr(b), self) && b.profile == self.profile && !b.retired.get())
+            .filter(|b| {
+                !std::ptr::eq(Rc::as_ptr(b), self) && b.profile == self.profile && !b.retired.get()
+            })
             .flat_map(|b| {
                 let mut all = b.tabs.borrow().clone();
                 for (row, _) in b.parked.borrow().values() {
@@ -753,7 +798,8 @@ impl Browser {
         };
         let mut best: Option<(TabRef, bool)> = None;
         for (browser, twin) in self.twins_of(&id) {
-            let live = crate::windows::of(&browser).is_some() && browser.visible_tab_ids().contains(&twin.id);
+            let live = crate::windows::of(&browser).is_some()
+                && browser.visible_tab_ids().contains(&twin.id);
             if !(live || twin.touched.get() > tab.touched.get()) || twin.address().is_none() {
                 continue;
             }
@@ -790,9 +836,9 @@ impl Browser {
         let Some(id) = tab.twin_id.borrow().clone().filter(|_| self.mirrors()) else {
             return false;
         };
-        self.twins_of(&id).iter().any(|(b, t)| {
-            crate::windows::of(b).is_some() && b.visible_tab_ids().contains(&t.id)
-        })
+        self.twins_of(&id)
+            .iter()
+            .any(|(b, t)| crate::windows::of(b).is_some() && b.visible_tab_ids().contains(&t.id))
     }
 
     /// Move to Window with every window listing the tab: it is there
@@ -800,7 +846,8 @@ impl Browser {
     /// space, and this one keeps it. False for a tab the windows don't
     /// share, which moves as it always did (Browser.showTwin).
     pub fn show_twin(self: &Rc<Self>, tab: &TabRef, destination: &BrowserRef) -> bool {
-        if !self.mirrors() || !self.twins_joined.get() || !tab.twinnable() || !destination.mirrors() {
+        if !self.mirrors() || !self.twins_joined.get() || !tab.twinnable() || !destination.mirrors()
+        {
             return false;
         }
         self.publish_twins();
@@ -852,7 +899,10 @@ fn follow(tab: &TabRef, def: &TwinDef, visible: &HashSet<String>) -> bool {
             tab.restore(&def.url, &def.title, name);
             changed = true;
         }
-    } else if here.as_deref() != Some(def.url.as_str()) && !visible.contains(&tab.id) && !tab.noisy.get() {
+    } else if here.as_deref() != Some(def.url.as_str())
+        && !visible.contains(&tab.id)
+        && !tab.noisy.get()
+    {
         tab.rest(None);
         tab.restore(&def.url, &def.title, name);
         changed = true;
@@ -880,7 +930,11 @@ mod tests {
 
     #[test]
     fn a_twin_new_to_the_window_is_made_in_its_place() {
-        let (order, gone) = plan(&some(&[Some("a"), Some("c")]), &ids(&["a", "b", "c"]), &set_of(&["a", "b", "c"]));
+        let (order, gone) = plan(
+            &some(&[Some("a"), Some("c")]),
+            &ids(&["a", "b", "c"]),
+            &set_of(&["a", "b", "c"]),
+        );
         assert_eq!(order, [Kept(0), Made(1), Kept(1)]);
         assert!(gone.is_empty());
     }
@@ -921,14 +975,22 @@ mod tests {
     #[test]
     fn a_tab_never_said_is_not_taken_for_closed() {
         // Turned on with each window's tabs of its own: they come together.
-        let (order, gone) = plan(&some(&[Some("c"), Some("d")]), &ids(&["a", "b"]), &set_of(&["a", "b"]));
+        let (order, gone) = plan(
+            &some(&[Some("c"), Some("d")]),
+            &ids(&["a", "b"]),
+            &set_of(&["a", "b"]),
+        );
         assert_eq!(order, [Kept(0), Kept(1), Made(0), Made(1)]);
         assert!(gone.is_empty());
     }
 
     #[test]
     fn one_tab_for_each_twin() {
-        let (order, gone) = plan(&some(&[Some("a"), Some("a")]), &ids(&["a"]), &set_of(&["a"]));
+        let (order, gone) = plan(
+            &some(&[Some("a"), Some("a")]),
+            &ids(&["a"]),
+            &set_of(&["a"]),
+        );
         assert_eq!(order, [Kept(0)]);
         assert_eq!(gone, [1]);
     }
@@ -971,7 +1033,10 @@ mod tests {
 
     #[test]
     fn a_group_not_given_stays_as_it_was() {
-        let defs = [def("a", "a", None, Some("g")), def("b", "b", None, Some("h"))];
+        let defs = [
+            def("a", "a", None, Some("g")),
+            def("b", "b", None, Some("h")),
+        ];
         let before = [group("g", "Kept", true), group("x", "Gone", false)];
         let given = [group("h", "Given", true)];
         let shared = shared_groups(&defs, &given, &before);
@@ -1006,7 +1071,10 @@ mod tests {
         };
         let out = apply(
             &shape,
-            &[def("a", "moved", Some("Named"), None), def("c", "c", None, None)],
+            &[
+                def("a", "moved", Some("Named"), None),
+                def("c", "c", None, None),
+            ],
             &[],
             &set_of(&["a", "b", "c"]),
         );
