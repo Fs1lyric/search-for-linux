@@ -77,8 +77,8 @@ Done since (2026-12-09, the "not smooth and sexy" pass):
 - `src/chosen.rs`: SwiftUI's `matchedGeometryEffect(id: "chosen")` by hand — one mark behind a
   row of buttons, moved to the chosen one on the control's curve. `when_laid_out` waits a paint
   for a row built this frame. Use it wherever upstream slides a background between siblings.
-- Settings' rail white slides to the page you pick (`rail_curve`, spring 0.45/0.72), and the
-  rail itself is PageRow's: icon, leading title, 196 wide, the wash on the holder.
+- Settings has the sliding rail, ⌘F, page counts, grouped results, a 1.4 s highlight and ⓘ
+  details (Settings.swift:165–238,411–435,1320–1365). Chrome preferences use Motion.glide.
 - ⌃Tab's pick is the faint rectangle behind the cards, sliding on glide, on a panel that is
   opaque as upstream's is.
 
@@ -90,7 +90,7 @@ HANDOFF-MOTION.md.
 Left, by how much upstream animates and how often it is seen:
 | Module | Upstream animations | What is missing |
 |---|---:|---|
-| `settings.rs` | 28 | switches and Segmented rows done (2026-12-09); left: the glides on pref changes that move the chrome (Settings.swift:623–744), the ⓘ "more" line and the found-row highlight (no find field or "more" text yet) |
+| `settings.rs` | 28 | Find, ⓘ, pictures, ticks and pref glides including Arc setup/undo (Settings.swift:619–744,824–834,1185–1189). Extensions door awaits B13. |
 | `spaces.rs`, `space_swipe.rs` | 16 | done 2026-12-10 (dot, swipe, ⌃1–⌃9 via goToSpace); upstream's pageAhead (the next space's page shown, fading, before the column takes it) isn't ported |
 | `split.rs`, `split_tab_item.rs` | 14 | done 2026-12-10 (hint and preview fade, hairlines and cross on quick, whose on quick); SplitView's pane question card and OpenTabs on an empty pane aren't ported at all |
 | `import_panel.rs` | 12 | done 2026-12-10 (ring on settle, Switch, results fade); the foot doesn't become Show bookmarks / Show passwords after a bring, and there is no Arc offer, so their fades have nothing to move |
