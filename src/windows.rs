@@ -166,6 +166,23 @@ pub fn name_of(browser: &BrowserRef) -> String {
         .unwrap_or_else(|| "New Window".to_string())
 }
 
+/// Ctrl+T or Ctrl+Shift+N with the window out of sight — the one the
+/// launcher made hidden, with no window open — and its new tab would sit
+/// there unseen: the window comes back first (Browser.comeBackIfShut).
+pub fn come_back_if_shut(browser: &BrowserRef) {
+    if let Some(w) = of(browser)
+        && comes_back(w.window.is_visible(), browser.tucked.get())
+    {
+        w.window.present();
+    }
+}
+
+/// Whether a window comes back for a new tab: out of sight, and not tucked
+/// behind another profile's (OneWindow).
+fn comes_back(visible: bool, tucked: bool) -> bool {
+    !visible && !tucked
+}
+
 /// Browsers.show: that window brought to the front.
 pub fn show(browser: &BrowserRef) {
     if let Some(w) = of(browser) {
@@ -2181,6 +2198,16 @@ mod tests {
         assert_eq!(super::new_window_space(None), crate::session::FIRST_SPACE);
         let front = crate::browser::Browser::new("work");
         assert_eq!(super::new_window_space(Some(&front)), "work");
+    }
+
+    /// Ctrl+T or Ctrl+Shift+N in a window that is out of sight comes back
+    /// first — one the launcher made hidden; never one tucked behind
+    /// another profile's (Browser.comeBackIfShut).
+    #[test]
+    fn a_shut_window_comes_back_for_a_new_tab() {
+        assert!(super::comes_back(false, false), "hidden: it comes back");
+        assert!(!super::comes_back(true, false), "on screen already");
+        assert!(!super::comes_back(false, true), "tucked: it stays tucked");
     }
 
     /// A window closing hands its small windows to the oldest other open

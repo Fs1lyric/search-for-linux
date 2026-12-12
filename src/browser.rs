@@ -811,6 +811,9 @@ impl Browser {
     }
 
     pub fn new_tab(&self) {
+        if let Some(me) = self.me.borrow().upgrade() {
+            crate::windows::come_back_if_shut(&me);
+        }
         self.switching.set(false);
         self.for_new_tab.set(true);
         self.editing.set(true);
@@ -822,6 +825,7 @@ impl Browser {
     /// private tabs, as ⌘T never makes two empty ones: one already open is
     /// put in front instead.
     pub fn new_shy_tab(self: &Rc<Self>) {
+        crate::windows::come_back_if_shut(self);
         let blank = self
             .tabs
             .borrow()

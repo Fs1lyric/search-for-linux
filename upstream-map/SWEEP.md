@@ -44,7 +44,9 @@ STILL OPEN (and each of them waits on something else, not on this sweep):
 `placeBlank`, `frontBlank`, `warmBlank` (this tree's empty tab is the field over an
 empty row, see home_grid — decide whether they mean anything here), `replaceNewTab` (B13:
 extensionConfiguration), `closePanel` (News and the iPhone sheet, neither ported),
-`comeBackIfShut` (a window shut to the dock: one window here).
+`comeBackIfShut`: DONE 2026-12-12 — the window out of sight here is the one the launcher
+makes hidden with none open; Ctrl+T and Ctrl+Shift+N bring it up first
+(`windows::come_back_if_shut`), a tucked one excepted.
 
 ### A3 — the switcher and the field's lists — DONE 2026-12-05
 DONE 2026-12-03: `switcherRow`, the switcher's `current`, `tabBefore`,
