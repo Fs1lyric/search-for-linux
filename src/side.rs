@@ -532,6 +532,14 @@ impl Side {
                     0.0, 1.0, |row, opacity| row.set_opacity(opacity.clamp(0.0, 1.0)));
             }
         });
+        // Prefs.swift:445–447. Creating a second profile makes the door available.
+        let weak = Rc::downgrade(&side);
+        crate::profiles::watch(move || {
+            if let Some(side) = weak.upgrade() {
+                side.spaces();
+                side.place_doors();
+            }
+        });
         // One button per space turned on or off: the dot or the buttons.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
