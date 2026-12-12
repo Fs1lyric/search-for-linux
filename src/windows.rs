@@ -109,6 +109,37 @@ pub fn owns_files(profile: &str, others: &[BrowserRef]) -> bool {
         .any(|b| b.profile == profile && b.uses_files.get())
 }
 
+/// The window that takes over from one closing, `rest` the ones still
+/// open, oldest first: the oldest of its profile (Browsers.retire's heir).
+pub fn heir_of(closing: &BrowserRef, rest: &[BrowserRef]) -> Option<BrowserRef> {
+    rest.iter()
+        .find(|b| b.profile == closing.profile && !b.retired.get())
+        .cloned()
+}
+
+/// A window showing the space `id`: one already at it, the one in front
+/// first; otherwise `source`, or a window of its profile, moved to it
+/// (Browsers.window(showing:)). None when the space is gone, and while
+/// spaces are off, even for a space a window shows.
+pub fn window_showing(id: &str, source: &BrowserRef) -> Option<BrowserRef> {
+    let space = crate::spaces::read().into_iter().find(|s| s.id == id)?;
+    let mut windows: Vec<BrowserRef> = front().map(|w| w.browser.clone()).into_iter().collect();
+    windows.extend(all().iter().rev().map(|w| w.browser.clone()));
+    window_showing_among(&space, source, &windows)
+}
+
+/// As `window_showing`, from `windows`, the one in front first.
+pub fn window_showing_among(
+    space: &crate::spaces::Space,
+    source: &BrowserRef,
+    windows: &[BrowserRef],
+) -> Option<BrowserRef> {
+    if !crate::prefs::with(|p| p.uses_spaces()) {
+        return None;
+    }
+    crate::space_routes::window_among(space, source, windows)
+}
+
 /// A window closing, `rest` the ones still open, oldest first: its
 /// profile's session files go to the oldest other window of the profile,
 /// or are kept as they are for the next one (Browsers.retire's `owned`).
@@ -576,14 +607,14 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         // Its tabs in small windows stay open: another window of this
         // profile keeps them, so a quit still writes them down
         // (LittleWindow.rehome).
-        if let Some(heir) = all().first().map(|w| w.browser.clone()) {
+        if let Some(heir) = heir_of(&b, &rest) {
             crate::little::rehome(&b, &heir);
             heir.save_now();
-            // The oldest window closed: the next oldest is the oldest now,
-            // and a new window opens at its space (Browser.becomePrimary).
-            if was_oldest {
-                heir.become_primary();
-            }
+        }
+        // The oldest window closed: the next oldest is the oldest now, and
+        // a new window opens at its space (Browser.becomePrimary).
+        if was_oldest && let Some(next) = all().first().map(|w| w.browser.clone()) {
+            next.become_primary();
         }
         crate::one_window::tidy();
         b.save_now();
@@ -2150,5 +2181,21 @@ mod tests {
         assert_eq!(super::new_window_space(None), crate::session::FIRST_SPACE);
         let front = crate::browser::Browser::new("work");
         assert_eq!(super::new_window_space(Some(&front)), "work");
+    }
+
+    /// A window closing hands its small windows to the oldest other open
+    /// window of its profile (Browsers.retire's heir), never a gone one.
+    #[test]
+    fn the_heir_is_the_oldest_open_window_of_the_profile() {
+        crate::move_picked::tests::on_webkit(|| {
+            let closing = crate::browser::Browser::new("test-heir-closing");
+            let gone = crate::browser::Browser::new("test-heir-gone");
+            gone.retired.set(true);
+            let open = crate::browser::Browser::new("test-heir-open");
+            let later = crate::browser::Browser::new("test-heir-later");
+            let heir = super::heir_of(&closing, &[gone, open.clone(), later]);
+            assert!(heir.is_some_and(|h| std::rc::Rc::ptr_eq(&h, &open)));
+            assert!(super::heir_of(&closing, &[]).is_none(), "none open: none");
+        });
     }
 }

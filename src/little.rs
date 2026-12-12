@@ -180,7 +180,7 @@ pub fn rehome(leaving: &BrowserRef, heir: &BrowserRef) {
             .lifted_space
             .borrow()
             .as_ref()
-            .is_some_and(|s| !crate::spaces::read().iter().any(|k| &k.id == s));
+            .is_some_and(|s| !heir.spaces().iter().any(|k| &k.id == s));
         if gone {
             *little.lifted_space.borrow_mut() = Some(heir.space.borrow().clone());
         }
@@ -845,13 +845,13 @@ impl LittleWindow {
     /// that space, not the one on screen, so it keeps those sign-ins. None
     /// once that space is gone, and while spaces are off.
     fn destination(&self) -> Option<BrowserRef> {
+        let front = crate::windows::front().map(|w| w.browser.clone());
         let Some(chosen) = self.chosen_space.clone() else {
-            return crate::windows::front().map(|w| w.browser.clone());
+            return front;
         };
-        crate::windows::all()
-            .into_iter()
-            .find(|w| *w.browser.space.borrow() == chosen)
-            .map(|w| w.browser.clone())
+        // No window in front: the one this small window belongs to asks.
+        let source = front.or_else(|| self.browser.borrow().clone())?;
+        crate::windows::window_showing(&chosen, &source)
     }
 
     /// Its space gone, the page goes nowhere else: the small window stays

@@ -531,15 +531,10 @@ fn space_row(row: &Row) -> gtk::Box {
 /// space — one already at it, the one in front first; only with none there
 /// does the window in front move to it.
 fn open_in(url: &str, space: &str) -> bool {
-    let Some(space) = crate::spaces::read().into_iter().find(|s| s.id == space) else {
-        return false;
-    };
     let Some(front) = crate::windows::front() else {
         return false;
     };
-    let mut windows = vec![front.browser.clone()];
-    windows.extend(crate::windows::all().iter().rev().map(|w| w.browser.clone()));
-    let Some(browser) = window_showing(&space, &front.browser, &windows) else {
+    let Some(browser) = crate::windows::window_showing(space, &front.browser) else {
         return false;
     };
     crate::links::arrive_at(&browser, url);
@@ -547,18 +542,6 @@ fn open_in(url: &str, space: &str) -> bool {
     true
 }
 
-/// Browsers.window(showing:): none while spaces are off, even for a space
-/// a window shows.
-fn window_showing(
-    space: &crate::spaces::Space,
-    source: &crate::browser::BrowserRef,
-    windows: &[crate::browser::BrowserRef],
-) -> Option<crate::browser::BrowserRef> {
-    if !crate::prefs::with(|p| p.uses_spaces()) {
-        return None;
-    }
-    crate::space_routes::window_among(space, source, windows)
-}
 
 #[cfg(test)]
 mod tests {
@@ -578,7 +561,7 @@ mod tests {
             };
             let was = crate::prefs::with(|p| p.uses_spaces());
             crate::prefs::with(|p| p.set_uses_spaces(true));
-            let got = window_showing(&space, &front, &[front.clone(), there.clone()]);
+            let got = crate::windows::window_showing_among(&space, &front, &[front.clone(), there.clone()]);
             crate::prefs::with(|p| p.set_uses_spaces(was));
             assert!(got.is_some_and(|b| std::rc::Rc::ptr_eq(&b, &there)));
             assert_eq!(*front.space.borrow(), "test-chooser-front", "the front window didn't move");
