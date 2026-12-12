@@ -573,6 +573,20 @@ fn picture(title: &str, on: bool, pick: impl Fn() + 'static) -> gtk::Button {
     button
 }
 
+// Settings.swift:1624–1636. The ticks say shown, the stored keys say hidden.
+fn ticks(items: &[(&str, &'static str)]) -> gtk::Widget {
+    let ticks = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+    for &(title, key) in items {
+        let tick = gtk::CheckButton::with_label(title);
+        tick.set_active(!prefs::with(|p| p.bool_by_key(key).unwrap_or(false)));
+        tick.connect_toggled(move |b| {
+            prefs::with(|p| p.set_bool_by_key(key, !b.is_active()));
+        });
+        ticks.append(&tick);
+    }
+    ticks.upcast()
+}
+
 /// One row: its title, what it says under, and the switch, menu or button
 /// at the end.
 fn line(
@@ -601,6 +615,12 @@ fn line(
             }));
         }
         return wide_line(row, pictures.upcast(), None);
+    } else if row.id == "helm.shown" {
+        return wide_line(row, ticks(&[
+            ("Back", "helm.back.hidden"),
+            ("Forward", "helm.forward.hidden"),
+            ("Reload", "helm.reload.hidden"),
+        ]), None);
     } else if row.switch {
         match prefs::with(|p| p.bool_by_key(&row.id)) {
             Some(on) => {

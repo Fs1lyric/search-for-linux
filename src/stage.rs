@@ -21,20 +21,62 @@ pub fn door(icon: &str, tip: &str) -> gtk::Button {
 }
 
 /// Back, forward and reload — the doors Settings leaves shown.
+// Settings.swift:670–676. Keep the neighbouring buttons moving as one
+// leaves. Only the door itself fades, and a second click reverses the fade.
+pub fn door_visibility(button: &impl IsA<gtk::Widget>, key: &'static str) {
+    let button = button.as_ref();
+    let shown = move || !prefs::with(|p| p.bool_by_key(key).unwrap_or(false));
+    button.set_visible(shown());
+    let weak = button.downgrade();
+    prefs::watch(move |k| {
+        if k != key { return; }
+        let Some(b) = weak.upgrade() else { return };
+        let Some(parent) = b.parent().filter(|p| p.is_mapped()) else {
+            b.set_visible(shown());
+            b.set_opacity(1.0);
+            return;
+        };
+        let mut rows = Vec::new();
+        let mut at = parent.first_child();
+        while let Some(w) = at {
+            at = w.next_sibling();
+            if w != b { rows.push((rows.len().to_string(), w)); }
+        }
+        let start = crate::motion_run::RowPositions::capture(&parent, &rows);
+        let curve = crate::design::motion::glide_curve();
+        if shown() {
+            crate::motion_run::fade_visible(&b, true, curve);
+            start.glide(&parent, &rows);
+        } else {
+            let parent = parent.downgrade();
+            let start = std::cell::RefCell::new(Some(start));
+            crate::motion_run::run(&b, "opacity", curve, b.opacity(), 0.0, move |w, opacity| {
+                w.set_opacity(opacity.clamp(0.0, 1.0));
+                if opacity == 0.0 {
+                    w.set_visible(false);
+                    if let Some(parent) = parent.upgrade() && let Some(start) = start.take() {
+                        start.glide(&parent, &rows);
+                    }
+                }
+            });
+        }
+    });
+}
+
 pub fn helm(browser: &BrowserRef) -> gtk::Box {
     let row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     row.add_css_class("helm");
     row.set_margin_start(10);
-    let (hb, hf, hr) = prefs::with(|p| (p.hides_back(), p.hides_forward(), p.hides_reload()));
+
     let back = door("go-previous-symbolic", "Back");
     back.set_action_name(Some("win.back"));
     let fwd = door("go-next-symbolic", "Forward");
     fwd.set_action_name(Some("win.forward"));
     let reload = door("view-refresh-symbolic", "Reload");
     reload.set_action_name(Some("win.reload"));
-    back.set_visible(!hb);
-    fwd.set_visible(!hf);
-    reload.set_visible(!hr);
+    door_visibility(&back, "helm.back.hidden");
+    door_visibility(&fwd, "helm.forward.hidden");
+    door_visibility(&reload, "helm.reload.hidden");
     row.append(&back);
     row.append(&fwd);
     row.append(&reload);
