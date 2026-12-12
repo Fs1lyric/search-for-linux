@@ -309,6 +309,24 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
     // The strip's room glides with it rather than being taken at once.
     let room = Rc::new(crate::page_hold::Room::new(&bar.root));
+    // Settings.swift:644–648. The page below the strip keeps its larger size.
+    let strip = bar.root.child().unwrap().downgrade();
+    let page = Rc::downgrade(&hold);
+    prefs::watch(move |key| {
+        if key != "tabs.compact" { return; }
+        let (Some(strip), Some(page)) = (strip.upgrade(), page.upgrade()) else { return };
+        let to = crate::design::metrics::strip(prefs::with(|p| p.compact_strip()), false);
+        let from = strip.height_request() as f64;
+        let curve = strip.is_mapped().then(crate::design::motion::glide_curve).flatten();
+        if curve.is_some() {
+            let (w,h) = page.page_size();
+            page.glide("compact", (w,h+(from-to) as i32));
+        }
+        crate::motion_run::run(&strip, "compact", curve, from, to, move |s, height| {
+            s.set_height_request(height.round() as i32);
+            if height == to { page.landed("compact"); }
+        });
+    });
     column.append(&room.root);
     column.append(&paned);
     paned.set_vexpand(true);
