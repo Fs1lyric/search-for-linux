@@ -216,6 +216,21 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     paned.set_shrink_start_child(false);
     paned.set_resize_start_child(false);
     paned.set_start_child(Some(&side.root));
+    // Mirror only the split, leaving both panes' contents in reading order.
+    let split = paned.downgrade();
+    let position = move || {
+        if let Some(p) = split.upgrade() {
+            p.set_direction(if prefs::with(|x| x.side_position()) == prefs::SidebarPosition::Right {
+                gtk::TextDirection::Rtl
+            } else {
+                gtk::TextDirection::Ltr
+            });
+        }
+    };
+    position();
+    prefs::watch(move |k| {
+        if k == "sidebar.position" { position(); }
+    });
     // The page, and the side panel beside it (SidePanel.swift).
     let beside = crate::side_panel::Beside::new(&browser);
     let page_and_panel = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -339,22 +354,14 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         }
     };
     place();
-    let (pd, sd) = (paned.downgrade(), Rc::downgrade(&side));
+    let sd = Rc::downgrade(&side);
     crate::full_screen::when_it_changes({
         let place = place.clone();
         move || place()
     });
     prefs::watch(move |k| {
-        if k == "sidebar" {
+        if matches!(k, "sidebar" | "sidebar.icons") {
             place();
-        }
-        if k == "sidebar" || k == "sidebar.icons" {
-            // The column's own width is the slide's to set while it runs
-            // (slide_column); only the icons switch, which changes the width
-            // the column lands on, puts it there itself.
-            if let Some(p) = pd.upgrade().filter(|_| k == "sidebar.icons" || !sliding()) {
-                p.set_position(prefs::with(|p| p.column_width()) as i32);
-            }
             if let Some(s) = sd.upgrade() {
                 s.lay_out();
             }

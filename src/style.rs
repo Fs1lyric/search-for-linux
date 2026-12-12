@@ -164,6 +164,14 @@ window.search.edge { background: @search_ground; }
 .settings-page.on { background: none; color: @search_ink; }
 .settings-page.on .settings-page-title { font-weight: 500; }
 .settings-rail-title { font-size: 13px; font-weight: 600; color: @search_ink; margin: 14px 10px 10px 10px; }
+.setting-picture { padding: 0; border: none; box-shadow: none; background: none; font-size: 11.5px; color: @search_muted; }
+.setting-picture.picked { color: @search_ink; font-weight: 500; }
+.miniature { background: @search_wash; border-radius: 7px; margin: 3px; box-shadow: inset 0 0 0 1px @search_hairline; }
+.picked .miniature { outline: 2px solid @search_ink; outline-offset: 1px; }
+.miniature .paper { background: @search_ground; border-radius: 3px; }
+.miniature .tab-mark { background: alpha(@search_ink, 0.22); border-radius: 2px; }
+.miniature .lit-tab { background: alpha(@search_ink, 0.55); border-radius: 2px; }
+.miniature .text-line { background: alpha(@search_ink, 0.13); border-radius: 2px; }
 .settings-find { min-height: 28px; font-size: 12.5px; }
 .settings-count { font-size: 10.5px; font-weight: 500; font-feature-settings: "tnum"; color: @search_ink; background: @search_ground; border-radius: 9px; padding: 0 6px; min-height: 17px; }
 .settings-found-head { font-size: 10.5px; font-weight: 600; letter-spacing: 0.4px; color: @search_muted; background: none; border: none; box-shadow: none; padding: 0 2px; min-height: 0; }

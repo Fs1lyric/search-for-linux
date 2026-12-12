@@ -516,6 +516,54 @@ pub fn rail_title(button: &gtk::Button) -> Option<String> {
     None
 }
 
+// Settings.swift:1393–1505, Pictures and LayoutPicture.
+fn picture(title: &str, on: bool, pick: impl Fn() + 'static) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.add_css_class("setting-picture");
+    let stack = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let miniature = gtk::Fixed::new();
+    miniature.set_size_request(76, 50);
+    miniature.set_halign(gtk::Align::Center);
+    miniature.add_css_class("miniature");
+    if on {
+        button.add_css_class("picked");
+    }
+    button.update_state(&[gtk::accessible::State::Selected(Some(on))]);
+    let block = |x: i32, y: i32, w, h, class| {
+        let rect = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        rect.set_size_request(w, h);
+        rect.add_css_class(class);
+        miniature.put(&rect, x as f64, y as f64);
+    };
+    let (x, y, width) = match title {
+        "Top" => (5, 13, 66),
+        "Right" => (5, 5, 44),
+        "Icons only" => (17, 5, 54),
+        _ => (27, 5, 44),
+    };
+    block(x, y, width, 45-y, "paper");
+    for (i, w) in [22,30,26].into_iter().enumerate() {
+        block(x+5, y+5+i as i32*5, w, 3, "text-line");
+    }
+    for i in 0..3 {
+        let class = if i == 0 { "lit-tab" } else { "tab-mark" };
+        if title != "Right" {
+            let (x,y) = if title == "Icons only" { (7,5+i*4) } else { (5+i*4,5) };
+            block(x,y,3,3,"tab-mark");
+        }
+        match title {
+            "Top" => block(20+i*17,5,if i==2 {10} else {14},4,class),
+            "Icons only" => block(6,19+i*9,6,6,class),
+            _ => block(if title=="Right" {53} else {5},11+i*7,if i==2 {12} else {16},4,class),
+        }
+    }
+    stack.append(&miniature);
+    stack.append(&gtk::Label::new(Some(title)));
+    button.set_child(Some(&stack));
+    button.connect_clicked(move |_| pick());
+    button
+}
+
 /// One row: its title, what it says under, and the switch, menu or button
 /// at the end.
 fn line(
@@ -523,7 +571,18 @@ fn line(
     browser: &crate::browser::BrowserRef,
     redraw: impl Fn() + Clone + 'static,
 ) -> gtk::Box {
-    let control: Option<gtk::Widget> = if row.switch {
+    let control: Option<gtk::Widget> = if row.id == "tabs.layout" {
+        use settings::TabsLayout::*;
+        let pictures = gtk::Box::new(gtk::Orientation::Horizontal, 14);
+        for (layout, title) in [(Top,"Top"), (Left,"Left"), (Right,"Right"), (Icons,"Icons only")] {
+            let again = redraw.clone();
+            pictures.append(&picture(title, settings::tabs_layout() == layout, move || {
+                settings::set_tabs_layout(layout);
+                again();
+            }));
+        }
+        return wide_line(row, pictures.upcast(), None);
+    } else if row.switch {
         match prefs::with(|p| p.bool_by_key(&row.id)) {
             Some(on) => {
                 // Upstream's own Switch: an ink capsule whose knob settles
