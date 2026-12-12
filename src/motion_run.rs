@@ -443,7 +443,12 @@ impl RowPositions {
         self.move_rows(parent, rows, crate::design::motion::glide_curve());
     }
 
-    fn move_rows(self, parent: &impl IsA<gtk::Widget>, rows: &[(String, gtk::Widget)], curve: Option<Curve>) {
+    fn move_rows(
+        self,
+        parent: &impl IsA<gtk::Widget>,
+        rows: &[(String, gtk::Widget)],
+        curve: Option<Curve>,
+    ) {
         if self.0.is_empty() {
             return;
         }

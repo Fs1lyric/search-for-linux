@@ -27,7 +27,11 @@ pub fn focus_find(stage: &gtk::Overlay) -> bool {
     FIELDS.with(|f| {
         let mut f = f.borrow_mut();
         f.retain(|w| w.upgrade().is_some());
-        match f.iter().filter_map(|w| w.upgrade()).find(|e| e.is_mapped() && e.root() == stage.root()) {
+        match f
+            .iter()
+            .filter_map(|w| w.upgrade())
+            .find(|e| e.is_mapped() && e.root() == stage.root())
+        {
             Some(e) => {
                 e.grab_focus();
                 true
@@ -216,7 +220,11 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
         Rc::new(move || {
             let here = showing.borrow().clone();
             let typed = query.borrow().trim().to_string();
-            let hits = if typed.is_empty() { Vec::new() } else { settings::find(&typed) };
+            let hits = if typed.is_empty() {
+                Vec::new()
+            } else {
+                settings::find(&typed)
+            };
             let per_page = settings::counts(&hits);
             for (id, b) in buttons.borrow().iter() {
                 if *id == here && typed.is_empty() {
@@ -225,7 +233,11 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                     b.remove_css_class("on");
                 }
                 let n = per_page.get(id).copied().unwrap_or(0);
-                b.set_opacity(if !typed.is_empty() && n == 0 { 0.4 } else { 1.0 });
+                b.set_opacity(if !typed.is_empty() && n == 0 {
+                    0.4
+                } else {
+                    1.0
+                });
             }
             for (id, label) in counts.borrow().iter() {
                 let n = per_page.get(id).copied().unwrap_or(0);
@@ -336,7 +348,8 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
 
 // Settings.swift:416–422. SettingsIndex.find already orders by page and group.
 fn result_groups(hits: &[settings::Hit]) -> (Vec<Vec<&settings::Hit>>, Vec<&settings::Hit>) {
-    let (found, always): (Vec<&settings::Hit>, Vec<&settings::Hit>) = hits.iter().partition(|h| !h.note);
+    let (found, always): (Vec<&settings::Hit>, Vec<&settings::Hit>) =
+        hits.iter().partition(|h| !h.note);
     let mut groups: Vec<Vec<&settings::Hit>> = Vec::new();
     for h in found {
         match groups.last_mut() {
@@ -400,7 +413,10 @@ fn results(
         head.set_margin_top(if first { 0 } else { 18 });
         head.set_margin_bottom(8);
         first = false;
-        let (page, light_id) = (lead.page.clone(), (!lead.find_only).then(|| lead.id.clone()));
+        let (page, light_id) = (
+            lead.page.clone(),
+            (!lead.find_only).then(|| lead.id.clone()),
+        );
         let (buttons, lit) = (buttons.clone(), lit.clone());
         head.connect_clicked(move |_| {
             *lit.borrow_mut() = light_id.clone();
@@ -451,7 +467,9 @@ fn light(row: &gtk::Box, held: &gtk::ScrolledWindow) {
         if r.height() == 0 {
             return gtk::glib::ControlFlow::Continue;
         }
-        let Some(inside) = held.child() else { return gtk::glib::ControlFlow::Break };
+        let Some(inside) = held.child() else {
+            return gtk::glib::ControlFlow::Break;
+        };
         if let Some(p) = r.compute_point(&inside, &gtk::graphene::Point::zero()) {
             let adj = held.vadjustment();
             let want = (f64::from(p.y()) - adj.page_size() / 3.0).max(0.0);
@@ -470,7 +488,10 @@ fn light(row: &gtk::Box, held: &gtk::ScrolledWindow) {
 /// The ⓘ beside a row's title and what it opens under the row's line,
 /// fading in and out on Motion.quick (SettingRow's `more`).
 fn more(line: &gtk::Box, title: &str, more: &str) {
-    let Some(words) = line.first_child().and_then(|w| w.downcast::<gtk::Box>().ok()) else {
+    let Some(words) = line
+        .first_child()
+        .and_then(|w| w.downcast::<gtk::Box>().ok())
+    else {
         return;
     };
     let Some(t) = words.first_child() else { return };
@@ -481,7 +502,9 @@ fn more(line: &gtk::Box, title: &str, more: &str) {
     info.add_css_class("settings-more");
     info.set_valign(gtk::Align::Center);
     info.set_tooltip_text(Some(more));
-    info.update_property(&[gtk::accessible::Property::Label(&format!("More about {title}"))]);
+    info.update_property(&[gtk::accessible::Property::Label(&format!(
+        "More about {title}"
+    ))]);
     top.append(&info);
     words.prepend(&top);
     let text = gtk::Label::new(Some(more));
@@ -543,27 +566,39 @@ fn picture(title: &str, on: bool, pick: impl Fn() + 'static) -> gtk::Button {
     };
     let card = matches!(title, "As a card" | "Edge to edge");
     if title == "Edge to edge" {
-        block(0,0,76,50,"paper");
-        block(22,0,1,50,"text-line");
+        block(0, 0, 76, 50, "paper");
+        block(22, 0, 1, 50, "text-line");
     } else {
-        block(x, y, width, 45-y, "paper");
+        block(x, y, width, 45 - y, "paper");
     }
     if !card {
-    for (i, w) in [22,30,26].into_iter().enumerate() {
-        block(x+5, y+5+i as i32*5, w, 3, "text-line");
-    }
+        for (i, w) in [22, 30, 26].into_iter().enumerate() {
+            block(x + 5, y + 5 + i as i32 * 5, w, 3, "text-line");
+        }
     }
     for i in 0..3 {
         let class = if i == 0 { "lit-tab" } else { "tab-mark" };
         if !card && title != "Right" {
-            let (x,y) = if title == "Icons only" { (7,5+i*4) } else { (5+i*4,5) };
-            block(x,y,3,3,"tab-mark");
+            let (x, y) = if title == "Icons only" {
+                (7, 5 + i * 4)
+            } else {
+                (5 + i * 4, 5)
+            };
+            block(x, y, 3, 3, "tab-mark");
         }
         match title {
-            "As a card" | "Edge to edge" => block(5,8+i*7,if i==2 {11} else {15},4,class),
-            "Top" => block(20+i*17,5,if i==2 {10} else {14},4,class),
-            "Icons only" => block(6,19+i*9,6,6,class),
-            _ => block(if title=="Right" {53} else {5},11+i*7,if i==2 {12} else {16},4,class),
+            "As a card" | "Edge to edge" => {
+                block(5, 8 + i * 7, if i == 2 { 11 } else { 15 }, 4, class)
+            }
+            "Top" => block(20 + i * 17, 5, if i == 2 { 10 } else { 14 }, 4, class),
+            "Icons only" => block(6, 19 + i * 9, 6, 6, class),
+            _ => block(
+                if title == "Right" { 53 } else { 5 },
+                11 + i * 7,
+                if i == 2 { 12 } else { 16 },
+                4,
+                class,
+            ),
         }
     }
     stack.append(&miniature);
@@ -597,36 +632,57 @@ fn line(
     let control: Option<gtk::Widget> = if row.id == "tabs.layout" {
         use settings::TabsLayout::*;
         let pictures = gtk::Box::new(gtk::Orientation::Horizontal, 14);
-        for (layout, title) in [(Top,"Top"), (Left,"Left"), (Right,"Right"), (Icons,"Icons only")] {
+        for (layout, title) in [
+            (Top, "Top"),
+            (Left, "Left"),
+            (Right, "Right"),
+            (Icons, "Icons only"),
+        ] {
             let again = redraw.clone();
-            pictures.append(&picture(title, settings::tabs_layout() == layout, move || {
-                settings::set_tabs_layout(layout);
-                again();
-            }));
+            pictures.append(&picture(
+                title,
+                settings::tabs_layout() == layout,
+                move || {
+                    settings::set_tabs_layout(layout);
+                    again();
+                },
+            ));
         }
         return wide_line(row, pictures.upcast(), None);
     } else if row.id == "layout.cards" {
         let pictures = gtk::Box::new(gtk::Orientation::Horizontal, 14);
         for (card, title) in [(true, "As a card"), (false, "Edge to edge")] {
             let again = redraw.clone();
-            pictures.append(&picture(title, prefs::with(|p| p.cards()) == card, move || {
-                prefs::with(|p| p.set_cards(card));
-                again();
-            }));
+            pictures.append(&picture(
+                title,
+                prefs::with(|p| p.cards()) == card,
+                move || {
+                    prefs::with(|p| p.set_cards(card));
+                    again();
+                },
+            ));
         }
         return wide_line(row, pictures.upcast(), None);
     } else if row.id == "helm.shown" {
-        return wide_line(row, ticks(&[
-            ("Back", "helm.back.hidden"),
-            ("Forward", "helm.forward.hidden"),
-            ("Reload", "helm.reload.hidden"),
-        ]), None);
+        return wide_line(
+            row,
+            ticks(&[
+                ("Back", "helm.back.hidden"),
+                ("Forward", "helm.forward.hidden"),
+                ("Reload", "helm.reload.hidden"),
+            ]),
+            None,
+        );
     } else if row.id == "foot.shown" {
-        return wide_line(row, ticks(&[
-            ("Extensions", "foot.extensions.hidden"),
-            ("Bookmarks", "foot.bookmarks.hidden"),
-            ("Profile", "foot.profile.hidden"),
-        ]), None);
+        return wide_line(
+            row,
+            ticks(&[
+                ("Extensions", "foot.extensions.hidden"),
+                ("Bookmarks", "foot.bookmarks.hidden"),
+                ("Profile", "foot.profile.hidden"),
+            ]),
+            None,
+        );
     } else if row.id == "arc.setup" {
         let undo = settings::like_arc_undoable();
         if !undo && settings::looks_like_arc() {
@@ -785,11 +841,23 @@ mod tests {
             let hits = crate::settings::find(query);
             let (groups, notes) = super::result_groups(&hits);
             let ids = groups.iter().flatten().map(|h| &h.id).collect::<Vec<_>>();
-            assert_eq!(ids, hits.iter().filter(|h| !h.note).map(|h| &h.id).collect::<Vec<_>>());
+            assert_eq!(
+                ids,
+                hits.iter()
+                    .filter(|h| !h.note)
+                    .map(|h| &h.id)
+                    .collect::<Vec<_>>()
+            );
             assert_eq!(notes.len(), hits.iter().filter(|h| h.note).count());
-            assert!(groups.iter().all(|g| !g.is_empty() && g.iter().all(|h| h.group == g[0].group)));
+            assert!(
+                groups
+                    .iter()
+                    .all(|g| !g.is_empty() && g.iter().all(|h| h.group == g[0].group))
+            );
             assert!(groups.windows(2).all(|w| w[0][0].group != w[1][0].group));
-            if query.trim().is_empty() { assert!(groups.is_empty() && notes.is_empty()); }
+            if query.trim().is_empty() {
+                assert!(groups.is_empty() && notes.is_empty());
+            }
         }
     }
     #[test]
@@ -815,14 +883,31 @@ mod section_navigation_tests {
     fn chrome_controls_are_present() {
         crate::move_picked::tests::on_webkit(|| {
             let browser = crate::browser::Browser::new("test-controls");
-            for (id, count) in [("tabs.layout",4), ("layout.cards",2), ("helm.shown",3), ("foot.shown",3), ("arc.setup",1)] {
-                let row = settings::Row { id:id.into(), title:id.into(), detail:String::new(), switch:false, more:None };
+            for (id, count) in [
+                ("tabs.layout", 4),
+                ("layout.cards", 2),
+                ("helm.shown", 3),
+                ("foot.shown", 3),
+                ("arc.setup", 1),
+            ] {
+                let row = settings::Row {
+                    id: id.into(),
+                    title: id.into(),
+                    detail: String::new(),
+                    switch: false,
+                    more: None,
+                };
                 let widget = line(&row, &browser, || {});
                 fn controls(w: &gtk::Widget) -> usize {
-                    if w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() { return 1; }
+                    if w.is::<gtk::Button>() || w.is::<gtk::CheckButton>() {
+                        return 1;
+                    }
                     let mut n = 0;
                     let mut child = w.first_child();
-                    while let Some(c) = child { n += controls(&c); child = c.next_sibling(); }
+                    while let Some(c) = child {
+                        n += controls(&c);
+                        child = c.next_sibling();
+                    }
                     n
                 }
                 assert_eq!(controls(widget.upcast_ref()), count, "{id}");
@@ -843,8 +928,15 @@ mod section_navigation_tests {
             // rows is its child, the rows are over it.
             let nav = panel.first_child().unwrap().last_child().unwrap();
             let title = nav.first_child().unwrap();
-            assert_eq!(title.downcast_ref::<gtk::Label>().unwrap().text(), "Settings");
-            let find = title.next_sibling().unwrap().downcast::<gtk::Overlay>().unwrap();
+            assert_eq!(
+                title.downcast_ref::<gtk::Label>().unwrap().text(),
+                "Settings"
+            );
+            let find = title
+                .next_sibling()
+                .unwrap()
+                .downcast::<gtk::Overlay>()
+                .unwrap();
             assert!(find.child().unwrap().is::<gtk::SearchEntry>());
             let mut child = find.next_sibling();
             while let Some(widget) = child {

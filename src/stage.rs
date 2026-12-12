@@ -29,7 +29,9 @@ pub fn door_visibility(button: &impl IsA<gtk::Widget>, key: &'static str) {
     button.set_visible(shown());
     let weak = button.downgrade();
     prefs::watch(move |k| {
-        if k != key { return; }
+        if k != key {
+            return;
+        }
         let Some(b) = weak.upgrade() else { return };
         let Some(parent) = b.parent().filter(|p| p.is_mapped()) else {
             b.set_visible(shown());
@@ -40,7 +42,9 @@ pub fn door_visibility(button: &impl IsA<gtk::Widget>, key: &'static str) {
         let mut at = parent.first_child();
         while let Some(w) = at {
             at = w.next_sibling();
-            if w != b { rows.push((rows.len().to_string(), w)); }
+            if w != b {
+                rows.push((rows.len().to_string(), w));
+            }
         }
         let start = crate::motion_run::RowPositions::capture(&parent, &rows);
         let curve = crate::design::motion::glide_curve();
@@ -54,7 +58,9 @@ pub fn door_visibility(button: &impl IsA<gtk::Widget>, key: &'static str) {
                 w.set_opacity(opacity.clamp(0.0, 1.0));
                 if opacity == 0.0 {
                     w.set_visible(false);
-                    if let Some(parent) = parent.upgrade() && let Some(start) = start.take() {
+                    if let Some(parent) = parent.upgrade()
+                        && let Some(start) = start.take()
+                    {
                         start.glide(&parent, &rows);
                     }
                 }
@@ -280,22 +286,27 @@ impl Stage {
             0
         };
         let line = self.line.clone();
-        crate::motion_run::run(&self.card, "cards", crate::design::motion::glide_curve(),
-            self.card.margin_top() as f64, gap as f64, move |card, value| {
+        crate::motion_run::run(
+            &self.card,
+            "cards",
+            crate::design::motion::glide_curve(),
+            self.card.margin_top() as f64,
+            gap as f64,
+            move |card, value| {
                 let gap = value.round().max(0.0) as i32;
                 card.set_margin_top(gap);
                 card.set_margin_bottom(gap);
                 card.set_margin_end(gap);
                 line.set_margin_top(gap);
                 line.set_margin_end(gap);
-            });
+            },
+        );
         self.card.set_margin_start(0);
         if cards {
             self.card.add_css_class("on");
         } else {
             self.card.remove_css_class("on");
         }
-
     }
 
     /// What Browser.announce last said, or nothing.

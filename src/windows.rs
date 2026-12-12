@@ -220,16 +220,20 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let split = paned.downgrade();
     let position = move || {
         if let Some(p) = split.upgrade() {
-            p.set_direction(if prefs::with(|x| x.side_position()) == prefs::SidebarPosition::Right {
-                gtk::TextDirection::Rtl
-            } else {
-                gtk::TextDirection::Ltr
-            });
+            p.set_direction(
+                if prefs::with(|x| x.side_position()) == prefs::SidebarPosition::Right {
+                    gtk::TextDirection::Rtl
+                } else {
+                    gtk::TextDirection::Ltr
+                },
+            );
         }
     };
     position();
     prefs::watch(move |k| {
-        if k == "sidebar.position" { position(); }
+        if k == "sidebar.position" {
+            position();
+        }
     });
     // The page, and the side panel beside it (SidePanel.swift).
     let beside = crate::side_panel::Beside::new(&browser);
@@ -321,18 +325,27 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     let strip = bar.root.child().unwrap().downgrade();
     let page = Rc::downgrade(&hold);
     prefs::watch(move |key| {
-        if key != "tabs.compact" { return; }
-        let (Some(strip), Some(page)) = (strip.upgrade(), page.upgrade()) else { return };
+        if key != "tabs.compact" {
+            return;
+        }
+        let (Some(strip), Some(page)) = (strip.upgrade(), page.upgrade()) else {
+            return;
+        };
         let to = crate::design::metrics::strip(prefs::with(|p| p.compact_strip()), false);
         let from = strip.height_request() as f64;
-        let curve = strip.is_mapped().then(crate::design::motion::glide_curve).flatten();
+        let curve = strip
+            .is_mapped()
+            .then(crate::design::motion::glide_curve)
+            .flatten();
         if curve.is_some() {
-            let (w,h) = page.page_size();
-            page.glide("compact", (w,h+(from-to) as i32));
+            let (w, h) = page.page_size();
+            page.glide("compact", (w, h + (from - to) as i32));
         }
         crate::motion_run::run(&strip, "compact", curve, from, to, move |s, height| {
             s.set_height_request(height.round() as i32);
-            if height == to { page.landed("compact"); }
+            if height == to {
+                page.landed("compact");
+            }
         });
     });
     column.append(&room.root);
@@ -386,7 +399,10 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
         move || place()
     });
     prefs::watch(move |k| {
-        if matches!(k, "sidebar" | "sidebar.icons" | "sidebar.narrowIcons" | "sidebar.narrowed") {
+        if matches!(
+            k,
+            "sidebar" | "sidebar.icons" | "sidebar.narrowIcons" | "sidebar.narrowed"
+        ) {
             place();
             if let Some(s) = sd.upgrade() {
                 s.lay_out();

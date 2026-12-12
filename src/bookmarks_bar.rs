@@ -198,9 +198,16 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
                 && !crate::windows::of(browser)
                     .is_some_and(|w| crate::full_screen::immersed(&w.window));
             if glide {
-                crate::windows::glide_strip(&room, root.upcast_ref(), shown,
-                    crate::design::motion::glide_curve(), || {});
-                if !shown { return; }
+                crate::windows::glide_strip(
+                    &room,
+                    root.upcast_ref(),
+                    shown,
+                    crate::design::motion::glide_curve(),
+                    || {},
+                );
+                if !shown {
+                    return;
+                }
             } else if room.fraction().is_none() {
                 root.set_visible(shown);
             } else if !shown {
@@ -488,9 +495,16 @@ pub fn side_bookmarks(browser: &BrowserRef) -> gtk::Widget {
         move |browser: &BrowserRef, glide: bool| {
             let shown = crate::prefs::with(|p| p.side_bookmarks());
             if glide {
-                crate::windows::glide_strip(&room, root.upcast_ref(), shown,
-                    crate::design::motion::glide_curve(), || {});
-                if !shown { return; }
+                crate::windows::glide_strip(
+                    &room,
+                    root.upcast_ref(),
+                    shown,
+                    crate::design::motion::glide_curve(),
+                    || {},
+                );
+                if !shown {
+                    return;
+                }
             } else if room.fraction().is_none() {
                 root.set_visible(shown);
             } else if !shown {
