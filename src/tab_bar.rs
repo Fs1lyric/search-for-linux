@@ -61,6 +61,19 @@ impl TabBar {
             browser: browser.clone(),
             laid_out_in: std::cell::Cell::new(0),
         });
+        // Settings.swift:740–745. Only the active tab exchanges its title
+        // for the site. Rebuild also applies AtRest's warning and fit rules.
+        let weak = Rc::downgrade(&bar);
+        prefs::watch(move |key| {
+            if key != "tabs.address" { return; }
+            let Some(view) = weak.upgrade() else { return };
+            view.rebuild();
+            let Some(tab) = view.browser.active() else { return };
+            if let Some((_, row)) = view.tabs.borrow().iter().find(|(id,_)| *id == tab.id) {
+                crate::motion_run::run(row, "address", crate::design::motion::glide_curve(),
+                    0.0, 1.0, |row, opacity| row.set_opacity(opacity.clamp(0.0, 1.0)));
+            }
+        });
         let w = Rc::downgrade(&bar);
         bar.row.connect_notify_local(Some("width"), move |row, _| {
             if let Some(b) = w.upgrade()

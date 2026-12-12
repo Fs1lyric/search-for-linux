@@ -519,6 +519,19 @@ impl Side {
                 if let Some(s) = weak.upgrade() { s.place_doors(); }
             }
         });
+        // Settings.swift:740–745. Only the active tab exchanges its title
+        // for the site. Rebuild also applies AtRest's warning and fit rules.
+        let weak = Rc::downgrade(&side);
+        prefs::watch(move |key| {
+            if key != "tabs.address" { return; }
+            let Some(view) = weak.upgrade() else { return };
+            view.rebuild();
+            let Some(tab) = view.browser.active() else { return };
+            if let Some((_, row)) = view.rows.borrow().iter().find(|(id,_)| *id == tab.id) {
+                crate::motion_run::run(row, "address", crate::design::motion::glide_curve(),
+                    0.0, 1.0, |row, opacity| row.set_opacity(opacity.clamp(0.0, 1.0)));
+            }
+        });
         // One button per space turned on or off: the dot or the buttons.
         let weak = Rc::downgrade(&side);
         crate::prefs::watch(move |k| {
