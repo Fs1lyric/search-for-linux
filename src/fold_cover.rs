@@ -108,20 +108,48 @@ fn when_resized(
     let Some(first) = pages.first().cloned() else {
         return;
     };
+    use std::{cell::RefCell, rc::Rc};
     let started = std::time::Instant::now();
-    let then = std::cell::RefCell::new(Some(then));
-    first.add_tick_callback(move |_, _| {
-        let changed = pages.iter().zip(&sizes).any(|(p, s)| size(p) != *s);
-        if changed {
+    let then = Rc::new(RefCell::new(Some(then)));
+    // Looked at once the frame's layout has run (Fold.swift covers as the
+    // page's frame changes): a tick comes before layout, so a page grown in
+    // this frame was painted bare once before its cover came, a bar of the
+    // web view's own ground for a frame. GDK lays the frame out again when
+    // the covers are added from here, so they are in the same paint.
+    let check: Rc<dyn Fn() -> bool> = {
+        let (pages, sizes, then) = (pages.clone(), sizes.clone(), then.clone());
+        Rc::new(move || {
+            if !pages.iter().zip(&sizes).any(|(p, s)| size(p) != *s) {
+                return false;
+            }
             if let Some(then) = then.borrow_mut().take() {
                 then(pages.clone(), sizes.clone());
             }
-            return gtk::glib::ControlFlow::Break;
+            true
+        })
+    };
+    let laid_out: Rc<RefCell<Option<(gtk::gdk::FrameClock, gtk::glib::SignalHandlerId)>>> =
+        Rc::new(RefCell::new(None));
+    if let Some(clock) = first.frame_clock() {
+        let (check, laid_out_in) = (check.clone(), laid_out.clone());
+        let id = clock.connect_layout(move |clock| {
+            if check() {
+                if let Some((_, id)) = laid_out_in.borrow_mut().take() {
+                    clock.disconnect(id);
+                }
+            }
+        });
+        *laid_out.borrow_mut() = Some((clock, id));
+    }
+    first.add_tick_callback(move |_, _| {
+        let done = then.borrow().is_none() || check() || started.elapsed() > until;
+        if !done {
+            return gtk::glib::ControlFlow::Continue;
         }
-        if started.elapsed() > until {
-            return gtk::glib::ControlFlow::Break;
+        if let Some((clock, id)) = laid_out.borrow_mut().take() {
+            clock.disconnect(id);
         }
-        gtk::glib::ControlFlow::Continue
+        gtk::glib::ControlFlow::Break
     });
 }
 
