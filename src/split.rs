@@ -493,7 +493,9 @@ impl Browser {
             .tabs
             .borrow()
             .iter()
-            .filter(|t| t.id != blank && !pair.contains(&t.id) && !t.is_blank() && t.shy == empty.shy)
+            .filter(|t| {
+                t.id != blank && !pair.contains(&t.id) && !t.is_blank() && t.shy == empty.shy
+            })
             .cloned()
             .collect();
         list.sort_by(|a, b| b.touched.get().total_cmp(&a.touched.get()));
@@ -505,8 +507,12 @@ impl Browser {
     /// page in front is an empty half and `id` isn't already beside it
     /// (Browser.take / submit's empty-page-of-a-pair case).
     pub fn fills_pair(&self, id: &str) -> bool {
-        let Some(blank) = self.active() else { return false };
-        let Some(tab) = self.tab(id) else { return false };
+        let Some(blank) = self.active() else {
+            return false;
+        };
+        let Some(tab) = self.tab(id) else {
+            return false;
+        };
         let Some(pair) = self.split_for(&blank.id) else {
             return false;
         };
@@ -520,7 +526,9 @@ impl Browser {
         let (Some(empty), Some(tab)) = (self.tab(blank), self.tab(with)) else {
             return;
         };
-        let Some(pair) = self.split_for(blank) else { return };
+        let Some(pair) = self.split_for(blank) else {
+            return;
+        };
         if !empty.is_blank() || with == blank || pair.contains(with) || tab.shy != empty.shy {
             return;
         }
@@ -812,7 +820,11 @@ pub fn drop_layer(
         let drag = tab_drag::shared();
         let me = std::rc::Rc::as_ptr(&b) as usize;
         let preview = drag.preview.borrow().clone().filter(|p| p.browser == me);
-        let over = drag.over.borrow().clone().filter(|o| o.browser == me && preview.is_none());
+        let over = drag
+            .over
+            .borrow()
+            .clone()
+            .filter(|o| o.browser == me && preview.is_none());
         let state = (preview.clone(), over.clone());
         if *previous.borrow() == state {
             return;
@@ -820,13 +832,21 @@ pub fn drop_layer(
         *previous.borrow_mut() = state;
         if let Some(old) = active.take() {
             let weak_layer = layer.downgrade();
-            crate::motion_run::run(&old, "opacity", crate::design::motion::quick_curve(),
-                old.opacity(), 0.0, move |widget, value| {
+            crate::motion_run::run(
+                &old,
+                "opacity",
+                crate::design::motion::quick_curve(),
+                old.opacity(),
+                0.0,
+                move |widget, value| {
                     widget.set_opacity(value);
-                    if value == 0.0 && let Some(layer) = weak_layer.upgrade() {
+                    if value == 0.0
+                        && let Some(layer) = weak_layer.upgrade()
+                    {
                         layer.remove(widget);
                     }
-                });
+                },
+            );
         }
         let show = |widget: &gtk::Box, x, y| {
             widget.set_opacity(0.0);
@@ -1012,7 +1032,10 @@ mod tests {
     fn empty_half(world: &str) -> (crate::browser::BrowserRef, Vec<crate::tab::TabRef>, String) {
         let b = crate::browser::Browser::new(world);
         let mut made = vec![];
-        let titles: Vec<String> = (1..=8).map(|n| format!("Page {n}")).chain(["Notes".into()]).collect();
+        let titles: Vec<String> = (1..=8)
+            .map(|n| format!("Page {n}"))
+            .chain(["Notes".into()])
+            .collect();
         for (n, title) in titles.iter().enumerate() {
             let t = crate::tab::Tab::new(false, world);
             t.restore(&format!("https://example.invalid/{}", n + 1), title, None);
@@ -1033,7 +1056,11 @@ mod tests {
     fn an_empty_half_lists_six_open_tabs() {
         crate::move_picked::tests::on_webkit(|| {
             let (b, made, blank) = empty_half("test-empty-half-list");
-            let list: Vec<String> = b.open_tabs_for(&blank).iter().map(|t| t.id.clone()).collect();
+            let list: Vec<String> = b
+                .open_tabs_for(&blank)
+                .iter()
+                .map(|t| t.id.clone())
+                .collect();
             assert_eq!(list.len(), 6, "six at most");
             assert!(!list.contains(&made[0].id), "already beside it");
             assert_eq!(list[0], made[1].id, "looked at last, first");
@@ -1041,7 +1068,10 @@ mod tests {
             b.split_key();
             let lone = crate::tab::Tab::new(false, "test-empty-half-list");
             b.tabs.borrow_mut().push(lone.clone());
-            assert!(b.open_tabs_for(&lone.id).is_empty(), "not in a pair, nothing");
+            assert!(
+                b.open_tabs_for(&lone.id).is_empty(),
+                "not in a pair, nothing"
+            );
         });
     }
 
@@ -1053,7 +1083,11 @@ mod tests {
             let (b, made, blank) = empty_half("test-empty-half-fill");
             let offers = crate::omnibox::place_offers(&b, "notes").0;
             let first = offers.first().expect("an offer");
-            assert_eq!(first.tab.as_deref(), Some(made[8].id.as_str()), "the open tab first");
+            assert_eq!(
+                first.tab.as_deref(),
+                Some(made[8].id.as_str()),
+                "the open tab first"
+            );
             assert_eq!(offers.iter().filter(|o| o.url == first.url).count(), 1);
             assert!(b.fills_pair(&made[8].id), "from the empty half it fills");
             b.fill(&blank, &made[8].id);
@@ -1072,7 +1106,11 @@ mod tests {
         crate::move_picked::tests::on_webkit(|| {
             let (b, made, _) = empty_half("test-empty-half-own");
             let offers = crate::omnibox::place_offers(&b, "page 1").0;
-            assert!(!offers.iter().any(|o| o.tab.as_deref() == Some(made[0].id.as_str())));
+            assert!(
+                !offers
+                    .iter()
+                    .any(|o| o.tab.as_deref() == Some(made[0].id.as_str()))
+            );
         });
     }
 }

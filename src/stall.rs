@@ -139,7 +139,11 @@ mod tests {
     fn a_stall_is_written_once_until_it_is_over() {
         assert_eq!(judge(100, false), (false, false), "beating");
         assert_eq!(judge(2500, false), (true, true), "quiet: written");
-        assert_eq!(judge(4000, true), (false, true), "the same stall, not again");
+        assert_eq!(
+            judge(4000, true),
+            (false, true),
+            "the same stall, not again"
+        );
         assert_eq!(judge(1500, true), (false, true), "not over yet");
         assert_eq!(judge(200, true), (false, false), "over");
         assert_eq!(judge(2100, false), (true, true), "the next one is written");

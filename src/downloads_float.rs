@@ -459,7 +459,11 @@ mod tests {
         // Nothing coming in, the button out of the row: away.
         assert_eq!(pulse_shape(false, false), (1.35, 0.3 * 0.4, 0.3 * 0.6));
         assert_eq!(pulse_shape(false, true), (1.35, 0.16 * 0.4, 0.16 * 0.6));
-        assert_eq!(pulse_shape(true, false).0, 1.0, "no swell with Reduce animations on");
+        assert_eq!(
+            pulse_shape(true, false).0,
+            1.0,
+            "no swell with Reduce animations on"
+        );
         assert!(!shows(false));
         // ⇧⌘J with nothing coming in: the card needs a button to hang from.
         assert!(shows(true));

@@ -265,7 +265,11 @@ impl Omnibox {
         let over = on && self.browser.active().is_some_and(|t| !t.is_blank());
         if over {
             let hides = crate::prefs::with(|p| p.field_hides_page());
-            self.cover.set_css_classes(if hides { &["field-cover", "hides"] } else { &["field-cover"] });
+            self.cover.set_css_classes(if hides {
+                &["field-cover", "hides"]
+            } else {
+                &["field-cover"]
+            });
         }
         crate::motion_run::fade_visible(
             &self.cover,
@@ -398,9 +402,13 @@ impl Omnibox {
         // the empty page of a pair, the open tabs stand there instead
         // (SplitView's OpenTabsUntilTyped).
         if needle.is_empty() {
-            let recent = self.browser.for_new_tab.get()
-                && crate::prefs::with(|p| p.recent_in_new_tab());
-            let offers = if recent { self.browser.recent_places() } else { vec![] };
+            let recent =
+                self.browser.for_new_tab.get() && crate::prefs::with(|p| p.recent_in_new_tab());
+            let offers = if recent {
+                self.browser.recent_places()
+            } else {
+                vec![]
+            };
             *self.browser.site_offer.borrow_mut() = None;
             self.picked.set(-1);
             while let Some(r) = self.list.first_child() {
@@ -463,12 +471,12 @@ impl Omnibox {
         }
         let Some(site) = self.browser.site_chip.borrow().clone() else {
             crate::motion_run::show_scaled(
-            &self.chip,
-            false,
-            0.9,
-            crate::motion_run::Anchor::Leading,
-            crate::design::motion::quick_curve(),
-        );
+                &self.chip,
+                false,
+                0.9,
+                crate::motion_run::Anchor::Leading,
+                crate::design::motion::quick_curve(),
+            );
             return;
         };
         crate::motion_run::show_scaled(
@@ -542,12 +550,12 @@ impl Omnibox {
             self.list.append(&row(s));
         }
         crate::motion_run::show_scaled(
-                &self.list_card,
-                !offers.is_empty() || self.site_row.is_visible(),
-                0.97,
-                crate::motion_run::Anchor::Center,
-                crate::design::motion::quick_curve(),
-            );
+            &self.list_card,
+            !offers.is_empty() || self.site_row.is_visible(),
+            0.97,
+            crate::motion_run::Anchor::Center,
+            crate::design::motion::quick_curve(),
+        );
     }
 
     /// Browser.askEngine: the engine's words under the field's own rows; until
@@ -777,7 +785,8 @@ impl Omnibox {
         }
         *self.ending.borrow_mut() = None;
         if let Some(url) = self.browser.destination(&text) {
-            self.browser.commit_to(&url, crate::address::url(&text).is_some());
+            self.browser
+                .commit_to(&url, crate::address::url(&text).is_some());
         } else {
             crate::motion_run::shake(&self.entry);
         }

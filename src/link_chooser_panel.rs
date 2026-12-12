@@ -542,7 +542,6 @@ fn open_in(url: &str, space: &str) -> bool {
     true
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -561,10 +560,18 @@ mod tests {
             };
             let was = crate::prefs::with(|p| p.uses_spaces());
             crate::prefs::with(|p| p.set_uses_spaces(true));
-            let got = crate::windows::window_showing_among(&space, &front, &[front.clone(), there.clone()]);
+            let got = crate::windows::window_showing_among(
+                &space,
+                &front,
+                &[front.clone(), there.clone()],
+            );
             crate::prefs::with(|p| p.set_uses_spaces(was));
             assert!(got.is_some_and(|b| std::rc::Rc::ptr_eq(&b, &there)));
-            assert_eq!(*front.space.borrow(), "test-chooser-front", "the front window didn't move");
+            assert_eq!(
+                *front.space.borrow(),
+                "test-chooser-front",
+                "the front window didn't move"
+            );
         });
     }
 

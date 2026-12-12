@@ -109,7 +109,9 @@ mod tests {
             let told = Rc::new(RefCell::new(vec![]));
             let t = told.clone();
             let titles: Vec<String> = ["Icons", "Letters", "Both"].map(String::from).to_vec();
-            let w = segmented("test.seg", &titles, 0, false, move |i| t.borrow_mut().push(i));
+            let w = segmented("test.seg", &titles, 0, false, move |i| {
+                t.borrow_mut().push(i)
+            });
             let b = buttons(&w);
             assert!(b[0].has_css_class("on"));
             b[2].emit_clicked();

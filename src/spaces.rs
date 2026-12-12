@@ -86,7 +86,12 @@ pub const WASH_DARK: f64 = 0.11;
 /// A space's colour as CSS (Space.tint), none for a space without one.
 pub fn tint_css(colour: i64) -> Option<String> {
     let (r, g, b) = *COLOURS.get(usize::try_from(colour).ok().filter(|c| *c > 0)?)?;
-    Some(format!("rgb({},{},{})", (r * 255.0).round(), (g * 255.0).round(), (b * 255.0).round()))
+    Some(format!(
+        "rgb({},{},{})",
+        (r * 255.0).round(),
+        (g * 255.0).round(),
+        (b * 255.0).round()
+    ))
 }
 
 /// How much of a space's colour the chrome behind the tabs wears.
@@ -469,7 +474,8 @@ impl Browser {
         let spaces = self.spaces();
         let to = spaces.iter().position(|s| s.id == id);
         let here = spaces.iter().position(|s| s.id == shown);
-        let on_screen = crate::windows::of(&me).is_some_and(|w| gtk::prelude::WidgetExt::is_mapped(&w.window));
+        let on_screen =
+            crate::windows::of(&me).is_some_and(|w| gtk::prelude::WidgetExt::is_mapped(&w.window));
         let can_glide = crate::prefs::with(|p| p.uses_spaces())
             && !self.making_space.get()
             && !crate::design::motion::reduced()
@@ -636,21 +642,34 @@ mod tests {
             let world = "test-page-ahead";
             let b = crate::browser::Browser::new(world);
             let here = b.space.borrow().clone();
-            let (one, two) = (crate::tab::Tab::new(false, world), crate::tab::Tab::new(false, world));
+            let (one, two) = (
+                crate::tab::Tab::new(false, world),
+                crate::tab::Tab::new(false, world),
+            );
             one.restore("https://example.invalid/1", "One", None);
             two.restore("https://example.invalid/2", "Two", None);
-            b.parked
-                .borrow_mut()
-                .insert("away".into(), (vec![one.clone(), two.clone()], Some(two.id.clone())));
+            b.parked.borrow_mut().insert(
+                "away".into(),
+                (vec![one.clone(), two.clone()], Some(two.id.clone())),
+            );
             b.show_ahead("away");
-            assert_eq!(b.page_ahead.borrow().as_ref().map(|t| t.id.clone()), Some(two.id.clone()));
+            assert_eq!(
+                b.page_ahead.borrow().as_ref().map(|t| t.id.clone()),
+                Some(two.id.clone())
+            );
             b.show_ahead(&here);
             assert!(b.page_ahead.borrow().is_none(), "back to its own");
             b.show_ahead("never-parked");
             assert!(b.page_ahead.borrow().is_none());
-            b.splits.borrow_mut().push(crate::split::TabSplit::new(vec![one.id.clone(), two.id.clone()], None));
+            b.splits.borrow_mut().push(crate::split::TabSplit::new(
+                vec![one.id.clone(), two.id.clone()],
+                None,
+            ));
             b.show_ahead("away");
-            assert!(b.page_ahead.borrow().is_none(), "a pair comes with its space");
+            assert!(
+                b.page_ahead.borrow().is_none(),
+                "a pair comes with its space"
+            );
         });
     }
 

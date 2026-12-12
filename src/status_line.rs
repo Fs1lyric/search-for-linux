@@ -46,7 +46,11 @@ impl StatusLine {
             match link {
                 Some(uri) if crate::prefs::with(|p| p.shows_links()) => {
                     s.root.set_text(&crate::address::editable(&uri));
-                    crate::motion_run::fade_visible(&s.root, true, crate::design::motion::fade_curve(0.12));
+                    crate::motion_run::fade_visible(
+                        &s.root,
+                        true,
+                        crate::design::motion::fade_curve(0.12),
+                    );
                 }
                 _ => {
                     let owner = std::rc::Rc::downgrade(&s);
@@ -55,7 +59,11 @@ impl StatusLine {
                         move || {
                             if let Some(s) = owner.upgrade() {
                                 s.pending.borrow_mut().take();
-                                crate::motion_run::fade_visible(&s.root, false, crate::design::motion::fade_curve(0.12));
+                                crate::motion_run::fade_visible(
+                                    &s.root,
+                                    false,
+                                    crate::design::motion::fade_curve(0.12),
+                                );
                             }
                         },
                     );

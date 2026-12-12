@@ -254,7 +254,11 @@ impl Fold {
         let hold = self.hold.clone();
         if push {
             let size = hold.page_size();
-            let to = if out || sidebar { size } else { (size.0, size.1 + room as i32) };
+            let to = if out || sidebar {
+                size
+            } else {
+                (size.0, size.1 + room as i32)
+            };
             hold.glide("fold", to);
         }
         let progress = self.progress.clone();
@@ -336,7 +340,8 @@ impl Fold {
         // Going away, the page is given the column's room first, and the
         // column slides only once WebKit has drawn the page at that size.
         let sidebar = crate::prefs::with(|p| p.sidebar());
-        if folded && sidebar && crate::design::motion::folding(false).is_some() && !pages.is_empty() {
+        if folded && sidebar && crate::design::motion::folding(false).is_some() && !pages.is_empty()
+        {
             self.folding_away.set(true);
             self.holder.set_visible(true);
             let ticket = self.ticket.get();

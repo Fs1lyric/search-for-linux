@@ -216,8 +216,14 @@ impl Float {
         bar.set_opacity(0.0);
         let hover = gtk::EventControllerMotion::new();
         let fade = |bar: &gtk::Box, to| {
-            crate::motion_run::run(bar, "opacity", crate::design::motion::fade_curve(0.16),
-                bar.opacity(), to, |bar, value| bar.set_opacity(value));
+            crate::motion_run::run(
+                bar,
+                "opacity",
+                crate::design::motion::fade_curve(0.16),
+                bar.opacity(),
+                to,
+                |bar, value| bar.set_opacity(value),
+            );
         };
         let controls = bar.clone();
         hover.connect_enter(move |_, _, _| fade(&controls, 1.0));

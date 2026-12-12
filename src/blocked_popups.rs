@@ -195,7 +195,11 @@ impl Browser {
 /// The sign beside a tab's title while its page has had a window refused:
 /// quiet, the size of the other marks there, and gone with the page.
 /// `place` keeps the column's sign and the strip's apart, each arriving once.
-pub fn sign(place: &'static str, browser: &std::rc::Rc<Browser>, tab: &TabRef) -> Option<gtk::Widget> {
+pub fn sign(
+    place: &'static str,
+    browser: &std::rc::Rc<Browser>,
+    tab: &TabRef,
+) -> Option<gtk::Widget> {
     if tab.blocked_popups.borrow().is_empty() {
         crate::motion_run::arrived(place, &tab.id, false);
         return None;

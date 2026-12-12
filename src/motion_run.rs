@@ -293,7 +293,11 @@ pub fn fade_visible(widget: &impl IsA<gtk::Widget>, shown: bool, curve: Option<C
 
 /// Fade a view away and do something once it is gone — a panel whose
 /// contents are thrown away on close cannot be taken apart until then.
-pub fn fade_out_then(widget: &impl IsA<gtk::Widget>, curve: Option<Curve>, after: impl Fn() + 'static) {
+pub fn fade_out_then(
+    widget: &impl IsA<gtk::Widget>,
+    curve: Option<Curve>,
+    after: impl Fn() + 'static,
+) {
     let widget = widget.as_ref();
     if curve.is_none() || !widget.get_visible() {
         widget.set_visible(false);
@@ -688,7 +692,11 @@ mod tests {
         assert_eq!(travel(Edge::Leading, 200.0, 40.0, 0.0), (-200.0, 0.0));
         assert_eq!(travel(Edge::Trailing, 200.0, 40.0, 0.0), (200.0, 0.0));
         for edge in [Edge::Top, Edge::Bottom, Edge::Leading, Edge::Trailing] {
-            assert_eq!(travel(edge, 200.0, 40.0, 1.0), (0.0, 0.0), "{edge:?} stops short");
+            assert_eq!(
+                travel(edge, 200.0, 40.0, 1.0),
+                (0.0, 0.0),
+                "{edge:?} stops short"
+            );
         }
         // Half way out, half the frame.
         assert_eq!(travel(Edge::Bottom, 200.0, 40.0, 0.5), (0.0, 20.0));

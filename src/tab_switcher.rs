@@ -535,7 +535,12 @@ thread_local! {
 }
 
 /// The shade, the grid of cards, and the panel of moons beside it.
-fn parts() -> (gtk::Box, gtk::Grid, gtk::Box, std::rc::Rc<crate::chosen::Chosen>) {
+fn parts() -> (
+    gtk::Box,
+    gtk::Grid,
+    gtk::Box,
+    std::rc::Rc<crate::chosen::Chosen>,
+) {
     let shade = gtk::Box::new(gtk::Orientation::Vertical, 0);
     shade.add_css_class("tab-switcher-shade");
     shade.set_visible(false);

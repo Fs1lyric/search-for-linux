@@ -90,7 +90,6 @@ pub fn hang(key: &str, over: &gtk::Widget, count: Option<String>, icon: i32) -> 
 mod tests {
     use super::*;
 
-
     #[test]
     fn counts_at_the_front() {
         assert_eq!(count("(3) WhatsApp").as_deref(), Some("3"));

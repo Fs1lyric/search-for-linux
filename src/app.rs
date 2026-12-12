@@ -139,7 +139,11 @@ pub fn run() {
 /// A card over the page with the window dimmed behind it, coming and going
 /// the way App.swift's `sheet` does: the dim fades, the card grows from
 /// 0.97 with it, both on Motion.settle.
-pub fn sheet_shown(over: &impl gtk::prelude::IsA<gtk::Widget>, card: &impl gtk::prelude::IsA<gtk::Widget>, shown: bool) {
+pub fn sheet_shown(
+    over: &impl gtk::prelude::IsA<gtk::Widget>,
+    card: &impl gtk::prelude::IsA<gtk::Widget>,
+    shown: bool,
+) {
     crate::motion_run::fade_visible(over, shown, crate::design::motion::settle_curve());
     crate::motion_run::show_scaled(
         card,
@@ -198,7 +202,9 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         }
         "wait" => delay = arg.parse().unwrap_or(1.0),
         // Holds the main thread, as a stall would (stall.rs's probe).
-        "block" => std::thread::sleep(std::time::Duration::from_secs_f64(arg.parse().unwrap_or(3.0))),
+        "block" => std::thread::sleep(std::time::Duration::from_secs_f64(
+            arg.parse().unwrap_or(3.0),
+        )),
         "cmd" => {
             let _ =
                 gtk::prelude::WidgetExt::activate_action(&w.window, &format!("win.{arg}"), None);
@@ -452,20 +458,33 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             // and every name it has said beside itself.
             "dot" => match found(w.window.upcast_ref(), "space-dot") {
                 Some(b) => {
-                    let stack = b.first_child().and_then(|s| s.downcast::<gtk::Stack>().ok());
-                    let name = b.next_sibling().and_then(|l| l.downcast::<gtk::Label>().ok());
+                    let stack = b
+                        .first_child()
+                        .and_then(|s| s.downcast::<gtk::Stack>().ok());
+                    let name = b
+                        .next_sibling()
+                        .and_then(|l| l.downcast::<gtk::Label>().ok());
                     eprintln!(
                         "say dot: showing={} pushing={} name={:?}/{:.2}",
-                        stack.as_ref().and_then(|s| s.visible_child_name()).unwrap_or_default(),
+                        stack
+                            .as_ref()
+                            .and_then(|s| s.visible_child_name())
+                            .unwrap_or_default(),
                         stack.as_ref().is_some_and(|s| s.is_transition_running()),
-                        name.as_ref().map(|l| l.label().to_string()).unwrap_or_default(),
-                        name.as_ref().filter(|l| l.is_visible()).map_or(0.0, |l| l.opacity()),
+                        name.as_ref()
+                            .map(|l| l.label().to_string())
+                            .unwrap_or_default(),
+                        name.as_ref()
+                            .filter(|l| l.is_visible())
+                            .map_or(0.0, |l| l.opacity()),
                     );
                 }
                 None => eprintln!("say dot: none"),
             },
             // The first switch on show: on or off, and where its knob stands.
-            "sw" => match found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok()) {
+            "sw" => match found(w.window.upcast_ref(), "sw")
+                .and_then(|b| b.downcast::<gtk::Button>().ok())
+            {
                 Some(b) => {
                     let (on, x) = crate::switch::reading(&b);
                     eprintln!("say sw: on={on} knob={x}");
@@ -478,7 +497,8 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         // go (Settings' page, a list) moved PX down from its top, so a row
         // under the fold can be shot. The step after it follows at once.
         "scroll" => {
-            let mut queue = std::collections::VecDeque::from([w.window.clone().upcast::<gtk::Widget>()]);
+            let mut queue =
+                std::collections::VecDeque::from([w.window.clone().upcast::<gtk::Widget>()]);
             let mut last: Option<gtk::ScrolledWindow> = None;
             while let Some(x) = queue.pop_front() {
                 if let Some(sc) = x.downcast_ref::<gtk::ScrolledWindow>() {
@@ -501,7 +521,9 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         // `sw`: a press on the first switch on show, so the knob's move can
         // be timed. The step after it follows at once.
         "sw" => {
-            if let Some(b) = found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok()) {
+            if let Some(b) =
+                found(w.window.upcast_ref(), "sw").and_then(|b| b.downcast::<gtk::Button>().ok())
+            {
                 b.emit_clicked();
             }
             delay = 0.0;
@@ -526,22 +548,20 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
         // can be timed. The step after it follows at once.
         "page" => {
             let title = crate::settings::page_title_of(&arg);
-            if let Some(button) = found(w.window.upcast_ref(), "settings-page")
-                .and_then(|first| {
-                    let mut at = Some(first);
-                    while let Some(widget) = at {
-                        if widget
-                            .downcast_ref::<gtk::Button>()
-                            .and_then(crate::settings_panel::rail_title)
-                            .is_some_and(|l| l == title)
-                        {
-                            return widget.downcast::<gtk::Button>().ok();
-                        }
-                        at = widget.next_sibling();
+            if let Some(button) = found(w.window.upcast_ref(), "settings-page").and_then(|first| {
+                let mut at = Some(first);
+                while let Some(widget) = at {
+                    if widget
+                        .downcast_ref::<gtk::Button>()
+                        .and_then(crate::settings_panel::rail_title)
+                        .is_some_and(|l| l == title)
+                    {
+                        return widget.downcast::<gtk::Button>().ok();
                     }
-                    None
-                })
-            {
+                    at = widget.next_sibling();
+                }
+                None
+            }) {
                 button.emit_clicked();
             } else {
                 eprintln!("page: no such row: {arg}");

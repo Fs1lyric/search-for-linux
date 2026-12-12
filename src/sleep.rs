@@ -260,9 +260,7 @@ impl Browser {
             .tabs
             .borrow()
             .iter()
-            .filter(|t| {
-                self.last_left(t) <= since && self.stays(t).is_none()
-            })
+            .filter(|t| self.last_left(t) <= since && self.stays(t).is_none())
             .cloned()
             .collect();
         for t in due {

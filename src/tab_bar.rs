@@ -171,7 +171,9 @@ impl TabBar {
         plus.set_action_name(Some("win.new-tab"));
         plus.set_size_request(metrics::PLUS_WIDTH as i32, BAND);
         self.row.append(&plus);
-        for (_, row) in &rows { crate::motion_run::tab_give(row); }
+        for (_, row) in &rows {
+            crate::motion_run::tab_give(row);
+        }
         old.settle(&self.row, &rows);
         self.tabs.replace(rows);
     }

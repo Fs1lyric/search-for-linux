@@ -583,7 +583,14 @@ const TWEENED: &[&str] = &[
 /// The properties above tween on: the ones upstream's rows actually change
 /// between states. Not `background` wholesale — a plain colour animates,
 /// but a gradient or an image would be re-rendered every frame for nothing.
-const TWEENED_PROPERTIES: &[&str] = &["background-color", "color", "opacity", "box-shadow", "border-color", "outline-color"];
+const TWEENED_PROPERTIES: &[&str] = &[
+    "background-color",
+    "color",
+    "opacity",
+    "box-shadow",
+    "border-color",
+    "outline-color",
+];
 
 /// The rule that carries the state changes above, or nothing at all with
 /// Reduce animations on.
@@ -594,10 +601,15 @@ fn tweened_css(reduced: bool) -> String {
     // Upstream's quick, in GTK's milliseconds. `light` leaves quick alone
     // (it is already over before a missed frame shows), so there is one
     // length here rather than two.
-    let transitions = TWEENED_PROPERTIES.iter().map(|property| format!("{property} 140ms ease-out"))
-        .collect::<Vec<_>>().join(", ");
-    format!("\n{} {{ transition: {transitions}; }}\n", TWEENED.join(",\n"))
-
+    let transitions = TWEENED_PROPERTIES
+        .iter()
+        .map(|property| format!("{property} 140ms ease-out"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "\n{} {{ transition: {transitions}; }}\n",
+        TWEENED.join(",\n")
+    )
 }
 
 thread_local! {
@@ -710,10 +722,7 @@ mod tests {
                     // A plain element, e.g. `button` in `.segmented button`.
                     continue;
                 }
-                assert!(
-                    sheets.contains(part),
-                    "{selector}: the sheet has no {part}"
-                );
+                assert!(sheets.contains(part), "{selector}: the sheet has no {part}");
             }
         }
     }

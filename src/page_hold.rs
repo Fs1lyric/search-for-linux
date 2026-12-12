@@ -24,7 +24,12 @@ use std::cell::{Cell, RefCell};
 
 /// Where the page goes inside a holder `w` by `h`: at the inset, its held
 /// size if it is held, otherwise the room left.
-pub fn page_rect(w: i32, h: i32, held: Option<(i32, i32)>, inset: (f64, f64)) -> (i32, i32, i32, i32) {
+pub fn page_rect(
+    w: i32,
+    h: i32,
+    held: Option<(i32, i32)>,
+    inset: (f64, f64),
+) -> (i32, i32, i32, i32) {
     let x = inset.0.round() as i32;
     let y = inset.1.round() as i32;
     let (pw, ph) = held.unwrap_or(((w - x).max(0), (h - y).max(0)));
@@ -85,7 +90,9 @@ mod imp {
         }
 
         fn allocate(&self, widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
-            let Some(child) = widget.first_child() else { return };
+            let Some(child) = widget.first_child() else {
+                return;
+            };
             let (x, y, w, h) = page_rect(width, height, self.held.get(), self.inset.get());
             child.size_allocate(&gtk::Allocation::new(x, y, w, h), -1);
         }
@@ -273,12 +280,18 @@ mod tests {
     #[test]
     fn a_free_page_takes_the_room_left_by_its_inset() {
         assert_eq!(page_rect(1000, 700, None, (0.0, 0.0)), (0, 0, 1000, 700));
-        assert_eq!(page_rect(1000, 700, None, (120.4, 30.0)), (120, 30, 880, 670));
+        assert_eq!(
+            page_rect(1000, 700, None, (120.4, 30.0)),
+            (120, 30, 880, 670)
+        );
     }
 
     #[test]
     fn a_held_page_keeps_its_size_wherever_its_edge_goes() {
-        assert_eq!(page_rect(900, 650, Some((1040, 700)), (0.0, 26.0)), (0, 26, 1040, 700));
+        assert_eq!(
+            page_rect(900, 650, Some((1040, 700)), (0.0, 26.0)),
+            (0, 26, 1040, 700)
+        );
     }
 
     #[test]

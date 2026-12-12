@@ -1223,7 +1223,11 @@ pub fn new_space_card(browser: &BrowserRef) -> gtk::Widget {
                         Some(&symbol),
                     );
                 }
-                let length = if crate::design::motion::reduced() { 0 } else { 140 };
+                let length = if crate::design::motion::reduced() {
+                    0
+                } else {
+                    140
+                };
                 shown.set_transition_duration(length);
                 shown.set_visible_child_name(&symbol);
                 pop2.popdown();

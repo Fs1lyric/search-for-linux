@@ -245,7 +245,11 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     // as fits it (SplitView: `Omnibox(…, fitted: true)`, its width
     // `min(fieldWidth, pane − 28)`).
     {
-        let (field, cover, held) = (omnibox.root.clone(), omnibox.cover.clone(), Rc::downgrade(&stage));
+        let (field, cover, held) = (
+            omnibox.root.clone(),
+            omnibox.cover.clone(),
+            Rc::downgrade(&stage),
+        );
         stage.root.connect_get_child_position(move |_, child| {
             // The cover is the pane's alone over a split (`fitted`: it
             // keeps to the pane rather than the window).
@@ -264,7 +268,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let pane = held.upgrade()?.field_pane()?;
             let least = child.measure(gtk::Orientation::Horizontal, -1).0;
             let room = pane.width() as i32;
-            let width = (crate::design::metrics::FIELD_WIDTH as i32).min(room - 28).max(least);
+            let width = (crate::design::metrics::FIELD_WIDTH as i32)
+                .min(room - 28)
+                .max(least);
             Some(gtk::gdk::Rectangle::new(
                 pane.x() as i32 + (room - width) / 2,
                 pane.y() as i32,
@@ -481,10 +487,26 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let curve = crate::design::motion::glide_curve();
             if curve.is_some() {
                 let (pw, ph) = hold.page_size();
-                let column_now = if side.get_visible() { paned_for_place.position() } else { 0 };
-                let column_then = if sidebar { prefs::with(|p| p.column_width()) as i32 } else { 0 };
-                let strip_now = if bar_root.get_visible() { room.root.height() } else { 0 };
-                let strip_then = if strip { bar_root.measure(gtk::Orientation::Vertical, -1).1 } else { 0 };
+                let column_now = if side.get_visible() {
+                    paned_for_place.position()
+                } else {
+                    0
+                };
+                let column_then = if sidebar {
+                    prefs::with(|p| p.column_width()) as i32
+                } else {
+                    0
+                };
+                let strip_now = if bar_root.get_visible() {
+                    room.root.height()
+                } else {
+                    0
+                };
+                let strip_then = if strip {
+                    bar_root.measure(gtk::Orientation::Vertical, -1).1
+                } else {
+                    0
+                };
                 let to = (pw + column_now - column_then, ph + strip_now - strip_then);
                 if to != (pw, ph) {
                     hold.glide("column", to);
@@ -494,7 +516,9 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             let h = hold.clone();
             slide_column(&paned_for_place, &side, sidebar, move || h.landed("column"));
             let h = hold.clone();
-            glide_strip(&room, bar_root.upcast_ref(), strip, curve, move || h.landed("strip"));
+            glide_strip(&room, bar_root.upcast_ref(), strip, curve, move || {
+                h.landed("strip")
+            });
             if sidebar {
                 window.remove_css_class("edge")
             } else {
@@ -541,7 +565,15 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
     if crate::whats_new::due(welcoming) {
         crate::whats_new::show_again();
     }
-    let fold = crate::fold::Fold::new(&browser, &paned, side.root.upcast_ref(), strip.upcast_ref(), &room.root, &over, &hold);
+    let fold = crate::fold::Fold::new(
+        &browser,
+        &paned,
+        side.root.upcast_ref(),
+        strip.upcast_ref(),
+        &room.root,
+        &over,
+        &hold,
+    );
 
     let w = Rc::new(Window {
         window: window.clone(),
@@ -826,7 +858,10 @@ fn hook_pages(w: &Rc<Window>) {
                     webkit6::ScriptDialogType::Alert => Kind::Alert,
                     webkit6::ScriptDialogType::Confirm => Kind::Confirm,
                     webkit6::ScriptDialogType::Prompt => Kind::Prompt(
-                        dialog.prompt_get_default_text().map(|t| t.to_string()).unwrap_or_default(),
+                        dialog
+                            .prompt_get_default_text()
+                            .map(|t| t.to_string())
+                            .unwrap_or_default(),
                     ),
                     _ => return false,
                 };

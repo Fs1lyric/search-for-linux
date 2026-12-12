@@ -180,7 +180,11 @@ impl Hidden {
         if on {
             self.opened.set(leading(&here_veils(&self.browser)));
             self.rebuild();
-            crate::motion_run::fade_visible(&self.root, true, crate::design::motion::settle_curve());
+            crate::motion_run::fade_visible(
+                &self.root,
+                true,
+                crate::design::motion::settle_curve(),
+            );
             if let Some(panel) = self.panel.borrow().as_ref() {
                 crate::motion_run::show_scaled(
                     panel,

@@ -1699,11 +1699,26 @@ mod tests {
     #[test]
     fn a_page_moving_within_its_origin_is_committed_there() {
         let at = "https://accounts.google.com/v3/signin/accountchooser?x=1";
-        assert!(super::same_origin(at, "https://accounts.google.com/v3/signin/challenge/pwd"));
-        assert!(super::same_origin(at, "https://accounts.google.com/v3/signin/accountchooser?x=1#top"));
-        assert!(!super::same_origin(at, "https://www.youtube.com/"), "another host");
-        assert!(!super::same_origin(at, "http://accounts.google.com/"), "another scheme");
-        assert!(!super::same_origin("http://localhost:3000/", "http://localhost:5173/"), "another port");
+        assert!(super::same_origin(
+            at,
+            "https://accounts.google.com/v3/signin/challenge/pwd"
+        ));
+        assert!(super::same_origin(
+            at,
+            "https://accounts.google.com/v3/signin/accountchooser?x=1#top"
+        ));
+        assert!(
+            !super::same_origin(at, "https://www.youtube.com/"),
+            "another host"
+        );
+        assert!(
+            !super::same_origin(at, "http://accounts.google.com/"),
+            "another scheme"
+        );
+        assert!(
+            !super::same_origin("http://localhost:3000/", "http://localhost:5173/"),
+            "another port"
+        );
         assert!(!super::same_origin("not a url", "https://a.com/"));
     }
 

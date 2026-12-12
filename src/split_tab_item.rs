@@ -254,7 +254,11 @@ pub fn item(
                 if now {
                     cross.set_visible(shown);
                 } else {
-                    crate::motion_run::fade_visible(cross, shown, crate::design::motion::quick_curve());
+                    crate::motion_run::fade_visible(
+                        cross,
+                        shown,
+                        crate::design::motion::quick_curve(),
+                    );
                 }
                 if let Some(id) = on.and_then(|id| it2.browser.tab(&id)) {
                     cross.set_tooltip_text(Some(
@@ -313,11 +317,14 @@ pub fn item(
         let leaving = crate::tab_drag::shared().leaving.borrow().clone();
         for (id, w) in &weak {
             if let Some(w) = w.upgrade() {
-                crate::motion_run::quick_opacity(&w, if staying(&ids, leaving.as_deref(), id) {
-                    0.35
-                } else {
-                    1.0
-                });
+                crate::motion_run::quick_opacity(
+                    &w,
+                    if staying(&ids, leaving.as_deref(), id) {
+                        0.35
+                    } else {
+                        1.0
+                    },
+                );
             }
         }
     });
@@ -396,7 +403,13 @@ fn half(it: &Rc<Item>, index: usize) -> gtk::Widget {
         dot.set_draw_func(|_, cr, w, h| {
             let c = crate::design::palette::MUTED.get(crate::style::dark());
             cr.set_source_rgba(c.0, c.1, c.2, c.3);
-            cr.arc(w as f64 / 2.0, h as f64 / 2.0, 2.5, 0.0, std::f64::consts::TAU);
+            cr.arc(
+                w as f64 / 2.0,
+                h as f64 / 2.0,
+                2.5,
+                0.0,
+                std::f64::consts::TAU,
+            );
             let _ = cr.fill();
         });
         dot.update_property(&[gtk::accessible::Property::Label("Asking a question")]);

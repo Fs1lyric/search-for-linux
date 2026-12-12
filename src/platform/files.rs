@@ -8,13 +8,16 @@
 pub fn show_in_files(file: &std::path::Path) {
     use gtk::gio::prelude::*;
     let uri = gtk::gio::File::for_path(file).uri().to_string();
-    let folder = file.parent().map(|f| gtk::gio::File::for_path(f).uri().to_string());
+    let folder = file
+        .parent()
+        .map(|f| gtk::gio::File::for_path(f).uri().to_string());
     // Asked without waiting: the file manager may have to be started
     // first, and a window waiting on it is one Hyprland calls not
     // responding.
     let fallback = move || {
         if let Some(folder) = &folder {
-            let _ = gtk::gio::AppInfo::launch_default_for_uri(folder, gtk::gio::AppLaunchContext::NONE);
+            let _ =
+                gtk::gio::AppInfo::launch_default_for_uri(folder, gtk::gio::AppLaunchContext::NONE);
         }
     };
     let Ok(bus) = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)

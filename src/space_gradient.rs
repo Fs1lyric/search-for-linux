@@ -1760,7 +1760,6 @@ mod tests {
         assert_eq!(wash_transition("washed-0", true, true), "");
     }
 
-
     const BLUE: &str = "#4285F5";
     const ORANGE: &str = "#F59E33";
     const VIOLET: &str = "#9E66E6";

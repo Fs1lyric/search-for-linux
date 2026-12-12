@@ -585,10 +585,15 @@ impl PaneStage {
     pub fn typed(&self) {
         let shown = self.browser.typed.borrow().is_empty();
         for slot in self.slots.borrow().iter() {
-            let Some(blank) = layers(slot).child() else { continue };
+            let Some(blank) = layers(slot).child() else {
+                continue;
+            };
             let mut half = blank.first_child();
             while let Some(h) = half {
-                if let Some(list) = h.first_child().filter(|c| c.has_css_class("pane-open-tabs")) {
+                if let Some(list) = h
+                    .first_child()
+                    .filter(|c| c.has_css_class("pane-open-tabs"))
+                {
                     list.set_visible(shown);
                 }
                 half = h.next_sibling();
@@ -762,7 +767,9 @@ impl PaneStage {
         let slots = self.slots.borrow().clone();
         for (index, slot) in slots.iter().enumerate() {
             let over = layers(slot);
-            let want = tabs.get(index).and_then(|t| self.browser.question_for(&t.id));
+            let want = tabs
+                .get(index)
+                .and_then(|t| self.browser.question_for(&t.id));
             let mut had = None;
             let mut c = over.first_child();
             while let Some(w) = c {

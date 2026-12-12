@@ -26,7 +26,9 @@ pub fn pin_rows(count: usize, most: usize) -> Vec<usize> {
     let most = most.max(1);
     let rows = count.div_ceil(most);
     let (base, extra) = (count / rows, count % rows);
-    (0..rows).map(|r| if r < extra { base + 1 } else { base }).collect()
+    (0..rows)
+        .map(|r| if r < extra { base + 1 } else { base })
+        .collect()
 }
 
 /// Side.pinCells: where each square goes in a column `room` wide. Each row
@@ -121,9 +123,17 @@ mod pin_layout {
             if orientation == gtk::Orientation::Horizontal {
                 return (super::PIN_TILE, super::PIN_TILE, -1, -1);
             }
-            let room = if for_size > 0 { for_size } else { super::PIN_TILE } as f64;
+            let room = if for_size > 0 {
+                for_size
+            } else {
+                super::PIN_TILE
+            } as f64;
             let cells = super::pin_places(self.icons.get(), kids(widget).len(), room);
-            let h = cells.iter().map(|c| c.y + c.height).fold(0.0, f64::max).ceil() as i32;
+            let h = cells
+                .iter()
+                .map(|c| c.y + c.height)
+                .fold(0.0, f64::max)
+                .ceil() as i32;
             (h, h, -1, -1)
         }
 
@@ -300,7 +310,10 @@ pub struct Side {
 
 /// What the space row is drawn from, as one string: the same string, the
 /// same buttons, and only `live` moves.
-fn space_row_key<'a>(spaces: impl Iterator<Item = (&'a str, &'a str, &'a str)>, badge: bool) -> String {
+fn space_row_key<'a>(
+    spaces: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
+    badge: bool,
+) -> String {
     let mut key = String::from(if badge { "badge" } else { "" });
     for (id, name, symbol) in spaces {
         key.push('\u{1f}');
@@ -623,11 +636,14 @@ impl Side {
             let say = !buttons_each
                 && !crate::prefs::with(|p| p.doors_up())
                 && !self.browser.folded.get();
-            self.dot.show(&s.id, index, s.symbol(), &s.name, colour.as_deref(), say);
+            self.dot
+                .show(&s.id, index, s.symbol(), &s.name, colour.as_deref(), say);
         }
         let spaces: Vec<_> = if buttons_each { spaces } else { vec![] };
         let drawn_from = space_row_key(
-            spaces.iter().map(|s| (s.id.as_str(), s.name.as_str(), s.symbol())),
+            spaces
+                .iter()
+                .map(|s| (s.id.as_str(), s.name.as_str(), s.symbol())),
             badge.is_some(),
         );
         if self.space_drawn.borrow().0 == drawn_from {
@@ -799,7 +815,9 @@ impl Side {
             rows.push((t.id.clone(), w));
         }
         self.list.append(&self.new_tab_row());
-        for (_, row) in &rows { crate::motion_run::tab_give(row); }
+        for (_, row) in &rows {
+            crate::motion_run::tab_give(row);
+        }
         old.settle(&self.root, &rows);
         *self.rows.borrow_mut() = rows;
     }
@@ -850,12 +868,8 @@ impl Side {
             // PinTile: the mark in a frame filling the tile). A row's mark
             // keeps to its leading edge; here it must not.
             let icon = mark(tab, 16);
-            let hung = crate::unread_badge::hang(
-                &tab.id,
-                &icon,
-                crate::unread_badge::unread(tab),
-                16,
-            );
+            let hung =
+                crate::unread_badge::hang(&tab.id, &icon, crate::unread_badge::unread(tab), 16);
             hung.set_halign(gtk::Align::Center);
             hung.set_valign(gtk::Align::Center);
             b.set_child(Some(&hung));
@@ -1197,7 +1211,9 @@ impl Side {
                 if !has_ghost_square || ghost_cell.is_none() {
                     let next = match cells.last() {
                         None => Rect::new(0.0, 0.0, PIN_TILE as f64, PIN_TILE as f64),
-                        Some(l) if l.x + 2.0 * l.width + PIN_GAP <= origin.width.max(list.width) => {
+                        Some(l)
+                            if l.x + 2.0 * l.width + PIN_GAP <= origin.width.max(list.width) =>
+                        {
                             Rect::new(l.x + l.width + PIN_GAP, l.y, l.width, l.height)
                         }
                         Some(l) => Rect::new(0.0, l.max_y() + PIN_GAP, l.width, l.height),
@@ -1585,7 +1601,8 @@ impl Side {
             let leaving = crate::tab_drag::shared().leaving.borrow().clone();
             for (id, w) in &weak {
                 if let Some(w) = w.upgrade() {
-                    crate::motion_run::quick_opacity(&w,
+                    crate::motion_run::quick_opacity(
+                        &w,
                         if crate::split_tab_item::staying(&ids, leaving.as_deref(), id) {
                             0.35
                         } else {
@@ -2052,7 +2069,10 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
                 } else {
                     let to = gtk::gio::Menu::new();
                     if may_make_one {
-                        to.append(Some("New Window"), Some(&format!("win.tab-move-window::{id}")));
+                        to.append(
+                            Some("New Window"),
+                            Some(&format!("win.tab-move-window::{id}")),
+                        );
                     }
                     for (which, name) in others {
                         to.append(
@@ -2286,15 +2306,24 @@ mod space_row_tests {
         assert_eq!(key(&two, false), key(&two, false));
         assert_ne!(key(&two, false), key(&two, true));
         assert_ne!(key(&two, false), key(&[("a", "Home", "house")], false));
-        assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Play", "briefcase")], false));
-        assert_ne!(key(&two, false), key(&[("a", "Home", "house"), ("b", "Work", "star")], false));
-        assert_ne!(key(&two, false), key(&[("b", "Work", "briefcase"), ("a", "Home", "house")], false));
+        assert_ne!(
+            key(&two, false),
+            key(&[("a", "Home", "house"), ("b", "Play", "briefcase")], false)
+        );
+        assert_ne!(
+            key(&two, false),
+            key(&[("a", "Home", "house"), ("b", "Work", "star")], false)
+        );
+        assert_ne!(
+            key(&two, false),
+            key(&[("b", "Work", "briefcase"), ("a", "Home", "house")], false)
+        );
     }
 }
 
 #[cfg(test)]
 mod pin_cell_tests {
-    use super::{pin_cells, pin_rows, PIN_GAP, PIN_TILE};
+    use super::{PIN_GAP, PIN_TILE, pin_cells, pin_rows};
 
     /// SideBar.pinRows: as even as can be, the longer rows first.
     #[test]
@@ -2327,12 +2356,22 @@ mod pin_cell_tests {
         let cells = pin_cells(4, room);
         assert_eq!(cells.len(), 4);
         let last = cells[3];
-        assert!((last.x + last.width - room).abs() < 1e-9, "the row ends at the edge");
-        assert!(cells.iter().all(|c| c.y == 0.0 && c.height <= PIN_TILE as f64));
+        assert!(
+            (last.x + last.width - room).abs() < 1e-9,
+            "the row ends at the edge"
+        );
+        assert!(
+            cells
+                .iter()
+                .all(|c| c.y == 0.0 && c.height <= PIN_TILE as f64)
+        );
         let two = pin_cells(5, room);
         assert_eq!(two.iter().filter(|c| c.y == 0.0).count(), 3);
         assert_eq!(two[3].y, PIN_TILE as f64 + PIN_GAP);
-        assert!((two[4].x + two[4].width - room).abs() < 1e-9, "a shorter row fills too");
+        assert!(
+            (two[4].x + two[4].width - room).abs() < 1e-9,
+            "a shorter row fills too"
+        );
     }
 
     /// A narrow column fits fewer to a row, never fewer than one.

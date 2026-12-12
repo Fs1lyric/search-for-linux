@@ -817,7 +817,10 @@ fn wide_line(row: &settings::Row, control: gtk::Widget, note: Option<&str>) -> g
     if let Some(m) = row.more.as_deref() {
         more(&line, &row.title, m);
     }
-    if let Some(words) = line.first_child().and_then(|w| w.downcast::<gtk::Box>().ok()) {
+    if let Some(words) = line
+        .first_child()
+        .and_then(|w| w.downcast::<gtk::Box>().ok())
+    {
         let under = gtk::Box::new(gtk::Orientation::Vertical, 7);
         under.set_margin_top(7);
         control.set_size_request(340, -1);
@@ -944,8 +947,12 @@ mod section_navigation_tests {
                 if rail_title(&button).as_deref() == Some(Page::Privacy.title()) {
                     button.emit_clicked();
                     assert_eq!(tab.address().as_deref(), Some("search://settings/privacy"));
-                    let restored = crate::tab::Tab::from_entry(&tab.entry(), "test-settings-section");
-                    assert_eq!(restored.page(), Some(InternalPage::new(Kind::Settings, Some("privacy"))));
+                    let restored =
+                        crate::tab::Tab::from_entry(&tab.entry(), "test-settings-section");
+                    assert_eq!(
+                        restored.page(),
+                        Some(InternalPage::new(Kind::Settings, Some("privacy")))
+                    );
                     return;
                 }
                 child = widget.next_sibling();

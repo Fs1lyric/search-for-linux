@@ -17,7 +17,12 @@ pub fn undrawn(old: (i32, i32), new: (i32, i32)) -> Vec<gtk::gdk::Rectangle> {
         rects.push(gtk::gdk::Rectangle::new(old.0, 0, new.0 - old.0, new.1));
     }
     if new.1 > old.1 {
-        rects.push(gtk::gdk::Rectangle::new(0, old.1, old.0.min(new.0), new.1 - old.1));
+        rects.push(gtk::gdk::Rectangle::new(
+            0,
+            old.1,
+            old.0.min(new.0),
+            new.1 - old.1,
+        ));
     }
     rects
 }
@@ -85,10 +90,8 @@ fn edge_colour(page: &webkit6::WebView) -> gtk::gdk::RGBA {
         paintable.snapshot(&snapshot, f64::from(w), f64::from(h));
         let node = snapshot.to_node()?;
         let x = (w - 24).max(0) as f32;
-        let texture = renderer.render_texture(
-            node,
-            Some(&gtk::graphene::Rect::new(x, 0.0, 1.0, h as f32)),
-        );
+        let texture =
+            renderer.render_texture(node, Some(&gtk::graphene::Rect::new(x, 0.0, 1.0, h as f32)));
         let (tw, th) = (texture.width() as usize, texture.height() as usize);
         let mut bytes = vec![0u8; tw * th * 4];
         texture.download(&mut bytes, tw * 4);
@@ -315,10 +318,19 @@ mod tests {
     fn the_middle_colour_ignores_a_link_crossing_the_edge() {
         // white, white, blue, white, white (B, G, R, A)
         let mut px = Vec::new();
-        for (b, g, r) in [(255, 255, 255), (255, 255, 255), (200, 80, 20), (255, 255, 255), (255, 255, 255)] {
+        for (b, g, r) in [
+            (255, 255, 255),
+            (255, 255, 255),
+            (200, 80, 20),
+            (255, 255, 255),
+            (255, 255, 255),
+        ] {
             px.extend([b, g, r, 255]);
         }
-        assert_eq!(middle_colour(&px), Some(gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0)));
+        assert_eq!(
+            middle_colour(&px),
+            Some(gtk::gdk::RGBA::new(1.0, 1.0, 1.0, 1.0))
+        );
         assert_eq!(middle_colour(&[]), None);
     }
 

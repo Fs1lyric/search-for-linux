@@ -36,11 +36,12 @@
 //! where WebKitGTK can make it. Upstream's sign-in hold (`tab.held`) has no
 //! counterpart here yet.
 
-use crate::platform::web_extension::{controller, MatchPattern};
+use crate::platform::web_extension::{MatchPattern, controller};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use webkit6::javascriptcore;
 
 pub const HANDLER_NAME: &str = "searchPageScript";
 
@@ -199,7 +200,11 @@ pub fn page_address(page: &str) -> Option<String> {
     }
     // The url crate drops a scheme's own port already, as location does.
     let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
-    let path = if url.path().is_empty() { "/" } else { url.path() };
+    let path = if url.path().is_empty() {
+        "/"
+    } else {
+        url.path()
+    };
     let query = url
         .query()
         .filter(|q| !q.is_empty())
@@ -224,9 +229,10 @@ pub const MOVED_MARKER: &str = "search: the page has moved on";
 /// What is evaluated: the check, the element, then the file. A source
 /// that starts in strict mode keeps it: its "use strict" goes first.
 pub fn evaluation(source: &str, expected: &str, token: &str) -> String {
-    let strict =
-        regex::Regex::new(r#"^\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)*(?:"use strict"|'use strict')"#)
-            .is_ok_and(|r| r.is_match(source));
+    let strict = regex::Regex::new(
+        r#"^\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)*(?:"use strict"|'use strict')"#,
+    )
+    .is_ok_and(|r| r.is_match(source));
     let quoted = serde_json::to_string(expected).unwrap_or_else(|_| "\"\"".into());
     let name = format!("search-page-script-{token}");
     format!(
@@ -266,7 +272,12 @@ pub fn attach(manager: &webkit6::UserContentManager, id: &str, view: &webkit6::W
         move |_, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
             let text = value.to_json(0).map(|s| s.to_string()).unwrap_or_default();
             let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            let field = |k: &str| body.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let field = |k: &str| {
+                body.get(k)
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string()
+            };
             let (path, token, page) = (field("path"), field("token"), field("page"));
             let answer = |ran: bool| {
                 let json = serde_json::json!({ "ran": ran }).to_string();
@@ -296,7 +307,6 @@ pub fn attach(manager: &webkit6::UserContentManager, id: &str, view: &webkit6::W
 }
 
 pub fn detach(manager: &webkit6::UserContentManager, id: &str) {
-    use webkit6::prelude::*;
     let world = controller::shared().world(id);
     manager.unregister_script_message_handler(HANDLER_NAME, Some(&world));
 }
@@ -366,7 +376,8 @@ pub fn run(
     if !accessible(&relative, page, &manifest) {
         return refused("not among the manifest's web_accessible_resources for this site");
     }
-    let Some(source) = file(&relative, &context.folder()).and_then(|f| std::fs::read_to_string(f).ok())
+    let Some(source) =
+        file(&relative, &context.folder()).and_then(|f| std::fs::read_to_string(f).ok())
     else {
         return refused("no such file in the extension");
     };
@@ -424,7 +435,11 @@ mod tests {
     #[test]
     fn paths_are_decoded_and_plain() {
         assert_eq!(normalized("/page.js").as_deref(), Some("page.js"));
-        assert_eq!(normalized("/%70age.js").as_deref(), Some("page.js"), "matched as decoded");
+        assert_eq!(
+            normalized("/%70age.js").as_deref(),
+            Some("page.js"),
+            "matched as decoded"
+        );
         assert_eq!(normalized("/scripts/a.js").as_deref(), Some("scripts/a.js"));
         for bad in [
             "/../page.js",
@@ -456,7 +471,10 @@ mod tests {
     fn may_script_that_page() {
         let m = manifest();
         assert!(may_script(PAGE, &m, false), "a content script for the page");
-        assert!(!may_script("https://www.youtube.com/embed/1", &m, false), "excluded");
+        assert!(
+            !may_script("https://www.youtube.com/embed/1", &m, false),
+            "excluded"
+        );
         assert!(!may_script("https://example.com/", &m, false));
         assert!(may_script("https://example.com/", &m, true));
     }
@@ -473,7 +491,10 @@ mod tests {
         let strict = evaluation("/* hi */\n'use strict'; var y;", "https://a.b/", &token);
         assert!(strict.starts_with("\"use strict\";(() => {"), "{strict}");
         let quoted = evaluation("", "https://a.b/?q=\"</script>\\", &token);
-        assert!(quoted.contains(r#"!== "https://a.b/?q=\"</script>\\")"#), "{quoted}");
+        assert!(
+            quoted.contains(r#"!== "https://a.b/?q=\"</script>\\")"#),
+            "{quoted}"
+        );
     }
 
     /// The address the evaluation checks, as location reads it.

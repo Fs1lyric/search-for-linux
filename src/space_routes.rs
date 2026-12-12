@@ -243,7 +243,11 @@ pub fn window_for(space: &Space, source: &BrowserRef) -> Option<BrowserRef> {
 }
 
 /// As `window_for`, from `windows`, the one in front first.
-pub fn window_among(space: &Space, source: &BrowserRef, windows: &[BrowserRef]) -> Option<BrowserRef> {
+pub fn window_among(
+    space: &Space,
+    source: &BrowserRef,
+    windows: &[BrowserRef],
+) -> Option<BrowserRef> {
     if let Some(shown) = windows.iter().find(|b| *b.space.borrow() == space.id) {
         return Some(shown.clone());
     }

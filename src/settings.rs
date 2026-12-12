@@ -278,10 +278,17 @@ pub struct SegmentedRow {
 pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
     use prefs::*;
     let pick = |all: &[(&str, &str)], now: &str, wide: bool, note: Option<String>| {
-        let options: Vec<(String, String)> =
-            all.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let options: Vec<(String, String)> = all
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
         let now = options.iter().position(|(r, _)| r == now).unwrap_or(0);
-        Some(SegmentedRow { options, now, wide, note })
+        Some(SegmentedRow {
+            options,
+            now,
+            wide,
+            note,
+        })
     };
     match id {
         "glyph" => {
@@ -289,8 +296,10 @@ pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
             pick(&all, prefs::with(|p| p.glyph()).raw(), false, None)
         }
         "address.width" => {
-            let all: Vec<(&str, &str)> =
-                AddressWidth::ALL.iter().map(|g| (g.raw(), g.title())).collect();
+            let all: Vec<(&str, &str)> = AddressWidth::ALL
+                .iter()
+                .map(|g| (g.raw(), g.title()))
+                .collect();
             pick(&all, prefs::with(|p| p.address_width()).raw(), false, None)
         }
         "tabs.sleep" => {
@@ -298,11 +307,19 @@ pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
             let mut all = vec![("never", "Never")];
             all.extend(SleepPace::ALL.iter().map(|g| (g.raw(), g.title())));
             let note = if on {
-                format!("{}, a tab rests and wakes when you go back to it.", pace.detail().replace('.', ""))
+                format!(
+                    "{}, a tab rests and wakes when you go back to it.",
+                    pace.detail().replace('.', "")
+                )
             } else {
                 "Every tab keeps its page, however long you leave it.".to_string()
             };
-            pick(&all, if on { pace.raw() } else { "never" }, true, Some(note))
+            pick(
+                &all,
+                if on { pace.raw() } else { "never" },
+                true,
+                Some(note),
+            )
         }
         "float.own" => {
             let now = match float_own() {
@@ -311,7 +328,11 @@ pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
                 FloatOwn::TabsOrApps => "tabsOrApps",
             };
             pick(
-                &[("never", "Never"), ("tabs", "Switching tabs"), ("tabsOrApps", "Tabs or apps")],
+                &[
+                    ("never", "Never"),
+                    ("tabs", "Switching tabs"),
+                    ("tabsOrApps", "Tabs or apps"),
+                ],
                 now,
                 true,
                 None,
@@ -445,7 +466,11 @@ pub struct Hit {
 /// words and keys hold every word typed, in the rail's order and then the
 /// groups'.
 pub fn find(typed: &str) -> Vec<Hit> {
-    let words: Vec<String> = typed.to_lowercase().split_whitespace().map(String::from).collect();
+    let words: Vec<String> = typed
+        .to_lowercase()
+        .split_whitespace()
+        .map(String::from)
+        .collect();
     if words.is_empty() {
         return Vec::new();
     }
@@ -453,7 +478,12 @@ pub fn find(typed: &str) -> Vec<Hit> {
     let pages: Vec<String> = pages_with_rows().into_iter().map(|(p, _)| p).collect();
     let mut hits: Vec<(usize, usize, Hit)> = Vec::new();
     for it in &index.items {
-        let Some((gi, g)) = index.groups.iter().enumerate().find(|(_, g)| g.id == it.group) else {
+        let Some((gi, g)) = index
+            .groups
+            .iter()
+            .enumerate()
+            .find(|(_, g)| g.id == it.group)
+        else {
             continue;
         };
         let Some(pi) = pages.iter().position(|p| *p == g.page) else {
@@ -1276,7 +1306,10 @@ mod tests {
         };
         assert_eq!(titles("address.width"), ["Small", "Medium"]);
         assert_eq!(titles("tabs.sleep"), ["Never", "Later", "Normal", "Sooner"]);
-        assert_eq!(titles("float.own"), ["Never", "Switching tabs", "Tabs or apps"]);
+        assert_eq!(
+            titles("float.own"),
+            ["Never", "Switching tabs", "Tabs or apps"]
+        );
         assert!(super::segmented_of("tabs.sleep").unwrap().wide);
         assert!(super::segmented_of("float.own").unwrap().wide);
         assert!(!super::segmented_of("address.width").unwrap().wide);
@@ -1286,7 +1319,10 @@ mod tests {
         assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 0);
         super::set_segmented("tabs.sleep", "sooner");
         assert!(crate::prefs::with(|p| p.sleeps_tabs()));
-        assert_eq!(crate::prefs::with(|p| p.sleep_pace()), crate::prefs::SleepPace::Sooner);
+        assert_eq!(
+            crate::prefs::with(|p| p.sleep_pace()),
+            crate::prefs::SleepPace::Sooner
+        );
         assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 3);
         assert_eq!(
             super::segmented_of("tabs.sleep").unwrap().note.as_deref(),
@@ -1300,10 +1336,16 @@ mod tests {
         assert_eq!(super::segmented_of("float.own").unwrap().now, 1);
 
         super::set_segmented("address.width", "medium");
-        assert_eq!(crate::prefs::with(|p| p.address_width()), crate::prefs::AddressWidth::Medium);
+        assert_eq!(
+            crate::prefs::with(|p| p.address_width()),
+            crate::prefs::AddressWidth::Medium
+        );
         super::set_segmented("address.width", "small");
         super::set_segmented("address.width", "nonsense");
-        assert_eq!(crate::prefs::with(|p| p.address_width()), crate::prefs::AddressWidth::Small);
+        assert_eq!(
+            crate::prefs::with(|p| p.address_width()),
+            crate::prefs::AddressWidth::Small
+        );
     }
 
     /// Glass style, the floating video's style and 120 Hz pages have one
@@ -1335,9 +1377,15 @@ mod tests {
     fn found_rows_keep_the_rails_order_and_each_page_counts_its_own() {
         let hits = super::find("tabs");
         assert!(hits.len() > 3);
-        let pages: Vec<String> = super::pages_with_rows().into_iter().map(|(p, _)| p).collect();
+        let pages: Vec<String> = super::pages_with_rows()
+            .into_iter()
+            .map(|(p, _)| p)
+            .collect();
         let place = |p: &str| pages.iter().position(|x| x == p).unwrap();
-        assert!(hits.windows(2).all(|w| place(&w[0].page) <= place(&w[1].page)));
+        assert!(
+            hits.windows(2)
+                .all(|w| place(&w[0].page) <= place(&w[1].page))
+        );
         let counts = super::counts(&hits);
         assert_eq!(counts.values().sum::<usize>(), hits.len());
         // Nothing comes from a page the rail doesn't show.
@@ -1347,7 +1395,11 @@ mod tests {
     #[test]
     fn a_row_with_more_to_say_carries_it() {
         let rows = super::rows_of("general");
-        let webmail = rows.iter().flat_map(|(_, r)| r).find(|r| r.id == "mail.webmail").unwrap();
+        let webmail = rows
+            .iter()
+            .flat_map(|(_, r)| r)
+            .find(|r| r.id == "mail.webmail")
+            .unwrap();
         assert!(webmail.more.as_deref().unwrap_or("").contains("mailto"));
     }
 }

@@ -58,7 +58,12 @@ impl SpaceDot {
         holder.connect_get_child_position(|_, child| {
             let (_, natural) = child.preferred_size();
             let y = -(natural.height() + 4);
-            Some(gtk::gdk::Rectangle::new(0, y, natural.width(), natural.height()))
+            Some(gtk::gdk::Rectangle::new(
+                0,
+                y,
+                natural.width(),
+                natural.height(),
+            ))
         });
         let dot = Rc::new(SpaceDot {
             holder,
@@ -78,10 +83,20 @@ impl SpaceDot {
     /// spaces, `colour` its tint (CSS) if it has one, and `say` whether its
     /// name should show beside it (not on the first drawing, nor where
     /// something else says it).
-    pub fn show(&self, id: &str, index: usize, icon: &str, name: &str, colour: Option<&str>, say: bool) {
+    pub fn show(
+        &self,
+        id: &str,
+        index: usize,
+        icon: &str,
+        name: &str,
+        colour: Option<&str>,
+        say: bool,
+    ) {
         let key = format!("{id}-{icon}");
         let before = self.shown.borrow().clone();
-        self.button.set_tooltip_text(Some(&format!("{name} — ⌃1–⌃9, or two fingers sideways over the tabs, to switch")));
+        self.button.set_tooltip_text(Some(&format!(
+            "{name} — ⌃1–⌃9, or two fingers sideways over the tabs, to switch"
+        )));
         self.tint(colour);
         if before.as_ref().is_some_and(|(k, _)| *k == key) {
             return;
@@ -92,19 +107,26 @@ impl SpaceDot {
         }
         match &before {
             None => {
-                self.stack.set_transition_type(gtk::StackTransitionType::None);
+                self.stack
+                    .set_transition_type(gtk::StackTransitionType::None);
                 self.stack.set_visible_child_name(&key);
             }
             Some((_, was)) => {
                 let step = if index > *was { 1 } else { -1 };
                 // With Reduce animations on, the new icon is simply there.
-                let length = if crate::design::motion::reduced() { 0 } else { 220 };
+                let length = if crate::design::motion::reduced() {
+                    0
+                } else {
+                    220
+                };
                 self.stack.set_transition_duration(length);
                 self.stack.set_visible_child_full(&key, push_from(step));
             }
         }
         self.let_go_of_old();
-        let switched = before.as_ref().is_some_and(|(k, _)| !k.starts_with(&format!("{id}-")));
+        let switched = before
+            .as_ref()
+            .is_some_and(|(k, _)| !k.starts_with(&format!("{id}-")));
         *self.shown.borrow_mut() = Some((key, index));
         if say && switched {
             self.say(name);
@@ -165,17 +187,32 @@ impl SpaceDot {
         self.naming.set(turn);
         self.name.set_label(name);
         let curve = crate::design::motion::quick_curve();
-        crate::motion_run::show_scaled(&self.name, true, 0.94, crate::motion_run::Anchor::BottomLeading, curve);
+        crate::motion_run::show_scaled(
+            &self.name,
+            true,
+            0.94,
+            crate::motion_run::Anchor::BottomLeading,
+            curve,
+        );
         let (label, naming) = (self.name.downgrade(), self.naming.clone());
-        gtk::glib::timeout_add_local_once(std::time::Duration::from_secs_f64(NAMED_FOR), move || {
-            // A later switch has its own name and its own clock.
-            if naming.get() != turn {
-                return;
-            }
-            if let Some(l) = label.upgrade() {
-                crate::motion_run::show_scaled(&l, false, 0.94, crate::motion_run::Anchor::BottomLeading, curve);
-            }
-        });
+        gtk::glib::timeout_add_local_once(
+            std::time::Duration::from_secs_f64(NAMED_FOR),
+            move || {
+                // A later switch has its own name and its own clock.
+                if naming.get() != turn {
+                    return;
+                }
+                if let Some(l) = label.upgrade() {
+                    crate::motion_run::show_scaled(
+                        &l,
+                        false,
+                        0.94,
+                        crate::motion_run::Anchor::BottomLeading,
+                        curve,
+                    );
+                }
+            },
+        );
     }
 
     /// Every name said so, for a probe or a test to read.
@@ -213,7 +250,9 @@ pub fn menu_model(browser: &BrowserRef) -> gtk::gio::Menu {
 }
 
 fn menu(browser: &BrowserRef, button: &gtk::Button) {
-    if let Some(win) = button.root().and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok())
+    if let Some(win) = button
+        .root()
+        .and_then(|r| r.downcast::<gtk::ApplicationWindow>().ok())
         && let Some(go) = win.lookup_action("space-go")
     {
         go.change_state(&browser.space().id.to_variant());

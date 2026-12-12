@@ -125,7 +125,11 @@ fn rise(line: &gtk::Box, shown: bool) {
 
 /// The card's gap from the window's edges: only as a card.
 pub fn card_gap(cards: bool) -> f64 {
-    if cards { crate::design::metrics::CARD_GAP } else { 0.0 }
+    if cards {
+        crate::design::metrics::CARD_GAP
+    } else {
+        0.0
+    }
 }
 
 /// The card's top, bottom and trailing margins with its top at `top` on the
@@ -320,7 +324,11 @@ impl Stage {
             line.set_margin_top(t);
             line.set_margin_end(e);
         };
-        let curve = if glide { crate::design::motion::glide_curve() } else { None };
+        let curve = if glide {
+            crate::design::motion::glide_curve()
+        } else {
+            None
+        };
         let from = f64::from(self.card.margin_top());
         if curve.is_none() || from == gap {
             crate::motion_run::cancel(&self.card, "card-gap");
@@ -434,7 +442,11 @@ impl Stage {
                 }
                 self.pages.set_visible_child_name(&name);
                 *self.shown.borrow_mut() = Some(t.id.clone());
-                crate::motion_run::fade_visible(&self.failure, false, crate::design::motion::quick_curve());
+                crate::motion_run::fade_visible(
+                    &self.failure,
+                    false,
+                    crate::design::motion::quick_curve(),
+                );
             }
             Some(t) if !t.is_blank() && !t.floating.get() => {
                 let view = t.web();
@@ -453,7 +465,11 @@ impl Stage {
                     view.grab_focus();
                 }
                 let failed = t.failure.borrow().clone();
-                crate::motion_run::fade_visible(&self.failure, failed.is_some(), crate::design::motion::quick_curve());
+                crate::motion_run::fade_visible(
+                    &self.failure,
+                    failed.is_some(),
+                    crate::design::motion::quick_curve(),
+                );
                 if let Some(f) = failed {
                     self.failure_text.set_text(&f);
                 }
@@ -461,7 +477,11 @@ impl Stage {
             _ => {
                 self.pages.set_visible_child_name("blank");
                 *self.shown.borrow_mut() = None;
-                crate::motion_run::fade_visible(&self.failure, false, crate::design::motion::quick_curve());
+                crate::motion_run::fade_visible(
+                    &self.failure,
+                    false,
+                    crate::design::motion::quick_curve(),
+                );
             }
         }
         self.loading();
@@ -643,7 +663,11 @@ impl Stage {
         self.line.set_visible(on);
         self.line.set_fraction(t.progress.get());
         let failed = t.failure.borrow().clone();
-        crate::motion_run::fade_visible(&self.failure, failed.is_some(), crate::design::motion::quick_curve());
+        crate::motion_run::fade_visible(
+            &self.failure,
+            failed.is_some(),
+            crate::design::motion::quick_curve(),
+        );
         if let Some(f) = failed {
             self.failure_text.set_text(&f);
         }

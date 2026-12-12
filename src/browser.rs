@@ -742,7 +742,9 @@ impl Browser {
 
     /// A question over one page of the pair (Browser.askInPane).
     pub fn ask_in_pane(&self, question: crate::pane_question::PaneQuestion) {
-        self.pane_questions.borrow_mut().push(std::rc::Rc::new(question));
+        self.pane_questions
+            .borrow_mut()
+            .push(std::rc::Rc::new(question));
         self.tell(Event::PaneQuestions);
     }
 
@@ -764,9 +766,7 @@ impl Browser {
     pub fn drop_questions(&self, tab: Option<&str>) {
         let dropping: Vec<_> = {
             let mut list = self.pane_questions.borrow_mut();
-            let (gone, kept) = list
-                .drain(..)
-                .partition(|q| tab.is_none_or(|t| q.tab == t));
+            let (gone, kept) = list.drain(..).partition(|q| tab.is_none_or(|t| q.tab == t));
             *list = kept;
             gone
         };
@@ -780,8 +780,15 @@ impl Browser {
     }
 
     /// The question over this page, if it asked one.
-    pub fn question_for(&self, tab: &str) -> Option<std::rc::Rc<crate::pane_question::PaneQuestion>> {
-        self.pane_questions.borrow().iter().find(|q| q.tab == tab).cloned()
+    pub fn question_for(
+        &self,
+        tab: &str,
+    ) -> Option<std::rc::Rc<crate::pane_question::PaneQuestion>> {
+        self.pane_questions
+            .borrow()
+            .iter()
+            .find(|q| q.tab == tab)
+            .cloned()
     }
 
     /// The page in this tab, if it is showing one and the page isn't open
@@ -2462,7 +2469,11 @@ impl Browser {
         if self.uses_files.get() {
             session::read(space)
         } else {
-            self.rows.borrow().get(space).cloned().unwrap_or_else(empty_row)
+            self.rows
+                .borrow()
+                .get(space)
+                .cloned()
+                .unwrap_or_else(empty_row)
         }
     }
 
@@ -2471,7 +2482,9 @@ impl Browser {
         if self.uses_files.get() {
             session::write(now, space, shape);
         } else {
-            self.rows.borrow_mut().insert(space.to_string(), shape.clone());
+            self.rows
+                .borrow_mut()
+                .insert(space.to_string(), shape.clone());
         }
     }
 
@@ -4717,12 +4730,20 @@ mod session_files_tests {
                 old.save_now();
                 new.save_now();
                 assert_eq!(urls(&space), ["https://example.com/old"], "the oldest's");
-                let (closing, open) = if close_oldest { (&old, &new) } else { (&new, &old) };
+                let (closing, open) = if close_oldest {
+                    (&old, &new)
+                } else {
+                    (&new, &old)
+                };
                 crate::windows::hand_over_files(closing, std::slice::from_ref(open));
                 // What the closing window writes on its way out (windows.rs).
                 closing.save_now();
                 open.save_now();
-                let kept = if close_oldest { "https://example.com/new" } else { "https://example.com/old" };
+                let kept = if close_oldest {
+                    "https://example.com/new"
+                } else {
+                    "https://example.com/old"
+                };
                 assert_eq!(urls(&space), [kept], "the window left open's, alone");
                 assert!(open.uses_files.get(), "the window left keeps the files");
                 // And it goes on writing them.
