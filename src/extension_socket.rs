@@ -1,34 +1,31 @@
 //! Port of ExtensionSocket.swift: a WebSocket for an extension's worker.
 //!
-//! WebKit runs an extension's service worker on the main thread of its web
-//! process, and a worker's WebSocket waits there, synchronously, for the main
-//! thread to set up its channel: the worker waits on itself, for ever, and
-//! every page of the extension freezes with it. 1Password opens one the moment
-//! a sign-in succeeds — the account was never added, the popup stopped
-//! answering, and nothing was offered on any page again.
+//! WebKit runs an extension's service worker on its web process's main
+//! thread. A WebSocket opened in the worker blocks that thread while it waits
+//! for the main thread to set up the channel, so it deadlocks and every page
+//! of the extension freezes. 1Password opens one right after sign-in: the
+//! account never got added and the popup stopped responding.
 //!
-//! So in a worker the shim's WebSocket is made here instead, and its frames
-//! carried over a native port: text as it is, binary as base64. The Origin
-//! and the user agent are the ones Chrome would send.
+//! So the browser opens the socket instead and relays frames over a native
+//! port: text as-is, binary as base64. Origin and User-Agent match Chrome's.
 //!
-//! Linux: URLSession's web socket task is libsoup's WebsocketConnection, on
-//! a session kept as upstream keeps its URLSession (proxy::kept), with no
-//! cookie jar, cache or saved sign-ins. The shim (copied verbatim) sends a
-//! worker's sockets here whatever engine runs the worker, so this end is
-//! needed for them to open at all.
+//! Linux: libsoup's WebsocketConnection replaces URLSessionWebSocketTask.
+//! The session is cached like upstream's URLSession (proxy::kept) and has no
+//! cookie jar, cache or saved credentials. The shim (copied verbatim) always
+//! routes worker sockets here, whatever engine runs the worker, so without
+//! this end they never open.
 
 use crate::platform::web_extension::MessagePort;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-/// The native application the shim connects to for a socket.
+/// Native app name the shim connects to for sockets.
 pub const NAME: &str = "search.socket";
 
-/// One session for every socket. Made again when the proxy changes: a
-/// session holds the resolver it was born with. Nothing kept between
-/// sockets: no cookies, no cache, no saved sign-ins. One session serves
-/// every extension and profile.
+/// Shared session for all sockets, extensions and profiles. Rebuilt when
+/// the proxy changes, because a session keeps the resolver it was created
+/// with. Stores no cookies, cache or credentials.
 fn session() -> soup::Session {
     crate::proxy::kept("extension-socket", || {
         let session = soup::Session::new();
@@ -38,7 +35,7 @@ fn session() -> soup::Session {
 }
 
 thread_local! {
-    /// Held from the port's opening until either end lets go.
+    /// Kept alive from when the port opens until either side disconnects.
     static OPEN: RefCell<Vec<Rc<Connection>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -79,8 +76,8 @@ impl Connection {
                 c.end(false);
             }
         }));
-        // A port a worker opens in its first moments is often lost; the
-        // shim takes this for the sign that this one arrived.
+        // Ports opened during worker startup are often dropped. The shim
+        // treats this message as confirmation the port is live.
         connection.post(json!({ "ready": true }));
         connection
     }
@@ -89,9 +86,8 @@ impl Connection {
         let Some(message) = message.as_object() else {
             return;
         };
-        // The worker's shim asks every port to an app whether it has
-        // arrived before sending on it (see ExtensionNative): this one
-        // answers too, so the socket is never held waiting.
+        // The shim pings every native port with "here?" before sending
+        // (see ExtensionNative). Answer it so the socket isn't stalled.
         if let Some(word) = message.get("__searchNative") {
             if word.as_str() == Some("here?") {
                 self.post(json!({ "__searchNative": "here" }));
@@ -99,10 +95,9 @@ impl Connection {
             return;
         }
         if let Some(address) = message.get("open").and_then(|v| v.as_str()) {
-            // Said again now that the worker is surely listening: the
-            // first one, sent as the port opened, is often lost. The
-            // worker says "open" until it hears back, so a repeat is
-            // only answered.
+            // Resend "ready": the one sent when the port opened is often
+            // lost. The worker repeats "open" until it gets a reply, so
+            // repeats are answered but don't start a second socket.
             self.post(json!({ "ready": true }));
             if self.task.borrow().is_some() || self.starting.get() || self.ended.get() {
                 return;
@@ -134,8 +129,8 @@ impl Connection {
                 .and_then(|c| u16::try_from(c).ok())
                 .unwrap_or(1000);
             let reason = message.get("reason").and_then(|v| v.as_str());
-            // Closed before the opening arrived: a WebSocket closed while
-            // connecting fails, and this one is never started.
+            // Closed before the socket opened. A WebSocket closed while
+            // connecting fails, so report failure and never start it.
             let task = self.task.borrow().clone();
             match task {
                 Some(task) => task.close(code, reason),
@@ -190,8 +185,7 @@ impl Connection {
         );
     }
 
-    /// Frames as they come, until the socket ends; how it ended is said
-    /// when it closes.
+    /// Relays frames until the socket ends, then reports how it closed.
     fn opened(self: &Rc<Self>, task: soup::WebsocketConnection) {
         let weak = Rc::downgrade(self);
         task.connect_message(move |_, kind, bytes| {
@@ -217,8 +211,8 @@ impl Connection {
             }
             let code = task.close_code();
             if code == 0 {
-                // Closed with no close frame: 1005 clean, as upstream says
-                // for a task that completed without an error.
+                // No close frame: report 1005 as a clean close, like
+                // upstream does for a task that finished without error.
                 this.post(json!({ "closed": 1005, "reason": "", "clean": true }));
             } else {
                 let reason = task.close_data().map(|d| d.to_string()).unwrap_or_default();
@@ -268,7 +262,7 @@ impl Connection {
     }
 }
 
-/// soup3's Rust binding has `send_text` only.
+/// soup3's Rust binding only wraps `send_text`, so binary goes through FFI.
 fn send_binary(task: &soup::WebsocketConnection, data: &[u8]) {
     use gtk::glib::translate::ToGlibPtr;
     unsafe {

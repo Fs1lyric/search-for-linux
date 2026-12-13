@@ -1,8 +1,8 @@
-//! `WKWebExtension.MessagePort`: a port an extension opened to a native
-//! application (`runtime.connectNative`), held by the browser's end. What
-//! the extension posts reaches `message_handler`; its end letting go reaches
-//! `disconnect_handler`. The controller makes one for every port to an
-//! application and hands it to whoever answers that application's name.
+//! `WKWebExtension.MessagePort`: the browser's side of a port an extension
+//! opened to a native app (`runtime.connectNative`). Messages from the
+//! extension go to `message_handler`; its disconnect goes to
+//! `disconnect_handler`. The controller creates one per native port and
+//! passes it to whatever handles that app name.
 
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
@@ -12,8 +12,8 @@ type Handler = Box<dyn Fn(&Value)>;
 
 pub struct MessagePort {
     pub application_identifier: String,
-    /// The extension that opened it, as WebKit says: no page or other
-    /// extension can speak for it.
+    /// ID of the extension that opened the port, set by WebKit, so it
+    /// can't be spoofed by a page or another extension.
     pub extension_id: String,
     send: Box<dyn Fn(&Value)>,
     close: Box<dyn Fn()>,
@@ -50,7 +50,7 @@ impl MessagePort {
         }
     }
 
-    /// The browser's end lets go: the extension's port is told.
+    /// Disconnects from the browser side and notifies the extension.
     pub fn disconnect(&self) {
         if self.disconnected.replace(true) {
             return;
@@ -58,14 +58,14 @@ impl MessagePort {
         (self.close)();
     }
 
-    /// What the extension posted.
+    /// Called with each message the extension posts.
     pub fn received(&self, message: &Value) {
         if let Some(handler) = self.message_handler.borrow().as_ref() {
             handler(message);
         }
     }
 
-    /// The extension's end let go.
+    /// Called when the extension disconnects.
     pub fn did_disconnect(&self) {
         if self.disconnected.replace(true) {
             return;

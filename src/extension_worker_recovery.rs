@@ -3,11 +3,11 @@
 //! Passive port subscriptions, scoped to the native background they belong to.
 //! Neither this bridge nor its messages can initiate recovery or call APIs.
 //!
-//! Linux: a background's identity is the engine's hidden view for it
-//! (`Context::background_page`), where upstream reads WebKit's private
-//! `_backgroundWebView`; a lifetime is a number, not a UUID. The handler is
-//! put on each tab's own UserContentManager, as upstream puts it on every
-//! WKUserContentController, with the page-script handler beside it.
+//! Linux: a background is identified by the engine's hidden view for it
+//! (`Context::background_page`) instead of WebKit's private
+//! `_backgroundWebView`, and a lifetime is a counter instead of a UUID. The
+//! handler is registered on each tab's UserContentManager, as upstream does
+//! on every WKUserContentController, next to the page-script handler.
 
 use crate::platform::web_extension::{Context, controller};
 use serde_json::Value;
@@ -75,8 +75,8 @@ impl ExtensionWorkerRecovery {
         self.generations.borrow().get(id).copied().unwrap_or(0)
     }
 
-    /// For a tab's manager, with that tab's view (the page-script handler
-    /// needs to know which tab asks).
+    /// Attaches to a tab's manager. Takes the tab's view because the
+    /// page-script handler needs to know which tab sent a message.
     pub fn attach(&self, manager: &webkit6::UserContentManager, view: &webkit6::WebView) {
         use gtk::glib::prelude::*;
         if self
@@ -88,7 +88,7 @@ impl ExtensionWorkerRecovery {
             return;
         }
         self.managers.borrow_mut().push(manager.downgrade());
-        // Views ride along with their manager: one per tab here.
+        // One manager per tab, so the view is stored alongside it.
         unsafe { manager.set_data("search-recovery-view", view.downgrade()) };
         let handlers: Vec<_> = self.handlers.borrow().values().cloned().collect();
         for handler in handlers {
@@ -178,8 +178,8 @@ impl ExtensionWorkerRecovery {
 
     fn lifetime(&self, id: &str) -> Option<Lifetime> {
         let context = self.context(id).filter(|c| c.is_loaded.get())?;
-        // A running background is told from a connect that is about to wake
-        // a new one by the engine's view for it.
+        // Use the engine's background view to tell a running background
+        // apart from a connect that is about to start a new one.
         let view = context.background_page()?.view;
         self.created(&view, &context);
         self.backgrounds.borrow().get(id).map(|b| b.lifetime)
@@ -272,7 +272,7 @@ impl ExtensionWorkerRecovery {
                 lifetime,
             },
         );
-        // The worker before this one is gone, and its hosts with it.
+        // The previous worker is gone, and so are its hosts.
         crate::extension_watch::worker_gone(&id);
         self.created_worker(&id, lifetime);
     }
@@ -286,9 +286,8 @@ impl ExtensionWorkerRecovery {
                 for token in tokens {
                     let observation = observers.get_mut(&token).expect("listed");
                     match observation.lifetime {
-                        // The caller connected while no background existed.
-                        // It is waiting for this one; it did not belong to
-                        // the retired one.
+                        // Connected while no background was running, so it
+                        // is waiting for this new one, not the retired one.
                         None => observation.lifetime = Some(lifetime),
                         Some(had) if had != lifetime => {
                             let o = observers.remove(&token).expect("listed");
@@ -306,8 +305,8 @@ impl ExtensionWorkerRecovery {
         }
     }
 
-    /// A lifetime no worker has, for tests and for a connect with no
-    /// background running.
+    /// A lifetime that matches no worker. Used in tests and when connecting
+    /// with no background running.
     pub fn new_lifetime(&self) -> Lifetime {
         let lifetime = self.next_lifetime.get() + 1;
         self.next_lifetime.set(lifetime);
@@ -341,9 +340,8 @@ impl Handler {
                 true
             },
         );
-        // Beside it in the same world, with the same life: a content
-        // script's own script that a page's policy refused (see
-        // ExtensionPageScript).
+        // Same world and lifetime: the handler for content-script scripts a
+        // page's CSP blocked (see ExtensionPageScript).
         let view = unsafe {
             manager
                 .data::<gtk::glib::WeakRef<webkit6::WebView>>("search-recovery-view")
@@ -406,8 +404,8 @@ impl Handler {
 
 #[cfg(test)]
 mod tests {
-    //! ExtensionWorkerPortTests.swift's native half. Its shim half (the
-    //! harness run in JavaScriptCore) belongs with extension_shims.
+    //! Native half of ExtensionWorkerPortTests.swift. The shim half (the
+    //! JavaScriptCore harness) lives in extension_shims.
     use super::*;
 
     fn counter() -> (

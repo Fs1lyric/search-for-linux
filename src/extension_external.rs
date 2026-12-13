@@ -1,38 +1,39 @@
-//! Port of ExtensionExternal.swift: a website talking to an extension that
-//! lists it (#496).
+//! Port of ExtensionExternal.swift: websites messaging an extension that
+//! lists them (#496).
 //!
-//! An extension's manifest can name websites under `externally_connectable`,
-//! and those pages may send it messages: claude.ai hands Claude in Chrome its
-//! sign-in that way, with chrome.runtime.sendMessage(extensionId, …). WebKit
-//! already does the work: it puts a `browser.runtime` in the page's own world,
-//! and what a listed page sends reaches the extension's
-//! runtime.onMessageExternal with the page's origin and address as the sender
-//! (a page that isn't listed is answered with nothing). What it doesn't do is
-//! name it `chrome`, the name every page written for Chrome calls.
+//! A manifest can list websites under `externally_connectable`, and those
+//! pages can message the extension. claude.ai sends Claude in Chrome its
+//! sign-in this way, via chrome.runtime.sendMessage(extensionId, …). WebKit
+//! already handles the messaging: it adds `browser.runtime` to the page's
+//! main world and delivers a listed page's messages to
+//! runtime.onMessageExternal, with the page's origin and URL as the sender
+//! (unlisted pages get an empty reply). It just doesn't expose it as
+//! `chrome`, which is what pages written for Chrome call.
 //!
-//! WebKit gives every page that `browser` once any extension is loaded, so the
-//! name can't simply follow it: a `chrome` on every site would tell them all
-//! this is Chrome. Only a page some loaded extension lists, by the same rules
-//! as Chrome's match patterns, gets `chrome.runtime` — the same two calls,
-//! with Chrome's callbacks as well as promises — and only if it has no
-//! `chrome` of its own. The list is read again for every page that loads.
+//! WebKit adds `browser` to every page once any extension is loaded, so we
+//! can't simply alias it: `chrome` on every site would make every site think
+//! this is Chrome. Only pages a loaded extension lists (matched with Chrome's
+//! pattern rules) get `chrome.runtime`, with the same two calls and Chrome's
+//! callbacks as well as promises, and only if the page has no `chrome` of
+//! its own. The list is re-read on every page load.
 //!
-//! A message for an extension that isn't there, or doesn't list the page,
-//! fails as in Chrome ("Receiving end does not exist") instead of going to
-//! WebKit, which answers it with nothing. claude.ai's sign-in tries Anthropic's
-//! own build of Claude in Chrome first and takes any answer but a refusal for
-//! done: given nothing, it never asked the real one and spun for good.
+//! Messages to an extension that is missing, or doesn't list the page, fail
+//! like Chrome ("Receiving end does not exist") instead of going to WebKit,
+//! which replies with nothing. claude.ai's sign-in tries Anthropic's own
+//! Claude in Chrome build first and treats any reply except an error as
+//! success, so an empty reply meant it never tried the real one and spun
+//! forever.
 //!
-//! Linux: the page world's `browser.runtime` is the engine's to give
-//! (`platform::web_extension`); until it does, the script finds none and
-//! leaves the page alone, as upstream's does on a WebKit without it.
+//! Linux: the engine (`platform::web_extension`) provides the page world's
+//! `browser.runtime`. Until it does, the script finds nothing and leaves the
+//! page alone, as upstream does on a WebKit without it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 const SCRIPT: &str = include_str!("../assets/js/ExtensionExternal.script.js");
 
-/// The `externally_connectable` patterns of every extension loaded now,
-/// those Chrome would take and no others, by the extension's id.
+/// `externally_connectable` patterns of every loaded extension, keyed by
+/// extension ID, keeping only the patterns Chrome accepts.
 pub fn listings() -> BTreeMap<String, Vec<String>> {
     let mut found = BTreeMap::new();
     for context in crate::platform::web_extension::controller::shared().loaded() {
@@ -60,13 +61,13 @@ pub fn listings() -> BTreeMap<String, Vec<String>> {
     found
 }
 
-/// Chrome refuses a pattern for every site (`*://*/*`) and a wildcard
-/// over a whole top-level domain (`*.com`): a wildcard needs a domain
-/// with a dot in it, which fails closed where Chrome reads the public
-/// suffix list. Google's sites are left out too: a page there with a
-/// partial `chrome` and a non-Chrome name is what its sign-in and
-/// reCAPTCHA look for to turn a browser away, the reason Search keeps its
-/// own names out of pages (and nothing that needs this lives there).
+/// Chrome rejects all-sites patterns (`*://*/*`) and wildcards over a whole
+/// TLD (`*.com`). Here a wildcard needs a domain containing a dot, which
+/// errs on the strict side where Chrome checks the public suffix list.
+/// Google sites are excluded too: their sign-in and reCAPTCHA block
+/// browsers that show a partial `chrome` with a non-Chrome name, which is
+/// why Search keeps its names out of pages. Nothing that needs this is
+/// hosted there.
 pub fn allowed(pattern: &str) -> bool {
     let Some(start) = pattern.find("://") else {
         return false;
@@ -100,8 +101,8 @@ pub fn allowed(pattern: &str) -> bool {
     !labels[..labels.len() - 1].contains(&"google")
 }
 
-/// For the page about to load, in its own world before any of its
-/// scripts; None with nothing listed anywhere.
+/// Script to inject into the page's main world before its own scripts.
+/// None when no loaded extension lists anything.
 pub fn script() -> Option<String> {
     script_for(&listings())
 }

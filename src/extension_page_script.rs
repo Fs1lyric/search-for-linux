@@ -1,40 +1,38 @@
-//! Port of ExtensionPageScript.swift: a script of an extension's own, run in
-//! a page whose Content Security Policy refused it.
+//! Port of ExtensionPageScript.swift: runs an extension's own script in a
+//! page whose Content Security Policy blocked it.
 //!
-//! In Chrome, a <script src="chrome-extension://<id>/file.js"> that a content
-//! script puts in a page loads whatever the page's policy says: the
-//! extension's own files are outside it. WebKit holds them to the page's
-//! policy, and YouTube's script-src names no extension — Language Reactor's
-//! and Ambient light's scripts never ran there, and nothing of theirs showed.
+//! In Chrome, a <script src="chrome-extension://<id>/file.js"> injected by a
+//! content script ignores the page's CSP, because extension files are exempt.
+//! WebKit applies the page's CSP to them, and YouTube's script-src allows no
+//! extensions, so Language Reactor's and Ambient light's scripts never ran.
 //!
-//! The content script's shim notices its own script element refused and asks
-//! here, through a message handler that exists only in that extension's
-//! content-script world ("searchPageScript", in WebExtension-<id>): neither
-//! the page, nor the extension's own pages, nor another extension can reach
-//! it. Run only if
-//! - the tab isn't on its way to another address, and the frame's document
-//!   is an http(s) page the extension has been granted;
-//! - the extension may run scripts there: it has `scripting`, or a content
-//!   script of its manifest is for that page;
-//! - the file is its own, a file inside its folder named by a normalized path
-//!   (no "." or ".." part, links resolved) that its manifest's
-//!   web_accessible_resources list for that page;
+//! When the content-script shim sees its script element blocked, it asks
+//! here through a message handler that exists only in that extension's
+//! content-script world ("searchPageScript" in WebExtension-<id>). The page,
+//! the extension's own pages and other extensions can't reach it. The script
+//! runs only if:
+//! - the tab isn't navigating elsewhere, and the frame's document is an
+//!   http(s) page the extension has access to;
+//! - the extension can script that page: it has `scripting`, or one of its
+//!   manifest's content scripts matches the page;
+//! - the file belongs to the extension: a normalized path (no "." or ".."
+//!   parts, symlinks resolved) inside its folder, listed in its
+//!   web_accessible_resources for that page.
 //!
-//! then, in one evaluation in the page's own world, without a user gesture:
-//! first a check that the document there is still the one at that address
-//! (else nothing runs), then document.currentScript set to the element (the
-//! page's own descriptor put back in a microtask), then the file. Nothing
-//! else: no inline code, no other extension's file, no frame. Every refusal
-//! goes to the extension's error list.
+//! It then runs as one evaluation in the page's main world, with no user
+//! gesture: first a check that the document is still the one at that URL
+//! (otherwise nothing runs), then document.currentScript is set to the
+//! element (the page's own descriptor is restored in a microtask), then the
+//! file. Nothing else runs: no inline code, no other extension's files, no
+//! frames. Every rejection is logged to the extension's error list.
 //!
-//! Linux: WebKitGTK's script message names neither the frame nor the page it
-//! came from, so the handler is put on each tab's own UserContentManager
-//! (one per tab here) with that tab's view, and the page's address is the
-//! one the shim sends. The evaluation runs in the tab's top frame and its
-//! first line holds it to that address, so a subframe's request, or one
-//! naming another page, runs nothing — upstream's `isMainFrame` check, made
-//! where WebKitGTK can make it. Upstream's sign-in hold (`tab.held`) has no
-//! counterpart here yet.
+//! Linux: WebKitGTK's script message doesn't say which frame or page sent it,
+//! so the handler is registered on each tab's UserContentManager (one per
+//! tab) together with the tab's view, and the page URL is the one the shim
+//! sends. The evaluation runs in the top frame and its first line checks
+//! that URL, so requests from subframes or naming another page run nothing.
+//! That replaces upstream's `isMainFrame` check. Upstream's sign-in hold
+//! (`tab.held`) isn't ported yet.
 
 use crate::platform::web_extension::{MatchPattern, controller};
 use serde_json::Value;
@@ -46,7 +44,7 @@ use webkit6::javascriptcore;
 pub const HANDLER_NAME: &str = "searchPageScript";
 
 thread_local! {
-    /// Tokens already run, per extension: a request asked twice runs once.
+    /// Tokens already run, per extension, so a repeated request runs once.
     static RAN: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
 }
 
@@ -63,10 +61,10 @@ fn refused<T>(why: &str) -> Result<T, Refused> {
     Err(Refused(why.to_string()))
 }
 
-// MARK: - what may run
+// MARK: - what is allowed to run
 
-/// The path as a list of decoded parts: no empty, "." or ".." part, no
-/// NUL, no backslash. None if it isn't one.
+/// Splits the path into decoded parts. None if any part is empty, "." or
+/// "..", or the path contains NUL or a backslash.
 pub fn normalized(path: &str) -> Option<String> {
     let decoded = percent_encoding::percent_decode_str(path)
         .decode_utf8()
@@ -86,9 +84,9 @@ pub fn normalized(path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// Whether a manifest's web_accessible_resources let a page at `page`
-/// load `path` (normalized, relative). MV2's list of globs is for every
-/// page; MV3's entries each name the pages they are for.
+/// Whether the manifest's web_accessible_resources let `page` load `path`
+/// (normalized, relative). MV2 globs apply to every page; each MV3 entry
+/// lists the pages it applies to.
 pub fn accessible(path: &str, page: &str, manifest: &Value) -> bool {
     let entries = manifest
         .get("web_accessible_resources")
@@ -125,7 +123,7 @@ fn web_scheme(page: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// Whether any of these match patterns takes the page.
+/// Whether any of these match patterns matches the page.
 pub fn patterns(list: Option<&Value>, page: &str) -> bool {
     let list = list.and_then(|v| v.as_array()).cloned().unwrap_or_default();
     for string in list.iter().filter_map(|s| s.as_str()) {
@@ -139,8 +137,8 @@ pub fn patterns(list: Option<&Value>, page: &str) -> bool {
     false
 }
 
-/// May the extension put a script in this page at all: with `scripting`,
-/// or by a content script its manifest names for the page.
+/// Whether the extension can inject scripts into this page at all: it has
+/// `scripting`, or a manifest content script matches the page.
 pub fn may_script(page: &str, manifest: &Value, has_scripting: bool) -> bool {
     if has_scripting {
         return true;
@@ -155,7 +153,7 @@ pub fn may_script(page: &str, manifest: &Value, has_scripting: bool) -> bool {
         .any(|e| patterns(e.get("matches"), page) && !patterns(e.get("exclude_matches"), page))
 }
 
-/// Chrome's resource glob: `*` stands for anything, `/` included.
+/// Chrome's resource glob: `*` matches anything, including `/`.
 pub fn glob_matches(glob: &str, path: &str) -> bool {
     let trimmed = glob.strip_prefix('/').unwrap_or(glob);
     let pattern = format!(
@@ -169,8 +167,8 @@ pub fn glob_matches(glob: &str, path: &str) -> bool {
     regex::Regex::new(&pattern).is_ok_and(|r| r.is_match(path))
 }
 
-/// The file a normalized path names inside the extension's folder,
-/// still inside once links are resolved, and a file.
+/// Resolves a normalized path to a file in the extension's folder. None if
+/// it isn't a regular file or symlinks lead outside the folder.
 pub fn file(relative: &str, folder: &Path) -> Option<PathBuf> {
     let url = relative
         .split('/')
@@ -184,10 +182,10 @@ pub fn file(relative: &str, folder: &Path) -> Option<PathBuf> {
     Some(real)
 }
 
-/// The address as `location.origin + location.pathname +
-/// location.search` reads it — what the evaluation's first line checks,
-/// with nothing of the page's (no String method it could replace).
-/// None for one that can't be put so; then nothing runs.
+/// The URL as `location.origin + location.pathname + location.search`
+/// gives it. The evaluation's first line compares against this without
+/// calling anything the page could override (like String methods). None
+/// if the URL can't be expressed that way, and then nothing runs.
 pub fn page_address(page: &str) -> Option<String> {
     let url = url::Url::parse(page).ok()?;
     let scheme = url.scheme();
@@ -198,7 +196,7 @@ pub fn page_address(page: &str) -> Option<String> {
     if host.is_empty() {
         return None;
     }
-    // The url crate drops a scheme's own port already, as location does.
+    // The url crate already omits the default port, like location does.
     let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
     let path = if url.path().is_empty() {
         "/"
@@ -213,7 +211,7 @@ pub fn page_address(page: &str) -> Option<String> {
     Some(format!("{scheme}://{host}{port}{path}{query}"))
 }
 
-/// The address without its fragment.
+/// The URL without its fragment.
 pub fn without_fragment(page: &str) -> String {
     match url::Url::parse(page) {
         Ok(mut url) => {
@@ -226,8 +224,9 @@ pub fn without_fragment(page: &str) -> String {
 
 pub const MOVED_MARKER: &str = "search: the page has moved on";
 
-/// What is evaluated: the check, the element, then the file. A source
-/// that starts in strict mode keeps it: its "use strict" goes first.
+/// Builds the evaluated source: the check, the element, then the file. If
+/// the file starts with "use strict", that directive is moved to the top so
+/// strict mode still applies.
 pub fn evaluation(source: &str, expected: &str, token: &str) -> String {
     let strict = regex::Regex::new(
         r#"^\s*(?:(?://[^\n]*\n|/\*[\s\S]*?\*/)\s*)*(?:"use strict"|'use strict')"#,
@@ -257,10 +256,10 @@ pub fn evaluation(source: &str, expected: &str, token: &str) -> String {
     )
 }
 
-// MARK: - the handler
+// MARK: - message handler
 
-/// One per extension and tab, in the extension's content-script world
-/// (attached beside ExtensionWorkerRecovery's).
+/// One per extension and tab, in the extension's content-script world,
+/// registered next to ExtensionWorkerRecovery's handler.
 pub fn attach(manager: &webkit6::UserContentManager, id: &str, view: &webkit6::WebView) {
     use webkit6::prelude::*;
     let world = controller::shared().world(id);
@@ -317,7 +316,7 @@ fn note_error(id: &str, text: &str) {
     }
 }
 
-// MARK: - running it
+// MARK: - running the script
 
 pub fn run(
     path: &str,
@@ -340,11 +339,10 @@ pub fn run(
     if tab.shy && !context.has_permission("privateData") {
         return refused("it isn't let into private tabs");
     }
-    // The document the content script is in. A tab still loading (content
-    // scripts run while it does) must be loading that same document, not
-    // another address it is on its way to; and the check the evaluation
-    // starts with holds it to that document as it runs, whatever has
-    // happened since.
+    // The content script's document. If the tab is still loading (content
+    // scripts run during load), it must be loading this document, not
+    // navigating somewhere else. The evaluation's opening check guards
+    // against anything that changes after this point.
     if !web_scheme(page) {
         return refused("the frame isn't showing a web page");
     }
@@ -393,10 +391,11 @@ pub fn run(
     };
     let script = evaluation(&source, &expected, token);
     let address = format!("{}://{id}/{relative}", crate::extensions::SCHEME);
-    // Without a user gesture: WebKitGTK's evaluate_javascript gives none,
-    // so a page can't open windows or play sound as though you had clicked.
-    // The check refused it: another document is there now. Anything else
-    // the script threw is the script's own, as a loaded script that throws
+    // No user gesture: WebKitGTK's evaluate_javascript never grants one, so
+    // the script can't open windows or play sound as if the user clicked.
+    // On error: if the opening check failed (a different document is there
+    // now), forget the token so the request can run again. Other errors are
+    // the script's own and are ignored, just as a loaded script that throws
     // still fires load.
     web.evaluate_javascript(
         &script,
@@ -416,7 +415,7 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    //! ExtensionPageScriptTests.swift: which path, for which page, and what runs.
+    //! ExtensionPageScriptTests.swift: path checks, page checks, and the evaluated source.
     use super::*;
     use serde_json::json;
 
@@ -479,8 +478,8 @@ mod tests {
         assert!(may_script("https://example.com/", &m, true));
     }
 
-    /// One evaluation: the check on the document first, then the element,
-    /// then the file; a strict file stays strict.
+    /// One evaluation: document check, then the element, then the file. A
+    /// strict file stays strict.
     #[test]
     fn evaluation_checks_first_and_keeps_strict() {
         let token = "a".repeat(32);
@@ -497,7 +496,7 @@ mod tests {
         );
     }
 
-    /// The address the evaluation checks, as location reads it.
+    /// The URL the evaluation checks, in location's format.
     #[test]
     fn page_address_as_location_reads_it() {
         assert_eq!(

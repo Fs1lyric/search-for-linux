@@ -4,11 +4,11 @@
 //! during a server redirect that property already contains the destination.
 //! Keep native navigation provenance for a redirect from a still-blank tab.
 //!
-//! Linux: WKNavigationAction's source frame and its security origin are not
-//! handed over by WebKitGTK's policy decision, so the caller fills in
-//! [`Action`] from what it has (the request, whether it is the top frame,
-//! and the document the tab is showing as the source); a WKNavigation is
-//! a number the caller gives each navigation it starts.
+//! Linux: WebKitGTK's policy decision doesn't expose the source frame or its
+//! security origin, so the caller builds [`Action`] from what it has: the
+//! request, whether it targets the top frame, and the tab's current document
+//! as the source. A WKNavigation becomes a number the caller assigns to each
+//! navigation it starts.
 
 /// What upstream reads off a WKNavigationAction.
 #[derive(Debug, Clone, Default)]
@@ -33,7 +33,7 @@ pub struct ExtensionReturnNavigation {
     navigation: Option<u64>,
     server_origin: Option<String>,
     candidate: Option<String>,
-    /// The http(s) site the page was last sent to, for a rule's redirect.
+    /// Last http(s) URL this tab navigated to, used for rule redirects.
     requested: Option<String>,
     pub revision: u64,
 }
@@ -43,11 +43,11 @@ impl ExtensionReturnNavigation {
         Self::default()
     }
 
-    /// An extension's declarativeNetRequest rule sent the page from a site
-    /// to one of its files: WebKit drops the site's navigation and starts
-    /// one to the file, with no page behind it to name the site. The site
-    /// is the one this tab was just asked to go to, read before anything
-    /// else is decided — once, and only for WebKit's own rule redirect
+    /// A declarativeNetRequest rule redirected the page from a site to one
+    /// of the extension's files. WebKit cancels the site navigation and
+    /// starts a new one to the file, with no page left to identify the
+    /// site. So the source is the URL this tab was just sent to, read once,
+    /// before anything else, and only for WebKit's rule redirect
     /// (see Browser.routeRuleRedirect).
     pub fn rule_source(&mut self, action: &Action) -> Option<String> {
         let requested = self.requested.take();
@@ -141,7 +141,7 @@ fn origin_of(url: Option<&str>, schemes: &[&str]) -> Option<String> {
     Some(format!("{}://{host}{port}/", url.scheme()))
 }
 
-/// An http or https site's origin, for rule_source only.
+/// Origin of an http(s) URL. Only used by rule_source.
 fn web_origin(url: Option<&str>) -> Option<String> {
     origin_of(url, &["http", "https"])
 }
@@ -193,7 +193,7 @@ mod tests {
         let target = "chrome-extension://abc/done.html";
         assert_eq!(nav.source(&blank_to(target)), None);
         nav.started(1, Some("https://sign.in/start"));
-        // Another navigation's redirect says nothing.
+        // A redirect for a different navigation is ignored.
         assert_eq!(nav.redirected(2, Some(target)), None);
         assert_eq!(
             nav.redirected(1, Some(target)),
@@ -203,8 +203,8 @@ mod tests {
         nav.source(&blank_to(target));
         let _ = nav.redirected(1, Some("https://sign.in/next"));
         assert_eq!(nav.redirected(1, Some(target)), None, "one redirect only");
-        // The redirect's own policy decision names the file; the redirect
-        // then comes from the https page the navigation was at.
+        // The redirect's policy decision targets the file, so the source is
+        // the https page the navigation was on.
         nav.started(3, Some("https://sign.in/start"));
         nav.source(&blank_to(target));
         assert_eq!(

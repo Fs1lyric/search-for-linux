@@ -1,30 +1,30 @@
-//! Port of ExtensionWatch.swift: tab group and idle events, told as they
+//! Port of ExtensionWatch.swift: pushes tab group and idle events as they
 //! happen.
 //!
-//! WebKit has neither chrome.tabGroups' events nor chrome.idle.onStateChanged,
-//! so the shim made them up by asking: the groups every 3 s and the idle state
-//! every 15 s, for as long as an extension listened. Each ask was a native
-//! call and a wake of the extension's worker, round the clock, whether or
-//! not anything had changed.
+//! WebKit implements neither chrome.tabGroups events nor
+//! chrome.idle.onStateChanged, so the shim used to poll: groups every 3 s and
+//! idle state every 15 s, for as long as an extension listened. Every poll
+//! was a native call that woke the extension's worker, around the clock,
+//! even when nothing had changed.
 //!
-//! Search knows when a group is made, renamed, folded or emptied, and when the
-//! computer goes quiet or locks, so a context that listens opens a native port
-//! here and Search speaks on it when there is something to say. The groups
-//! are still told as before — the shim asks for them and works out what
-//! changed — only now it is asked when they have, not every few seconds.
-//! Nobody listening, nothing runs: no timer, no observer, no reading.
+//! Search knows when a group is created, renamed, collapsed or emptied, and
+//! when the computer goes idle or locks. So a listening context opens a
+//! native port here and Search sends on it only when something changes. The
+//! shim still fetches the groups and diffs them itself, but now only when
+//! told they changed, not every few seconds. With no listeners nothing runs:
+//! no timer, no observer, no reads.
 //!
-//! The shim says hello on a new port until it is answered, as the socket
-//! does (see ExtensionSocket): what a worker posts in a port's first moments
-//! is dropped, and what Search posts in them is often lost too. So the
-//! answer to a hello, "listening", is sent every time, and what the shim
-//! may have missed is sent again with it.
+//! The shim repeats "hello" on a new port until it gets a reply, like the
+//! socket does (see ExtensionSocket), because messages sent in a port's
+//! first moments are often dropped in both directions. So every hello is
+//! answered with "listening", and anything the shim may have missed is
+//! resent with it.
 //!
-//! Linux: the Mac's CGSession lock flag, CGEventSource's quiet seconds and
-//! the screenIsLocked/Unlocked notifications are logind's session here:
+//! Linux: logind's session replaces the Mac's CGSession lock flag,
+//! CGEventSource idle seconds and screenIsLocked/Unlocked notifications:
 //! `LockedHint`, `IdleHint` with `IdleSinceHintMonotonic`, and the session's
-//! PropertiesChanged signal. A session whose idle daemon never sets IdleHint
-//! reads as active, as Chrome on Linux does without one.
+//! PropertiesChanged signal. If no idle daemon ever sets IdleHint, the
+//! session reads as active, as Chrome on Linux does.
 
 use gtk::gio::prelude::*;
 use serde_json::{Value, json};
@@ -32,16 +32,18 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-/// One listening context: how to speak to it, and whether it can still hear.
+/// A listening context (an "ear"): how to send to it, and whether it is
+/// still connected.
 pub struct ExtensionEar {
     pub extension_id: String,
-    /// A worker's ear goes when the worker does, which isn't always said.
+    /// A worker's ear dies with the worker, which doesn't always send a
+    /// disconnect.
     pub worker: Cell<bool>,
     pub say: Box<dyn Fn(Value)>,
     pub hears: Box<dyn Fn() -> bool>,
     pub close: Box<dyn Fn()>,
-    /// Idle only: how long the computer must be quiet to be idle for this
-    /// context, and the state it was last told (the shim starts from "active").
+    /// Idle only: seconds of inactivity before this context counts as
+    /// idle, and the last state sent to it (the shim starts at "active").
     pub threshold: Cell<f64>,
     pub told: RefCell<String>,
 }
@@ -65,8 +67,8 @@ impl ExtensionEar {
     }
 }
 
-/// A group as an extension sees it change: its title and whether it is
-/// folded, which is all the shim tells (see `shape` there).
+/// The parts of a group an extension can see change: title and collapsed
+/// state. The shim reports nothing else (see `shape` there).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Shape {
     pub id: String,
@@ -74,8 +76,8 @@ pub struct Shape {
     pub collapsed: bool,
 }
 
-/// Says "changed" to every listening context when the groups an extension is
-/// shown are not what they were.
+/// Sends "changed" to every listening context when the groups visible to
+/// extensions differ from last time.
 pub struct GroupWatch {
     read: Box<dyn Fn() -> HashSet<Shape>>,
     soon: Box<dyn Fn(Box<dyn FnOnce()>)>,
@@ -117,11 +119,11 @@ impl GroupWatch {
         self.ears.borrow_mut().retain(|e| !Rc::ptr_eq(e, ear));
     }
 
-    /// Called wherever a group, or a tab's place in one, may have changed.
-    /// Cheap where nobody listens, which is nearly always. Looked at once
-    /// the change has been made: the places it comes from speak before it
-    /// is, and several changes at once (a group closed with its tabs) are
-    /// one look.
+    /// Call wherever a group, or a tab's group membership, may have
+    /// changed. Nearly free with no listeners, which is the usual case. The
+    /// check is deferred until after the change, since callers fire before
+    /// it lands, and several changes at once (closing a group with its
+    /// tabs) are coalesced into one check.
     pub fn changed(self: &Rc<Self>) {
         if self.ears.borrow().is_empty() || self.settling.get() {
             return;
@@ -161,8 +163,8 @@ pub struct Reading {
 
 type Cancel = Box<dyn FnOnce()>;
 
-/// Tells each listening context when the computer becomes idle, locked or
-/// active again, as chrome.idle does, without anyone asking.
+/// Notifies each listening context when the computer goes idle, locks or
+/// becomes active again, like chrome.idle, without polling from the shim.
 pub struct IdleWatch {
     read: Box<dyn Fn() -> Reading>,
     after: Box<dyn Fn(f64, Box<dyn FnOnce()>) -> Cancel>,
@@ -173,9 +175,8 @@ pub struct IdleWatch {
 }
 
 impl IdleWatch {
-    /// `after` runs the closure once, later, and gives back a way to cancel
-    /// it; `signals` calls it whenever the session locks or unlocks, and
-    /// gives back a way to stop.
+    /// `after` schedules the closure once and returns a cancel handle.
+    /// `signals` calls it on every lock or unlock and returns a stop handle.
     pub fn new(
         read: impl Fn() -> Reading + 'static,
         after: impl Fn(f64, Box<dyn FnOnce()>) -> Cancel + 'static,
@@ -191,12 +192,13 @@ impl IdleWatch {
         })
     }
 
-    /// Whether anything is scheduled or observed: never, with nobody listening.
+    /// Whether anything is scheduled or observed. Always false with no
+    /// listeners.
     pub fn is_running(&self) -> bool {
         self.cancel_check.borrow().is_some() || self.stop_signals.borrow().is_some()
     }
 
-    /// The state chrome.idle reports for a reading: locked beats idle.
+    /// The chrome.idle state for a reading. Locked takes priority over idle.
     pub fn state(reading: Reading, threshold: f64) -> &'static str {
         if reading.locked {
             "locked"
@@ -207,18 +209,18 @@ impl IdleWatch {
         }
     }
 
-    /// How long until the state could be anything else.
+    /// Seconds until the state could next change.
     pub fn wait(state: &str, quiet: f64, threshold: f64) -> f64 {
         match state {
-            // Idle once the rest of the quiet has gone by, a second over so
-            // the look is never early; a key or the pointer starts it over,
-            // and the look then finds that out and waits again.
+            // Becomes idle once the remaining time passes, plus 1 s so the
+            // check is never early. Input resets the timer; the check then
+            // notices and waits again.
             "active" => (threshold - quiet).max(0.0) + 1.0,
-            // The session says when it unlocks. This is only for a signal
-            // that never came.
+            // logind signals unlocks. This is only a fallback in case the
+            // signal never arrives.
             "locked" => 300.0,
-            // Nothing says when someone comes back but their first key or
-            // movement, so idle is looked at as often as it always was.
+            // Nothing signals when the user returns, so poll idle at the
+            // old 15 s rate.
             _ => 15.0,
         }
     }
@@ -296,8 +298,8 @@ pub const IDLE_PORT: &str = "search.idle";
 
 thread_local! {
     // Every window's groups, as tabGroups.query lists them. Private tabs are
-    // never in a group today; if that ever changes, leave private windows out
-    // here and in query alike.
+    // never grouped today; if that changes, exclude private windows here and
+    // in query.
     static GROUPS: Rc<GroupWatch> = GroupWatch::new(
         || {
             crate::windows::all()
@@ -319,7 +321,7 @@ thread_local! {
     static IDLE: Rc<IdleWatch> = IdleWatch::new(
         || Reading { locked: screen_locked(), quiet: quiet_seconds() },
         |delay, work| {
-            // Nothing here is urgent: seconds are close enough.
+            // Nothing here is urgent, so second precision is enough.
             let id = gtk::glib::timeout_add_seconds_local_once(delay.ceil().min(u32::MAX as f64) as u32, work);
             let id = Cell::new(Some(id));
             Box::new(move || {
@@ -332,7 +334,8 @@ thread_local! {
             let Some(session) = logind_session() else {
                 return Box::new(|| {});
             };
-            // connect_local: the typed connect wants a Send closure, and `work` lives on the main thread.
+            // connect_local because the typed connect needs a Send closure
+            // and `work` lives on the main thread.
             let handler = session.connect_local("g-properties-changed", false, move |_| {
                 work();
                 None
@@ -341,7 +344,7 @@ thread_local! {
         },
     );
 
-    /// Held from a port's opening until either end lets go.
+    /// Kept alive from when the port opens until either side disconnects.
     static OPEN: RefCell<Vec<Rc<ExtensionEar>>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -353,7 +356,7 @@ pub fn idle() -> Rc<IdleWatch> {
     IDLE.with(|i| i.clone())
 }
 
-/// This login session, as logind has it.
+/// The current login session, from logind.
 fn logind_session() -> Option<gtk::gio::DBusProxy> {
     gtk::gio::DBusProxy::for_bus_sync(
         gtk::gio::BusType::System,
@@ -377,8 +380,8 @@ pub fn screen_locked() -> bool {
         .unwrap_or(false)
 }
 
-/// Seconds since the last key, click or movement, as the session's idle
-/// daemon tells logind.
+/// Seconds since the last keyboard or pointer input, as reported to logind
+/// by the session's idle daemon.
 pub fn quiet_seconds() -> f64 {
     let idle = session_property("IdleHint")
         .and_then(|v| v.get::<bool>())
@@ -393,7 +396,7 @@ pub fn quiet_seconds() -> f64 {
     now.saturating_sub(since) as f64 / 1_000_000.0
 }
 
-/// What `chrome.idle.queryState` answers.
+/// The value `chrome.idle.queryState` returns.
 pub fn idle_state(threshold: f64) -> &'static str {
     IdleWatch::state(
         Reading {
@@ -404,8 +407,8 @@ pub fn idle_state(threshold: f64) -> &'static str {
     )
 }
 
-/// What is being watched for extensions, for the bench: nothing, with
-/// none listening.
+/// What is currently watched for extensions, for the bench. Empty with no
+/// listeners.
 pub fn status() -> Value {
     json!({
         "groups": groups().is_listened(),
@@ -417,10 +420,10 @@ pub fn status() -> Value {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unsupported(pub String);
 
-/// A port the shim opened to hear of groups or of idleness. Only to an
-/// extension that asked for the permission, as for the calls the shim
-/// makes: what it is told here is no more than it could ask. The port's
-/// owner hands what comes in to `message` and its end to `release`.
+/// A port the shim opened to receive group or idle events. Only allowed for
+/// extensions with the matching permission, same as the shim's own calls,
+/// so it never learns more than it could query. The port's owner passes
+/// incoming messages to `message` and the disconnect to `release`.
 pub fn connect(
     id: &str,
     application: &str,
@@ -446,7 +449,7 @@ pub fn connect(
     Ok(ear)
 }
 
-/// What the shim said on the port: a hello, answered every time.
+/// Handles a message from the shim: a hello, which is answered every time.
 pub fn message(ear: &Rc<ExtensionEar>, application: &str, hello: &Value) {
     if hello.get("listen").and_then(|v| v.as_bool()) != Some(true) {
         return;
@@ -455,7 +458,7 @@ pub fn message(ear: &Rc<ExtensionEar>, application: &str, hello: &Value) {
         .set(hello.get("worker").and_then(|v| v.as_bool()) == Some(true));
     (ear.say)(json!({ "listening": true }));
     if application == IDLE_PORT {
-        // What it has missed is said again: it starts from active.
+        // The shim starts from "active", so reset and resend any missed state.
         *ear.told.borrow_mut() = "active".into();
         let every = hello.get("every").and_then(|v| v.as_f64()).unwrap_or(60.0);
         idle().add(
@@ -471,8 +474,8 @@ pub fn message(ear: &Rc<ExtensionEar>, application: &str, hello: &Value) {
     }
 }
 
-/// Its port's handlers hold the ear and the ear holds the port: both
-/// are let go together.
+/// The port's handlers hold the ear and the ear holds the port, so both are
+/// released together.
 pub fn release(ear: &Rc<ExtensionEar>) {
     groups().remove(ear);
     idle().remove(ear);
@@ -480,7 +483,7 @@ pub fn release(ear: &Rc<ExtensionEar>) {
     (ear.close)();
 }
 
-/// Ports let go without a word.
+/// Releases ports that disconnected without saying so.
 fn sweep() {
     let gone: Vec<_> = OPEN.with(|o| {
         o.borrow()
@@ -494,9 +497,9 @@ fn sweep() {
     }
 }
 
-/// A worker's ports go with it, and that isn't always said (see
-/// ExtensionNative.stopWorkerHosts): as an extension's worker starts
-/// again, the ears its last worker opened are let go.
+/// A worker's ports die with it, without always disconnecting (see
+/// ExtensionNative.stopWorkerHosts). So when an extension's worker
+/// restarts, release the ears its previous worker opened.
 pub fn worker_gone(extension_id: &str) {
     let gone: Vec<_> = OPEN.with(|o| {
         o.borrow()
@@ -512,11 +515,11 @@ pub fn worker_gone(extension_id: &str) {
 
 #[cfg(test)]
 mod tests {
-    //! ExtensionWatchTests.swift: nothing at all while none listens, and one
-    //! word on a port, not a reading for each, when something changes.
+    //! ExtensionWatchTests.swift: no work with no listeners, and one message
+    //! per port (not one read per listener) when something changes.
     use super::*;
 
-    /// A context to speak to, and what it was told.
+    /// A fake listening context that records what it was sent.
     struct Context {
         told: Rc<RefCell<Vec<Value>>>,
         alive: Rc<Cell<bool>>,
@@ -647,16 +650,16 @@ mod tests {
         let c = context();
         groups.set(&[shape(1, "Reading", false)]);
         groups.watch.add(&c.ear);
-        // A tab opened or closed in a group that stays what it was.
+        // Opening or closing a tab in a group doesn't change what extensions see.
         groups.watch.changed();
         groups.run();
         assert!(c.told.borrow().is_empty());
-        // Folded, which an extension sees.
+        // Collapsing is visible to extensions.
         groups.set(&[shape(1, "Reading", true)]);
         groups.watch.changed();
         groups.run();
         assert_eq!(c.told.borrow().len(), 1);
-        // The same again says nothing more.
+        // Repeating the same state sends nothing.
         groups.watch.changed();
         groups.run();
         assert_eq!(c.told.borrow().len(), 1);
@@ -690,7 +693,7 @@ mod tests {
         cancelled: bool,
     }
 
-    /// A clock that never ticks by itself: what was scheduled and cancelled.
+    /// A manual clock that records what was scheduled and cancelled.
     struct Idle {
         reading: Rc<Cell<Reading>>,
         scheduled: Rc<RefCell<Vec<Scheduled>>>,
@@ -751,7 +754,7 @@ mod tests {
                 .map(|s| s.delay)
                 .collect()
         }
-        /// Time passes to the next look, which is made.
+        /// Advances to the next scheduled check and runs it.
         fn tick(&self) {
             let work = {
                 let mut s = self.scheduled.borrow_mut();
@@ -883,8 +886,8 @@ mod tests {
         idle.set(false, 100.0);
         idle.watch.add(&c.ear, 60.0);
         assert_eq!(c.told.borrow().len(), 1);
-        // The shim says hello again (its first may have been lost): it starts
-        // from active, so idle is said once more.
+        // The shim repeats hello (the first may have been lost) and starts
+        // from active, so idle is sent again.
         *c.ear.told.borrow_mut() = "active".into();
         idle.watch.add(&c.ear, 60.0);
         assert_eq!(c.told.borrow().len(), 2);
