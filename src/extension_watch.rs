@@ -332,7 +332,11 @@ thread_local! {
             let Some(session) = logind_session() else {
                 return Box::new(|| {});
             };
-            let handler = session.connect_g_properties_changed(move |_, _, _| work());
+            // connect_local: the typed connect wants a Send closure, and `work` lives on the main thread.
+            let handler = session.connect_local("g-properties-changed", false, move |_| {
+                work();
+                None
+            });
             Box::new(move || session.disconnect(handler))
         },
     );
