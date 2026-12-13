@@ -364,3 +364,187 @@ impl HostPipe {
         (self.on_exit)();
     }
 }
+
+use crate::platform::web_extension::MessagePort;
+use std::collections::HashMap;
+use std::path::Path;
+
+// ExtensionNative.swift 19–61, 110–239.
+thread_local! {
+ static PROCESS_ENDS:RefCell<HashMap<String,(Instant,String)>>=RefCell::new(HashMap::new());
+ static LIVE:RefCell<Vec<Rc<Live>>>=const {RefCell::new(Vec::new())};
+}
+
+fn since(elapsed: Duration) -> String {
+    format!("{:.2} s", elapsed.as_secs_f64())
+}
+
+pub fn process_ended(id: &str, why: &str) {
+    PROCESS_ENDS.with(|ends| {
+        ends.borrow_mut()
+            .insert(id.into(), (Instant::now(), why.into()))
+    });
+    let held = LIVE.with(|live| live.borrow().iter().filter(|l| l.id == id).count());
+    eprintln!(
+        "An extension's process ended ({why}) with {held} port(s) to apps open: they go with it"
+    );
+}
+
+fn let_go_reason(id: &str, now: Instant) -> String {
+    PROCESS_ENDS.with(|ends| {
+        if let Some((at, why)) = ends.borrow().get(id)
+            && now.max(*at) - now.min(*at) < Duration::from_secs(3)
+        {
+            return format!("its process had just ended ({why})");
+        }
+        "its page or worker closed the port, reloaded or went".into()
+    })
+}
+
+pub async fn send(message: &Value, name: &str, id: &str) -> Reply {
+    let program = host_in(name, id, &folders())?;
+    let pipe = HostPipe::start(
+        &[program.as_os_str(), origin(id).as_ref()],
+        name,
+        |_| {},
+        || {},
+        |_| {},
+    )?;
+    let reply = pipe.request(message).await;
+    pipe.stop();
+    reply
+}
+
+struct Live {
+    pipe: Rc<HostPipe>,
+    port: Rc<MessagePort>,
+    id: String,
+    worker: Cell<bool>,
+    started: Instant,
+}
+
+pub fn connect(port: Rc<MessagePort>, id: &str) -> Result<(), String> {
+    let name = &port.application_identifier;
+    if name.is_empty() {
+        return Err("No host named".into());
+    }
+    let program = host_in(name, id, &folders())?;
+    connect_host(port, id, &program)
+}
+
+fn connect_host(port: Rc<MessagePort>, id: &str, program: &Path) -> Result<(), String> {
+    stop_orphans();
+    let name = port.application_identifier.clone();
+    let started = Instant::now();
+    eprintln!("Host {name} started for a port");
+    let output = port.clone();
+    let closed = port.clone();
+    let label = name.clone();
+    // GIO starts delivering callbacks on the next turn of this main context.
+    let pipe = HostPipe::start(
+        &[program.as_os_str(), origin(id).as_ref()],
+        &name,
+        move |v| output.send_message(&v),
+        move || {
+            closed.disconnect();
+            LIVE.with(|live| live.borrow_mut().retain(|l| !Rc::ptr_eq(&l.port, &closed)));
+        },
+        move |note| {
+            eprintln!(
+                "Host {label} ended: {note}, {} after it started",
+                since(started.elapsed())
+            )
+        },
+    )
+    .inspect_err(|_| port.disconnect())?;
+    let live = Rc::new(Live {
+        pipe,
+        port: port.clone(),
+        id: id.into(),
+        worker: Cell::new(false),
+        started,
+    });
+    let weak = Rc::downgrade(&live);
+    *port.message_handler.borrow_mut() = Some(Box::new(move |message| {
+        if let Some(live) = weak.upgrade() {
+            live.take(message);
+        }
+    }));
+    let weak = Rc::downgrade(&live);
+    let id = id.to_owned();
+    *port.disconnect_handler.borrow_mut() = Some(Box::new(move || {
+        let when = since(started.elapsed());
+        let (id, name) = (id.clone(), name.clone());
+        later(Duration::from_millis(250), move || {
+            eprintln!(
+                "Port to {name} closed by the extension: {}, {when} after its host started; its host is stopped",
+                let_go_reason(&id, Instant::now())
+            );
+        });
+        if let Some(live) = weak.upgrade() {
+            live.pipe.stop();
+        }
+    }));
+    LIVE.with(|all| all.borrow_mut().push(live));
+    Ok(())
+}
+
+impl Live {
+    fn take(self: &Rc<Self>, message: &Value) {
+        if let Some(word) = message.get("__searchNative") {
+            if word != "here?" {
+                return;
+            }
+            let already = self.worker.replace(true);
+            self.port.send_message(&json!({"__searchNative":"here"}));
+            if !already {
+                self.beat();
+            }
+            return;
+        }
+        if let Err(error) = self.pipe.write(message) {
+            eprintln!("A message to host {} wasn't sent: {error}", self.pipe.name);
+        }
+    }
+
+    // Only workers answer the shim's heartbeat. Never send it to the host.
+    fn beat(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        later(Duration::from_secs(25), move || {
+            if let Some(live) = weak.upgrade()
+                && !live.port.is_disconnected()
+            {
+                live.port.send_message(&json!({"__searchNative":"alive"}));
+                live.beat();
+            }
+        });
+    }
+
+    fn stop(&self, why: &str) {
+        eprintln!(
+            "Stopping host {}: {why} ({}), {} after it started",
+            self.pipe.name,
+            let_go_reason(&self.id, Instant::now()),
+            since(self.started.elapsed())
+        );
+        self.pipe.stop();
+    }
+}
+
+pub fn stop_orphans() {
+    for live in LIVE.with(|all| all.borrow().clone()) {
+        if live.port.is_disconnected() {
+            live.stop("its port went unannounced");
+        }
+    }
+}
+
+pub fn stop_worker_hosts(id: &str) {
+    for live in LIVE.with(|all| all.borrow().clone()) {
+        if live.worker.get() && live.id == id {
+            live.port.disconnect_handler.borrow_mut().take();
+            live.stop("the extension's worker started again");
+            live.port.disconnect();
+        }
+    }
+}

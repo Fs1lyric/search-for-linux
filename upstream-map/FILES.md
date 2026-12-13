@@ -223,7 +223,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `ExtensionExternal.swift` (128)
 - [ ] `ExtensionFetch.swift` (953)
 - [x] `ExtensionFiles.swift` (42)
-- [ ] `ExtensionNative.swift` (460)
+- [x] `ExtensionNative.swift` (460)
 - [ ] `ExtensionOffscreen.swift` (285)
 - [x] `ExtensionPageScript.swift` (271)
 - [ ] `ExtensionPopup.swift` (541)

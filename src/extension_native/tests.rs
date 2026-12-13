@@ -287,3 +287,59 @@ fn malformed_skipped_and_valid_before_oversize_delivered() {
         ended(&p, &e).await;
     })
 }
+
+#[test]
+fn worker_restart_leaves_page_ports_and_other_extensions_open() {
+    run(async {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = glib::mkdtemp(std::env::temp_dir().join("native-XXXXXX")).unwrap();
+        let program = dir.join("echo");
+        std::fs::write(&program,"#!/bin/sh\n[ \"$1\" = \"chrome-extension://abc/\" ] || [ \"$1\" = \"chrome-extension://def/\" ] || exit 1\nexec /bin/cat\n").unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let messages = Rc::new(RefCell::new(Vec::new()));
+        let out = messages.clone();
+        let worker = MessagePort::new(
+            "host",
+            "abc",
+            move |v| out.borrow_mut().push(v.clone()),
+            || {},
+        );
+        let page = MessagePort::new("host", "abc", |_| {}, || {});
+        let other = MessagePort::new("host", "def", |_| {}, || {});
+        for port in [&worker, &page, &other] {
+            connect_host(port.clone(), &port.extension_id, &program).unwrap();
+        }
+        for port in [&worker, &other] {
+            port.received(&json!({"__searchNative":"here?"}));
+        }
+        worker.received(&json!({"__searchNative":"alive"}));
+        worker.received(&json!(42));
+        settle(|| messages.borrow().len() >= 2).await;
+        assert_eq!(
+            *messages.borrow(),
+            vec![json!({"__searchNative":"here"}), json!(42)]
+        );
+        stop_worker_hosts("abc");
+        assert!(worker.is_disconnected());
+        assert!(!page.is_disconnected() && !other.is_disconnected());
+        page.disconnect();
+        stop_orphans();
+        other.did_disconnect();
+        settle(|| LIVE.with(|l| l.borrow().is_empty())).await;
+        std::fs::remove_dir_all(dir).unwrap();
+    });
+}
+
+#[test]
+fn recently_lost_process() {
+    process_ended("abc", "crash");
+    assert_eq!(
+        let_go_reason("abc", Instant::now()),
+        "its process had just ended (crash)"
+    );
+    assert_eq!(
+        let_go_reason("abc", Instant::now() + Duration::from_secs(3)),
+        let_go_reason("def", Instant::now())
+    );
+    assert_eq!(since(Duration::from_millis(210)), "0.21 s");
+}
