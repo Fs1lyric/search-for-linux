@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+futures-channel = "0.3"
 # Chromium on Linux seals its passwords with AES-128-CBC under a key
 # stretched from the keyring's word (src/import_chromium.rs).
 aes = { version = "0.8", default-features = false }

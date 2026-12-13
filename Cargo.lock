@@ -1145,6 +1145,7 @@ dependencies = [
  "aes",
  "cairo-rs",
  "cbc",
+ "futures-channel",
  "gio",
  "gtk4",
  "libc",

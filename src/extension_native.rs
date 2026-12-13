@@ -82,3 +82,285 @@ fn host_in(name: &str, id: &str, dirs: &[PathBuf]) -> Result<PathBuf, String> {
     }
     Err(MISSING.into())
 }
+
+use futures_channel::oneshot;
+use gio::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::ffi::OsStr;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+const EXIT_GRACE: Duration = Duration::from_millis(1500);
+const KILL_GRACE: Duration = Duration::from_secs(2);
+const FRAME_CAP: usize = 1 << 20;
+const EXITED: &str = "Native host has exited.";
+
+fn later(delay: Duration, action: impl FnOnce() + 'static) {
+    glib::MainContext::ref_thread_default().spawn_local(async move {
+        glib::timeout_future(delay).await;
+        action();
+    });
+}
+
+type Reply = Result<Value, String>;
+type Waiter = (usize, oneshot::Sender<Reply>);
+
+// ExtensionNative.swift 240–460. GIO serializes callbacks on our main
+// context. Both pipes use asynchronous I/O so a blocked write cannot
+// hold up the stop signals or a final reply.
+struct HostPipe {
+    process: gio::Subprocess,
+    name: String,
+    cancel: gio::Cancellable,
+    buffer: RefCell<Vec<u8>>,
+    writes: RefCell<VecDeque<(Vec<u8>, Option<usize>)>>,
+    writing: Cell<bool>,
+    waiters: RefCell<VecDeque<Waiter>>,
+    next: Cell<usize>,
+    stopped: Cell<bool>,
+    output_closed: Cell<bool>,
+    finished: Cell<bool>,
+    ending: Cell<bool>,
+    on_message: Box<dyn Fn(Value)>,
+    on_exit: Box<dyn Fn()>,
+}
+
+impl HostPipe {
+    fn start(
+        argv: &[&OsStr],
+        name: &str,
+        message: impl Fn(Value) + 'static,
+        exit: impl Fn() + 'static,
+        terminated: impl FnOnce(String) + 'static,
+    ) -> Result<Rc<Self>, String> {
+        use gio::SubprocessFlags as Flags;
+        let process = gio::Subprocess::newv(
+            argv,
+            Flags::STDIN_PIPE | Flags::STDOUT_PIPE | Flags::STDERR_SILENCE,
+        )
+        .map_err(|e| e.to_string())?;
+        let pipe = Rc::new(Self {
+            process,
+            name: name.into(),
+            cancel: gio::Cancellable::new(),
+            buffer: Default::default(),
+            writes: Default::default(),
+            writing: Cell::new(false),
+            waiters: Default::default(),
+            next: Cell::new(0),
+            stopped: Cell::new(false),
+            output_closed: Cell::new(false),
+            finished: Cell::new(false),
+            ending: Cell::new(false),
+            on_message: Box::new(message),
+            on_exit: Box::new(exit),
+        });
+        pipe.read();
+        let p = pipe.clone();
+        pipe.process
+            .wait_async(gio::Cancellable::NONE, move |result| {
+                let first = if p.stopped.get() {
+                    "stopped by the browser"
+                } else if p.output_closed.get() {
+                    "its output closed first"
+                } else {
+                    "exited on its own"
+                };
+                let how = if let Err(e) = result {
+                    e.to_string()
+                } else if p.process.has_signaled() {
+                    format!("signal {}", p.process.term_sig())
+                } else {
+                    format!("status {}", p.process.exit_status())
+                };
+                terminated(format!("{how}, {first}"));
+                if p.stopped.get() || p.output_closed.get() {
+                    p.finish();
+                } else if !p.finished.get() {
+                    later(EXIT_GRACE, move || {
+                        p.finish();
+                        p.end();
+                    });
+                }
+            });
+        Ok(pipe)
+    }
+
+    fn read(self: &Rc<Self>) {
+        let p = self.clone();
+        self.process.stdout_pipe().unwrap().read_bytes_async(
+            65536,
+            glib::Priority::DEFAULT,
+            Some(&self.cancel),
+            move |chunk| {
+                if p.finished.get() || p.stopped.get() {
+                    return;
+                }
+                if let Ok(bytes) = chunk
+                    && !bytes.is_empty()
+                {
+                    p.take(&bytes);
+                    if !p.ending.get() {
+                        p.read();
+                    }
+                } else {
+                    p.output_closed.set(true);
+                    p.finish();
+                    p.end();
+                }
+            },
+        );
+    }
+
+    fn take(self: &Rc<Self>, chunk: &[u8]) {
+        let mut buf = self.buffer.borrow_mut();
+        buf.extend_from_slice(chunk);
+        let mut offset = 0;
+        while buf.len() - offset >= 4 {
+            let len = u32::from_le_bytes(buf[offset..offset + 4].try_into().unwrap()) as usize;
+            if len > FRAME_CAP {
+                eprintln!("Host {} announced a message over 1 MB", self.name);
+                buf.clear();
+                self.finish();
+                self.end();
+                return;
+            }
+            let end = offset + 4 + len;
+            if end > buf.len() {
+                break;
+            }
+            if let Ok(value) = serde_json::from_slice(&buf[offset + 4..end]) {
+                let waiter = self.waiters.borrow_mut().pop_front();
+                if let Some((_, tx)) = waiter {
+                    let _ = tx.send(Ok(value));
+                } else {
+                    (self.on_message)(value);
+                }
+            } else {
+                eprintln!("Host {} sent a message that isn't JSON", self.name);
+            }
+            offset = end;
+        }
+        buf.drain(..offset);
+    }
+
+    fn wait(&self) -> Result<(usize, oneshot::Receiver<Reply>), String> {
+        if self.finished.get() {
+            return Err(EXITED.into());
+        }
+        let id = self.next.get();
+        self.next.set(id + 1);
+        let (tx, rx) = oneshot::channel();
+        self.waiters.borrow_mut().push_back((id, tx));
+        Ok((id, rx))
+    }
+
+    #[cfg(test)]
+    fn read_one(&self) -> impl Future<Output = Reply> + use<> {
+        let pending = self.wait();
+        async move { pending?.1.await.map_err(|_| EXITED)? }
+    }
+
+    async fn request(self: &Rc<Self>, message: &Value) -> Reply {
+        let (id, rx) = self.wait()?;
+        if let Err(error) = self.enqueue(message, Some(id)) {
+            self.write_failed(Some(id), error);
+        }
+        rx.await.map_err(|_| EXITED)?
+    }
+
+    fn write_failed(&self, id: Option<usize>, error: String) {
+        if let Some(id) = id {
+            let mut waiters = self.waiters.borrow_mut();
+            if let Some(index) = waiters.iter().position(|w| w.0 == id) {
+                let (_, tx) = waiters.remove(index).unwrap();
+                let _ = tx.send(Err(error));
+            }
+        } else {
+            eprintln!("A message to host {} wasn't sent: {error}", self.name);
+        }
+    }
+
+    fn write(self: &Rc<Self>, message: &Value) -> Result<(), String> {
+        self.enqueue(message, None)
+    }
+
+    fn enqueue(self: &Rc<Self>, message: &Value, id: Option<usize>) -> Result<(), String> {
+        if self.ending.get() {
+            return Err(EXITED.into());
+        }
+        let mut bytes = vec![0; 4];
+        serde_json::to_writer(&mut bytes, message).map_err(|e| e.to_string())?;
+        let len = bytes.len() - 4;
+        if len > FRAME_CAP {
+            return Err("Message too long for a native host".into());
+        }
+        bytes[..4].copy_from_slice(&(len as u32).to_le_bytes());
+        self.writes.borrow_mut().push_back((bytes, id));
+        self.flush();
+        Ok(())
+    }
+
+    fn flush(self: &Rc<Self>) {
+        if self.writing.get() {
+            return;
+        }
+        let input = self.process.stdin_pipe().unwrap();
+        if self.ending.get() {
+            let _ = input.close(gio::Cancellable::NONE);
+            return;
+        }
+        let Some((frame, id)) = self.writes.borrow_mut().pop_front() else {
+            return;
+        };
+        self.writing.set(true);
+        let p = self.clone();
+        input.write_all_async(
+            frame,
+            glib::Priority::DEFAULT,
+            Some(&self.cancel),
+            move |result| {
+                if let Err((_, e)) | Ok((_, _, Some(e))) = result {
+                    p.write_failed(id, e.to_string());
+                }
+                p.writing.set(false);
+                p.flush();
+            },
+        );
+    }
+
+    fn stop(self: &Rc<Self>) {
+        self.stopped.set(true);
+        if self.process.identifier().is_none() {
+            self.finish();
+        }
+        self.end();
+    }
+
+    fn end(self: &Rc<Self>) {
+        if self.ending.replace(true) {
+            return;
+        }
+        self.cancel.cancel();
+        self.writes.borrow_mut().clear();
+        self.flush();
+        if self.process.identifier().is_some() {
+            self.process.send_signal(libc::SIGTERM);
+            let process = self.process.clone();
+            later(KILL_GRACE, move || {
+                if process.identifier().is_some() {
+                    process.force_exit()
+                }
+            });
+        }
+    }
+
+    fn finish(&self) {
+        if self.finished.replace(true) {
+            return;
+        }
+        self.waiters.borrow_mut().clear();
+        (self.on_exit)();
+    }
+}
