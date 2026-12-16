@@ -274,3 +274,308 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 **Ported: 141 of 220 files; dropped (no Linux counterpart, see DROPPED.md): 47.**
 
 **Total: 220 files, 128,265 lines.** DevTools packages (Sources/DevTools*, ~73k lines) are not ported: Linux uses WebKitGTK's own Web Inspector.
+
+## Catch-up to 1.0.29 (upstream `6d531e9` to `408f6139`)
+
+Plan and rules: CATCHUP.md. Tick a file when its upstream change is in the Rust module and that change's
+upstream tests are ported too. 78 new files, 133 changed ported files; changes to dropped files are
+skipped. Numbers are lines for new files and lines added + removed for changed ones.
+
+### C1 Extensions
+
+New:
+
+- [ ] `ExtensionProxy.swift` (726)
+- [ ] `ExtensionDevtools.swift` (635)
+- [ ] `ExtensionOptionalGrants.swift` (146)
+
+Changed:
+
+- [ ] `ExtensionShims.swift` (1,592)
+- [ ] `Extensions.swift` (1,060)
+- [ ] `ExtensionNative.swift` (420)
+- [ ] `ExtensionsUI.swift` (150)
+
+### C2 Blocking
+
+New:
+
+- [ ] `CustomFilters.swift` (428)
+- [ ] `FilterRules.swift` (296)
+- [ ] `FilterResponses.swift` (268)
+- [ ] `AdWalls.swift` (161)
+- [ ] `ShieldSettings.swift` (119)
+- [ ] `YouTubePiPSkip.swift` (90)
+- [ ] `PopUnders.swift` (49)
+- [ ] `SoundCloudAds.swift` (47)
+
+Changed:
+
+- [ ] `YouTubeAds.swift` (613)
+- [ ] `Shield.swift` (170)
+
+### C3 Sign-ins and passwords
+
+New:
+
+- [ ] `SessionCookies.swift` (778)
+- [ ] `SharedSignIns.swift` (677)
+- [ ] `SharedSignInsSettings.swift` (477)
+- [ ] `TypedPassword.swift` (161)
+- [ ] `HTTPAuthentication.swift` (100)
+- [ ] `SecureInput.swift` (93)
+- [ ] `TrustAnswers.swift` (90)
+- [ ] `MessageCodeTarget.swift` (33)
+
+Changed:
+
+- [ ] `Forms.swift` (773)
+- [ ] `Vault.swift` (156)
+
+### C4 Browser.swift alone
+
+Changed:
+
+- [ ] `Browser.swift` (4,328)
+
+### C5 Tabs and pages
+
+New:
+
+- [ ] `CaptivePortal.swift` (398)
+- [ ] `ScrollFrames.swift` (324)
+- [ ] `TidyTitles.swift` (253)
+- [ ] `DNSRetry.swift` (234)
+- [ ] `InternationalDomain.swift` (177)
+- [ ] `LoadTurns.swift` (137)
+- [ ] `ScrollKept.swift` (128)
+- [ ] `StayBehind.swift` (115)
+- [ ] `SiteDataReload.swift` (66)
+- [ ] `TabMemory.swift` (61)
+- [ ] `CaptivePortalBar.swift` (48)
+- [ ] `TabJumps.swift` (36)
+- [ ] `WebProcess.swift` (31)
+
+Changed:
+
+- [ ] `Tab.swift` (2,266)
+- [ ] `Sleep.swift` (320)
+- [ ] `TabDrag.swift` (271)
+- [ ] `TabSwitcher.swift` (154)
+
+### C6 The column, tab bar and split
+
+New:
+
+- [ ] `FolderPeek.swift` (295)
+- [ ] `IconBackdrop.swift` (266)
+- [ ] `Toolbar.swift` (167)
+- [ ] `ColumnCarry.swift` (136)
+- [ ] `RowPlacement.swift` (120)
+- [ ] `MergeHint.swift` (85)
+- [ ] `SplitControls.swift` (83)
+- [ ] `ImageBackdrop.swift` (24)
+
+Changed:
+
+- [ ] `Side.swift` (2,129)
+- [ ] `TabBar.swift` (1,054)
+- [ ] `SideIcons.swift` (503)
+- [ ] `Split.swift` (381)
+- [ ] `SplitView.swift` (268)
+- [ ] `SplitTabItem.swift` (188)
+
+### C7 Spaces
+
+New:
+
+- [ ] `SpacesSpread.swift` (1,339)
+- [ ] `WashMix.swift` (197)
+- [ ] `SpaceWheel.swift` (183)
+- [ ] `PeekBeyond.swift` (159)
+- [ ] `SpaceSettings.swift` (138)
+
+Changed:
+
+- [ ] `Spaces.swift` (1,333)
+- [ ] `SpaceSwipe.swift` (673)
+
+### C8 Settings
+
+New:
+
+- [ ] `SettingsTransfer.swift` (171)
+
+Changed:
+
+- [ ] `Prefs.swift` (1,188)
+- [ ] `SettingsIndex.swift` (1,111)
+- [ ] `Settings.swift` (884)
+- [ ] `WhatsNew.swift` (721)
+
+### C9 Home and new pages
+
+New:
+
+- [ ] `HomeTiles.swift` (974)
+- [ ] `Cards.swift` (935)
+- [ ] `UserScripts.swift` (606)
+- [ ] `LocalMarkdownPreview.swift` (348)
+- [ ] `MarkdownDocument.swift` (295)
+- [ ] `MarkdownProbe.swift` (269)
+- [ ] `DataPages.swift` (267)
+- [ ] `CardsUI.swift` (265)
+- [ ] `LocalMarkdownView.swift` (235)
+- [ ] `HistoryExport.swift` (160)
+- [ ] `AppSites.swift` (142)
+- [ ] `PullRequestStatus.swift` (128)
+- [ ] `RemoteMarkdown.swift` (62)
+- [ ] `BookmarksExport.swift` (59)
+- [ ] `Octicons.swift` (22)
+
+Changed:
+
+- [ ] `Markdown.swift` (190)
+
+Removed upstream (delete the Rust module):
+
+- [ ] `HomeStickers.swift`
+- [ ] `HomeWalls.swift`
+
+### C10 Windows and the long tail
+
+New:
+
+- [ ] `DownloadFlight.swift` (232)
+- [ ] `GoToSelection.swift` (198)
+- [ ] `FindIndicator.swift` (121)
+- [ ] `CaptureSign.swift` (111)
+- [ ] `ModernKeys.swift` (104)
+- [ ] `WindowCorners.swift` (98)
+- [ ] `PDFUnclip.swift` (67)
+- [ ] `Relaunch.swift` (58)
+- [ ] `CompositionReturn.swift` (38)
+- [ ] `FrameZoom.swift` (38)
+- [ ] `WheelZoom.swift` (38)
+- [ ] `MenuImages.swift` (25)
+
+Changed:
+
+- [ ] `App.swift` (829)
+- [ ] `Windows.swift` (708)
+- [ ] `Little.swift` (643)
+- [ ] `Fold.swift` (550)
+- [ ] `PaneStage.swift` (489)
+- [ ] `Peek.swift` (469)
+- [ ] `PageFind.swift` (452)
+- [ ] `Float.swift` (449)
+- [ ] `Stage.swift` (411)
+- [ ] `Omnibox.swift` (384)
+- [ ] `Store.swift` (382)
+- [ ] `Fetching.swift` (374)
+- [ ] `Bookmarks.swift` (344)
+- [ ] `Design.swift` (334)
+- [ ] `Glass.swift` (280)
+- [ ] `Dialogs.swift` (276)
+- [ ] `BookmarksBar.swift` (247)
+- [ ] `Proxy.swift` (244)
+- [ ] `Curtain.swift` (235)
+- [ ] `OneWindow.swift` (225)
+- [ ] `Recall.swift` (186)
+- [ ] `Links.swift` (185)
+- [ ] `AddressLine.swift` (178)
+- [ ] `Shortcuts.swift` (169)
+- [ ] `SiteCard.swift` (154)
+- [ ] `WheelGlide.swift` (144)
+- [ ] `Launcher.swift` (138)
+- [ ] `ThemesPage.swift` (136)
+- [ ] `Accounts.swift` (129)
+- [ ] `Profiles.swift` (128)
+- [ ] `PinFolderViews.swift` (118)
+- [ ] `Twins.swift` (114)
+- [ ] `History.swift` (112)
+- [ ] `HomeTheme.swift` (104)
+- [ ] `PinPreview.swift` (103)
+- [ ] `Icons.swift` (96)
+- [ ] `MediaKeys.swift` (94)
+- [ ] `Player.swift` (91)
+- [ ] `BrowserPinFolders.swift` (89)
+- [ ] `Address.swift` (78)
+- [ ] `PinFolders.swift` (78)
+- [ ] `ExtensionFetch.swift` (76)
+- [ ] `BookmarksFile.swift` (75)
+- [ ] `PopupGesture.swift` (75)
+- [ ] `MovePicked.swift` (74)
+- [ ] `ExtensionExternal.swift` (73)
+- [ ] `Loot.swift` (69)
+- [ ] `Session.swift` (65)
+- [ ] `Plate.swift` (59)
+- [ ] `Lights.swift` (58)
+- [ ] `AtRest.swift` (56)
+- [ ] `ExtensionOffscreen.swift` (56)
+- [ ] `ImageMenu.swift` (56)
+- [ ] `Swipe.swift` (56)
+- [ ] `Import.swift` (55)
+- [ ] `SidePanel.swift` (54)
+- [ ] `ExtensionPopup.swift` (52)
+- [ ] `DownloadsFloat.swift` (50)
+- [ ] `ShortcutsPage.swift` (49)
+- [ ] `SpacesExport.swift` (49)
+- [ ] `ExtensionPageScript.swift` (48)
+- [ ] `AddressCommands.swift` (47)
+- [ ] `ImportPanel.swift` (46)
+- [ ] `Passwords.swift` (46)
+- [ ] `ExtensionCapture.swift` (44)
+- [ ] `ExtensionWorkerRecovery.swift` (43)
+- [ ] `PageDrafts.swift` (43)
+- [ ] `DuskColours.swift` (40)
+- [ ] `WindowTitle.swift` (38)
+- [ ] `AtRestLine.swift` (37)
+- [ ] `PageQuestions.swift` (36)
+- [ ] `ColumnMenu.swift` (34)
+- [ ] `Dusk.swift` (32)
+- [ ] `ExtensionSiteAccess.swift` (29)
+- [ ] `Pins.swift` (27)
+- [ ] `ExtensionSocket.swift` (25)
+- [ ] `OptIn.swift` (25)
+- [ ] `SpaceGradient.swift` (25)
+- [ ] `Archive.swift` (24)
+- [ ] `SiteSearch.swift` (24)
+- [ ] `PinDrop.swift` (22)
+- [ ] `TabGroups.swift` (21)
+- [ ] `HomeGrid.swift` (20)
+- [ ] `ImportZen.swift` (20)
+- [ ] `ExtensionWatch.swift` (19)
+- [ ] `Crx.swift` (18)
+- [ ] `EngineSuggest.swift` (12)
+- [ ] `Keyword.swift` (12)
+- [ ] `Find.swift` (9)
+- [ ] `StatusLine.swift` (8)
+- [ ] `ImportFile.swift` (7)
+- [ ] `LiveFolders.swift` (7)
+- [ ] `StoreRelay.swift` (6)
+- [ ] `InternalPages.swift` (5)
+- [ ] `Webmail.swift` (5)
+- [ ] `ImportSession.swift` (4)
+- [ ] `Privacy.swift` (4)
+- [ ] `Screenshots.swift` (4)
+- [ ] `SpaceRoutes.swift` (4)
+- [ ] `TabShortcutHint.swift` (4)
+- [ ] `SiteStyles.swift` (3)
+- [ ] `ClientCertificates.swift` (2)
+- [ ] `ExtensionSandbox.swift` (2)
+- [ ] `Notifications.swift` (2)
+- [ ] `PinIconHome.swift` (2)
+- [ ] `Reader.swift` (2)
+- [ ] `ImportGeckoTabs.swift` (1)
+
+### C11 Mac-only decisions and wrap-up
+
+New:
+
+- [ ] `AppleKeeper.swift` (727)
+- [ ] `MeetPiP.swift` (687)
+- [ ] `FullScreenLights.swift` (151)
+- [ ] `FullScreenTransition.swift` (47)
+- [ ] `FullScreenTitle.swift` (34)
+
