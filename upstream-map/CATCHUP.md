@@ -1,0 +1,116 @@
+# Catch-up to upstream 1.0.29 (plan, 2026-12-16)
+
+The port was made from upstream `6d531e9` (2026-11-26, 1.0.21+63). Upstream main is now `408f6139`
+(2026-12-15, past Search 1.0.29): **809 commits** that are not in Search for Linux.
+
+| | files | lines |
+|---|---|---|
+| New in `Sources/Search` | 78 | 18,286 |
+| Changed, already ported | 218 | 45,374 lines added or removed |
+| Removed | 2 (`HomeStickers`, `HomeWalls`) | |
+| Upstream tests changed | 579 | |
+
+**Target is pinned at `408f6139`.** Upstream lands about 50 commits a day, so chasing main would never end.
+Once C11 is done, the next catch-up is the same process again, from `408f6139` to whatever main is then.
+
+## Rules (same as the port)
+
+- File by file: each upstream change becomes its Rust counterpart, with that change's upstream tests ported first.
+- Changes to files in DROPPED.md are skipped. That covers AI/Agent*, Bench*, ApplePasswords*, Passkeys,
+  ICloudSync and the Mac-only importers.
+- `Sources/DevToolsFull` and `Sources/DevToolsShared` stay out, as before: the port never took those targets.
+- Every batch ends with CI green on its branch, a merge to master, and `./install.sh` from master. Testing happens
+  in CI only. Use one session per batch, and keep each session under ~100k tokens.
+- Small commits in the repo's own author name, with no AI attribution.
+
+## How to read a change
+
+```
+cd ~/claude/search-upstream
+git diff port-base catchup-target -- Sources/Search/Tab.swift     # what changed in one file
+git log --oneline port-base..catchup-target -- Sources/Search/Tab.swift   # why (issue numbers)
+git show catchup-target:Sources/Search/NewFile.swift              # a new file
+```
+
+## Batches
+
+**C0 Setup (short).**
+- Tag the two ends in `~/claude/search-upstream`: `git tag port-base 6d531e9` and
+  `git tag catchup-target 408f6139`, then `git checkout catchup-target`.
+- Add a "Catch-up to 1.0.29" section to FILES.md: one checkbox per new file (each in the batch below) and one per
+  changed ported file.
+- Re-copy `ExtensionShims` JS and every other verbatim asset (`assets/js/*`) from the target, so later batches
+  diff against fresh copies.
+
+**C1 Extensions.**
+- Changed: `ExtensionShims` (1,592), `Extensions` (1,060), `ExtensionNative` (420), `ExtensionsUI` (150),
+  and the smaller `Extension*` changes. These include a content script's connection staying with its own page
+  (MetaMask) and keeping extensions separate per profile.
+- New: `ExtensionOptionalGrants` (146), `ExtensionProxy` (726, extensions' fixed proxies),
+  `ExtensionDevtools` (635; check first whether it needs the DevTools targets).
+
+**C2 Blocking.**
+- Changed: `Shield` (170), `YouTubeAds` (613).
+- New: `AdWalls`, `PopUnders`, `SoundCloudAds`, `YouTubePiPSkip`, `CustomFilters` (428), `FilterRules` (296),
+  `FilterResponses` (268), `ShieldSettings`.
+
+**C3 Sign-ins and passwords.**
+- Changed: `Forms` (773), `Vault`.
+- New: `SharedSignIns` (677), `SharedSignInsSettings` (477), `SessionCookies` (778), `TypedPassword`,
+  `SecureInput`, `HTTPAuthentication`, `MessageCodeTarget`, `TrustAnswers`. These include passwords inside
+  same-site sign-in frames, passkey-first ordering (rows only, as now) and the fill-order fixes.
+
+**C4 `Browser.swift` alone** (4,328 lines changed). It is the hub: do it before the batches that hook into it.
+
+**C5 Tabs and pages.**
+- Changed: `Tab` (2,266), `Sleep`, `TabDrag`, `TabSwitcher`.
+- New: `TabMemory`, `TabJumps`, `ScrollKept`, `ScrollFrames` (324), `LoadTurns`, `StayBehind`, `TidyTitles`,
+  `DNSRetry`, `CaptivePortal` + `CaptivePortalBar`, `InternationalDomain`, `WebProcess`, `SiteDataReload`.
+
+**C6 The column, tab bar and split.**
+- Changed: `Side` (2,129), `SideIcons`, `TabBar` (1,054), `LiquidTab`, `Split`, `SplitView`, `SplitTabItem`.
+- New: `ColumnCarry`, `RowPlacement`, `IconBackdrop`, `ImageBackdrop`, `FolderPeek`, `MergeHint`, `Toolbar`,
+  `SplitControls`. These include the drag ghost, icons-only pills, pinned tiles and squares, and kept-awake rings.
+
+**C7 Spaces.**
+- Changed: `Spaces` (1,333), `SpaceSwipe`.
+- New: `SpacesSpread` (1,339), `SpaceWheel`, `SpaceSettings`, `PeekBeyond`, `WashMix`.
+
+**C8 Settings.**
+- Changed: `Prefs` (1,188), `SettingsIndex` (1,111), `Settings` (884), `WhatsNew` (721).
+- New: `SettingsTransfer`.
+
+**C9 Home and new pages.**
+- New: `HomeTiles` (974), `Cards` (935) + `CardsUI`, `DataPages`, `AppSites`, `MarkdownDocument`,
+  `LocalMarkdownPreview`, `LocalMarkdownView`, `RemoteMarkdown`, `MarkdownProbe`, `PullRequestStatus`,
+  `Octicons`, `BookmarksExport`, `HistoryExport`, `UserScripts` (606).
+- Changed: `Markdown`.
+- Removed: `home_stickers` and `home_walls` go if upstream dropped them.
+
+**C10 Windows and the long tail.**
+- Changed: `App`, `Windows`, `Little`, `Fold`, `PaneStage`, `Peek`, `PageFind`, `Float`, `Stage`, `Omnibox`,
+  `Store`, `Fetching`, `Bookmarks`, `BookmarksBar`, `Design`, `Glass`, `Dialogs`, `Curtain`, `OneWindow`,
+  `Links`, `Recall`, `AddressLine`, `PageHands`, `Shortcuts`, `Proxy`, `SiteCard`, `Sync`, and every changed file
+  under 150 lines.
+- New: `FindIndicator`, `DownloadFlight`, `GoToSelection`, `ModernKeys`, `WheelZoom`, `FrameZoom`, `PDFUnclip`,
+  `CompositionReturn`, `CaptureSign`, `MenuImages`, `WindowCorners`, `Relaunch`.
+
+**C11 Mac-only decisions and wrap-up.**
+- Read each of these in full and decide: port it, or add it to DROPPED.md with the reason.
+  - `AppleKeeper` (727)
+  - `FullScreenLights`, `FullScreenTitle`, `FullScreenTransition`
+  - `MeetPiP` (687): picture-in-picture for Meet. Check what WebKitGTK offers before dropping it.
+- Then tick everything, add a PLAN.md Status entry and a CHANGELOG entry, install, and move
+  memory/HANDOFF to "caught up to `408f6139`".
+
+## Order and size
+
+Do C0 first, C4 before C5–C10, and the rest in the order above. C1 comes first because extensions were just
+finished and their shims change most. Expect 12 sessions or more: Browser, Tab, Side and the Home batch are each
+a full session.
+
+## Also owed (from B13, not upstream)
+
+- A CI probe for each of the last three B13 files: a signed-in fetch, a restricted extension kept off a site,
+  and a mock display capture.
+- CI screenshots: close the Welcome sheet first.
