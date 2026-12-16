@@ -944,6 +944,10 @@ fn shim_answer(context: &Rc<Context>, message: Value, reply: Reply) {
         }
         "power.requestKeepAwake" | "power.releaseKeepAwake" => reply.value(wrap(Value::Null)),
         "idle.queryState" => reply.value(wrap(json!("active"))),
+        "dnr.staticHeaderRules" => reply.value(wrap(Value::Object(crate::extension_shims::static_header_rules(
+            &context.web_extension.manifest,
+            &context.web_extension.folder,
+        )))),
         "tabGroups.query" => reply.value(wrap(json!([]))),
         "sessions.getRecentlyClosed" | "sessions.getDevices" | "topSites.get" => {
             reply.value(wrap(json!([])))

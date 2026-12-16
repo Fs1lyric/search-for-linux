@@ -580,10 +580,104 @@ pub fn prepare(
     Ok(())
 }
 
+/// The manifest's declarativeNetRequest rules handed to the shim for the
+/// extension's own fetches (#2022: Hide My Email signed you out of iCloud):
+/// a ruleset's request-header rules and the allow rules beside them, only
+/// from a ruleset with at least one, only from a file inside the package.
+pub fn static_header_rules(manifest: &Value, folder: &Path) -> serde_json::Map<String, Value> {
+    let mut sets = serde_json::Map::new();
+    let Some(resources) = manifest
+        .get("declarative_net_request")
+        .and_then(|d| d.get("rule_resources"))
+        .and_then(Value::as_array)
+    else {
+        return sets;
+    };
+    for resource in resources {
+        let (Some(set), Some(name)) = (
+            resource.get("id").and_then(Value::as_str),
+            resource.get("path").and_then(Value::as_str),
+        ) else {
+            continue;
+        };
+        let Some(file) = inside(name, folder) else { continue };
+        let Ok(data) = std::fs::read_to_string(&file) else { continue };
+        if !data.contains("requestHeaders") {
+            continue;
+        }
+        let Ok(Value::Array(rules)) = serde_json::from_str::<Value>(&data) else { continue };
+        let mut kept = Vec::new();
+        let mut headers = false;
+        for rule in rules {
+            let action = rule.get("action");
+            match action.and_then(|a| a.get("type")).and_then(Value::as_str) {
+                Some("modifyHeaders") if action.and_then(|a| a.get("requestHeaders")).is_some_and(Value::is_array) => {
+                    headers = true;
+                    kept.push(rule);
+                }
+                Some("allow") => kept.push(rule),
+                _ => {}
+            }
+        }
+        if headers {
+            sets.insert(set.to_string(), Value::Array(kept));
+        }
+    }
+    sets
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// ExtensionStaticHeaderRulesTests.swift (#2022).
+    #[test]
+    fn only_header_and_allow_rules_of_sets_with_header_rules() {
+        let root = folder();
+        std::fs::write(root.join("rules.json"), json!([
+            {"id": 1, "action": {"type": "modifyHeaders", "requestHeaders": [{"header": "Origin", "operation": "set", "value": "https://www.icloud.com"}]},
+             "condition": {"requestDomains": ["icloud.com"]}},
+            {"id": 2, "action": {"type": "allow"}, "condition": {"urlFilter": "skip"}, "priority": 2},
+            {"id": 3, "action": {"type": "block"}, "condition": {"urlFilter": "ads"}},
+            {"id": 4, "action": {"type": "modifyHeaders", "responseHeaders": [{"header": "X", "operation": "remove"}]}, "condition": {}},
+        ]).to_string()).unwrap();
+        std::fs::write(root.join("block.json"), json!([
+            {"id": 1, "action": {"type": "block"}, "condition": {"urlFilter": "ads"}},
+            {"id": 2, "action": {"type": "allow"}, "condition": {"urlFilter": "ok"}},
+        ]).to_string()).unwrap();
+        let manifest = json!({"declarative_net_request": {"rule_resources": [
+            {"id": "headers", "enabled": true, "path": "rules.json"},
+            {"id": "blocking", "enabled": true, "path": "/block.json"},
+        ]}});
+        let sets = static_header_rules(&manifest, &root);
+        assert_eq!(sets.keys().collect::<Vec<_>>(), vec!["headers"], "a ruleset without request-header rules is left out");
+        let ids: Vec<i64> = sets["headers"].as_array().unwrap().iter().filter_map(|r| r["id"].as_i64()).collect();
+        assert_eq!(ids, vec![1, 2], "the header rule and the allow rule only");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_ruleset_outside_the_folder_is_not_read() {
+        let parent = folder();
+        let root = parent.join("ext");
+        std::fs::create_dir_all(&root).unwrap();
+        let rule = json!([{"id": 1, "action": {"type": "modifyHeaders", "requestHeaders": [{"header": "Referer", "operation": "set", "value": "x"}]}, "condition": {}}]);
+        std::fs::write(parent.join("outside.json"), rule.to_string()).unwrap();
+        std::os::unix::fs::symlink(parent.join("outside.json"), root.join("link.json")).unwrap();
+        let manifest = json!({"declarative_net_request": {"rule_resources": [
+            {"id": "up", "path": "../outside.json"},
+            {"id": "link", "path": "link.json"},
+        ]}});
+        assert!(static_header_rules(&manifest, &root).is_empty());
+        let _ = std::fs::remove_dir_all(&parent);
+    }
+
+    #[test]
+    fn no_rulesets_no_rules() {
+        assert!(static_header_rules(&json!({}), Path::new("/nonexistent")).is_empty());
+        assert!(static_header_rules(&json!({"declarative_net_request": {"rule_resources": "x"}}), Path::new("/nonexistent")).is_empty());
+    }
 
     fn folder() -> PathBuf {
         let root = std::env::temp_dir().join(format!("sfl-shims-{}", crate::ids::uuid()));
