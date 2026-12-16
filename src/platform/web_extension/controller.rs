@@ -173,7 +173,10 @@ impl Controller {
             return false;
         };
         context.is_loaded.set(false);
-        for page in context.pages.borrow().iter() {
+        // A copy: ending a page's process may tell its handler at once,
+        // and that handler takes the page off this list.
+        let pages = context.pages.borrow().clone();
+        for page in pages.iter() {
             use webkit6::prelude::*;
             page.view.terminate_web_process();
             if let Some(parent) = page.view.parent() {
@@ -381,7 +384,9 @@ impl Controller {
                 .borrow_mut()
                 .retain(|m| m.manager.ref_count() > 1);
         }
-        for at in 0..self.managers.borrow().len() {
+        // The count taken first: a borrow in the loop's head lasts the loop.
+        let count = self.managers.borrow().len();
+        for at in 0..count {
             self.put_scripts(at);
         }
     }
