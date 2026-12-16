@@ -243,6 +243,21 @@ fn row(item: &Installed, busy: bool) -> gtk::Widget {
             all.append(&e);
         }
     }
+    if let Some(c) = &context {
+        if crate::extension_site_access::asks_for_sites(c) {
+            all.append(&runs_on(item));
+        }
+    }
+    if crate::extension_capture::allowed(&item.id) {
+        let i = item.id.clone();
+        let line = plate::line(
+            "May record your screen",
+            Some("Asked again if it wants to without you just using it"),
+            Some(plate::quick("Take Back", move || crate::extension_capture::forget(&i)).upcast_ref()),
+        );
+        line.set_margin_start(14 + 28 + 2);
+        all.append(&line);
+    }
     let actions = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     actions.set_margin_start(14 + 28 + 10);
     actions.set_margin_bottom(10);
@@ -298,6 +313,67 @@ fn row(item: &Installed, busy: bool) -> gtk::Widget {
     }));
     all.append(&actions);
     all.upcast()
+}
+
+/// "Runs on" (ExtensionSiteAccess): every site it asked for, the sites
+/// named here, or only where its button is pressed.
+fn runs_on(item: &Installed) -> gtk::Widget {
+    use crate::extension_site_access::{self as sa, Mode, SiteAccess};
+    let access = sa::site_access(&item.id);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    column.set_margin_start(14 + 28 + 2);
+    column.set_margin_end(14);
+    column.set_margin_bottom(6);
+    let titles: Vec<&str> = Mode::EVERY.iter().map(|m| m.title()).collect();
+    let pick = gtk::DropDown::from_strings(&titles);
+    pick.set_selected(Mode::EVERY.iter().position(|m| *m == access.mode).unwrap_or(0) as u32);
+    let id = item.id.clone();
+    pick.connect_selected_notify(move |d| {
+        let Some(mode) = Mode::EVERY.get(d.selected() as usize).copied() else { return };
+        let mut now = sa::site_access(&id);
+        if now.mode == mode {
+            return;
+        }
+        now.mode = mode;
+        let id = id.clone();
+        gtk::glib::idle_add_local_once(move || sa::set_site_access(&id, &now));
+    });
+    let detail = if SiteAccess::needs_every_site(&item.name, &serde_json::Map::new()) && access.restricted() {
+        "It fills in sign-ins: it can only do that on the sites it runs on"
+    } else {
+        "Where it may read and change pages"
+    };
+    column.append(&plate::line("Runs on", Some(detail), Some(pick.upcast_ref())));
+    if access.mode == Mode::Some {
+        for host in &access.hosts {
+            let id = item.id.clone();
+            let h = host.clone();
+            let line = plate::line(
+                host,
+                None,
+                Some(plate::quick("Remove", move || {
+                    let now = sa::site_access(&id).removing(&h);
+                    sa::set_site_access(&id, &now);
+                }).upcast_ref()),
+            );
+            column.append(&line);
+        }
+        let entry = gtk::Entry::new();
+        entry.set_placeholder_text(Some("Add a site, like example.com"));
+        entry.set_hexpand(true);
+        let id = item.id.clone();
+        entry.connect_activate(move |e| {
+            let Some(host) = SiteAccess::host(&e.text()) else {
+                e.add_css_class("error");
+                return;
+            };
+            let now = sa::site_access(&id).adding(&host);
+            let id = id.clone();
+            gtk::glib::idle_add_local_once(move || sa::set_site_access(&id, &now));
+        });
+        column.append(&entry);
+    }
+    column.upcast()
 }
 
 // MARK: - the door and the pinned buttons
@@ -442,7 +518,69 @@ fn action_button(browser: &BrowserRef, context: &Rc<Context>) -> gtk::Widget {
         let Some(browser) = b.upgrade() else { return };
         press(&browser, &id, me.upcast_ref());
     });
+    // A right-click: where it runs (ExtensionSiteAccess), as Chrome's
+    // menu on an extension's button has it.
+    let right = gtk::GestureClick::new();
+    right.set_button(3);
+    let (b, id) = (Rc::downgrade(browser), context.unique_identifier.clone());
+    right.connect_pressed(move |g, _, _, _| {
+        let (Some(browser), Some(anchor)) = (b.upgrade(), g.widget()) else { return };
+        site_menu(&browser, &id, &anchor);
+    });
+    button.add_controller(right);
     button.upcast()
+}
+
+/// "Run on This Site" and the three ways it may run, over its button.
+fn site_menu(browser: &BrowserRef, id: &str, anchor: &gtk::Widget) {
+    use crate::extension_site_access::{self as sa, Mode};
+    let pop = gtk::Popover::new();
+    pop.set_parent(anchor);
+    pop.set_position(gtk::PositionType::Right);
+    let list = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let access = sa::site_access(id);
+    if access.restricted() && !sa::runs_here(id, browser) {
+        let (b, i, p) = (Rc::downgrade(browser), id.to_string(), pop.downgrade());
+        let here = gtk::Button::with_label("Run on This Site");
+        here.add_css_class("flat");
+        here.connect_clicked(move |_| {
+            if let Some(browser) = b.upgrade() {
+                sa::run_here(&i, &browser);
+            }
+            if let Some(p) = p.upgrade() {
+                p.popdown();
+            }
+        });
+        list.append(&here);
+    }
+    for mode in Mode::EVERY {
+        let title = if mode == access.mode {
+            format!("✓ {}", mode.title())
+        } else {
+            format!("   {}", mode.title())
+        };
+        let item = gtk::Button::with_label(&title);
+        item.add_css_class("flat");
+        if let Some(l) = item.child().and_then(|c| c.downcast::<gtk::Label>().ok()) {
+            l.set_xalign(0.0);
+        }
+        let (i, p) = (id.to_string(), pop.downgrade());
+        item.connect_clicked(move |_| {
+            let mut now = sa::site_access(&i);
+            now.mode = mode;
+            sa::set_site_access(&i, &now);
+            if let Some(p) = p.upgrade() {
+                p.popdown();
+            }
+        });
+        list.append(&item);
+    }
+    pop.set_child(Some(&list));
+    pop.connect_closed(|p| {
+        let p = p.clone();
+        gtk::glib::idle_add_local_once(move || p.unparent());
+    });
+    pop.popup();
 }
 
 /// The door's list: each extension, pressed from here; and the way to
@@ -543,6 +681,12 @@ pub fn press(browser: &BrowserRef, id: &str, anchor: &gtk::Widget) {
         return;
     };
     let tab = browser.active();
+    crate::extension_capture::pressed(id);
+    // "Runs on" isn't every site: the press gives it this tab's site
+    // (ExtensionSiteAccess's on click).
+    if let Some((tab_id, url)) = tab.as_ref().and_then(|t| t.address().map(|u| (t.id.clone(), u))) {
+        crate::extension_site_access::grant_click(&context, &tab_id, &url);
+    }
     if context
         .web_extension
         .requested_permissions()
@@ -587,6 +731,7 @@ pub fn open_popup(browser: &BrowserRef, context: &Rc<Context>, anchor: &gtk::Wid
     {
         old.popdown();
     }
+    crate::extension_fetch::popup_opened(&context.unique_identifier, browser);
     let view = extensions::page_view(context, "popup", &path);
     view.set_size_request(360, 200);
     let pop = gtk::Popover::new();

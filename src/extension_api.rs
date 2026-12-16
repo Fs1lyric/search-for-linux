@@ -944,6 +944,15 @@ fn shim_answer(context: &Rc<Context>, message: Value, reply: Reply) {
             reply.value(wrap(json!([])))
         }
         "bookmarks.getTree" => reply.value(wrap(json!([{"id": "0", "title": "", "children": []}]))),
+        // desktopCapture.chooseDesktopMedia from the worker: a stream id for
+        // one of its pages to hand to getUserMedia (ExtensionCapture).
+        "capture.grant" => {
+            let context = context.clone();
+            gtk::glib::MainContext::default().spawn_local(async move {
+                let token = crate::extension_capture::grant(context).await;
+                reply.value(json!({"value": token}));
+            });
+        }
         "offscreen.hasDocument" => reply.value(wrap(json!(
             context.pages.borrow().iter().any(|p| p.kind == "offscreen")
         ))),

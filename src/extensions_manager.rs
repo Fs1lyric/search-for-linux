@@ -139,6 +139,7 @@ pub fn follow(browser: &BrowserRef) {
                 }
                 for id in before.iter().filter(|id| !now.contains(id)) {
                     crate::extension_api::tab_removed(&browser, id);
+                    crate::extension_site_access::left_site(id, None);
                 }
                 *known.borrow_mut() = now;
             }
@@ -151,6 +152,9 @@ pub fn follow(browser: &BrowserRef) {
             }
             Event::Tab(id, change) => {
                 if let Some(tab) = browser.tab(id) {
+                    if matches!(change, crate::tab::Change::Address) {
+                        crate::extension_site_access::left_site(id, tab.address().as_deref());
+                    }
                     crate::extension_api::tab_updated(&browser, &tab, change);
                 }
             }
@@ -193,6 +197,7 @@ pub fn load(item: &Installed, fresh: bool) -> Result<(), String> {
     }
     let context = Rc::new(Context::new(extension, &item.id));
     put_back_grants(&context, item);
+    crate::extension_site_access::put_in_force(&context);
     context
         .has_access_to_private_data
         .set(private_allowed(&item.id));
@@ -446,6 +451,8 @@ pub fn page_view(context: &Rc<Context>, kind: &'static str, path: &str) -> webki
         settings.set_javascript_can_open_windows_automatically(false);
     }
     controller::shared().attach_page(&content, &view);
+    // Recording from its pages (ExtensionCapture).
+    crate::extension_capture::attach(&content, &view, context);
     let allow: Vec<String> = context
         .current_permission_match_patterns()
         .iter()
@@ -903,6 +910,8 @@ pub fn set_enabled(id: &str, on: bool) {
 pub fn remove(id: &str) {
     unload(id);
     crate::extension_dnr::forget(id);
+    crate::extension_site_access::SiteAccess::forget(id);
+    crate::extension_capture::forget(id);
     crate::platform::web_extension::storage::forget(id);
     let _ = std::fs::remove_dir_all(folder_for(id));
     let _ = std::fs::remove_dir_all(crate::platform::web_extension::storage::folder(id));
