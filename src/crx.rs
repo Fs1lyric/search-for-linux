@@ -259,6 +259,19 @@ pub fn fetch(id: &str, done: impl FnOnce(Result<Vec<u8>, Refused>) + 'static) {
     });
 }
 
+/// The id a CRX3 says it is (its signed header's crx_id), for a file
+/// opened from disk; `verified_zip` then holds it to that id.
+pub fn id_of(crx: &[u8]) -> Option<String> {
+    if crx.len() <= 12 || &crx[0..4] != b"Cr24" || le32(crx, 4) != 3 {
+        return None;
+    }
+    let header_size = le32(crx, 8) as usize;
+    let header = crx.get(12..12 + header_size)?;
+    let signed = protobuf(header).into_iter().find(|f| f.0 == 10000)?.1;
+    let crx_id = protobuf(&signed).into_iter().find(|f| f.0 == 1)?.1;
+    (crx_id.len() == 16).then(|| letters(&crx_id))
+}
+
 /// The zip inside a CRX3, once its signature has been checked against `id`.
 pub fn verified_zip(crx: &[u8], id: &str) -> Result<Vec<u8>, Refused> {
     let bytes = crx;
