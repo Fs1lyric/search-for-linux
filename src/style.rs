@@ -94,6 +94,10 @@ window.search.edge { background: @search_ground; }
 .bookmark-remove { color: alpha(#ff5f56, 0.85); }
 .bookmark-row, .bookmark-foot { font-size: 12.5px; padding: 2px 8px; }
 .bookmark-dropdown .muted, .bookmark-pop .muted { font-size: 12.5px; color: @greys_frame_muted; }
+/* Extensions: a pinned action's badge, and its popup with no padding. */
+.extension-badge { font-size: 8.5px; font-weight: 700; color: white; background: #d93025; border-radius: 4px; padding: 0 3px; min-height: 10px; }
+.extension-popup > contents { padding: 0; }
+.extensions-pop button.flat { padding: 3px 6px; font-size: 12.5px; }
 
 /* Arc's Clear line above the tabs that come and go (Side.KeepLine). */
 .keep-line separator { background: @search_hairline; min-height: 1px; }
