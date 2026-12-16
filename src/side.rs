@@ -39,7 +39,7 @@ pub fn pin_rows(count: usize, most: usize) -> Vec<usize> {
 pub fn pin_cells(count: usize, room: f64) -> Vec<crate::pin_drop::Rect> {
     let square = PIN_TILE as f64;
     let fits = (((room + PIN_GAP) / (square + PIN_GAP)).floor() as usize).max(0);
-    let rows = pin_rows(count, fits.clamp(1, 4));
+    let rows = pin_rows(count, fits.clamp(1, 3));
     let lone = rows.len() == 1;
     let widths: Vec<f64> = rows
         .iter()
@@ -2353,9 +2353,9 @@ mod pin_cell_tests {
     #[test]
     fn a_row_fills_the_width() {
         let room = 200.0;
-        let cells = pin_cells(4, room);
-        assert_eq!(cells.len(), 4);
-        let last = cells[3];
+        let cells = pin_cells(3, room);
+        assert_eq!(cells.len(), 3);
+        let last = cells[2];
         assert!(
             (last.x + last.width - room).abs() < 1e-9,
             "the row ends at the edge"
@@ -2372,6 +2372,21 @@ mod pin_cell_tests {
             (two[4].x + two[4].width - room).abs() < 1e-9,
             "a shorter row fills too"
         );
+    }
+
+    /// Never more than three to a row, however wide the column (the user's
+    /// call: four in a row looks cluttered).
+    #[test]
+    fn at_most_three_to_a_row() {
+        for n in 1..=12 {
+            let cells = pin_cells(n, 400.0);
+            let mut ys: Vec<f64> = cells.iter().map(|c| c.y).collect();
+            ys.dedup();
+            for y in ys {
+                assert!(cells.iter().filter(|c| c.y == y).count() <= 3, "{n} pins");
+            }
+        }
+        assert_eq!(pin_cells(6, 400.0).iter().filter(|c| c.y == 0.0).count(), 3);
     }
 
     /// A narrow column fits fewer to a row, never fewer than one.
