@@ -32,6 +32,8 @@
 
 use crate::platform::web_extension::{Context, MessagePort, controller};
 use gtk::glib;
+use gtk::prelude::*;
+use soup::prelude::*;
 use serde_json::{Map, Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;

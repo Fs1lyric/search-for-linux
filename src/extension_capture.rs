@@ -31,6 +31,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
+use webkit6::javascriptcore;
 use webkit6::prelude::*;
 
 /// The name the pages post to (window.webkit.messageHandlers).
@@ -385,7 +386,9 @@ fn watch(view: &webkit6::WebView, id: &str) {
     for property in ["camera-capture-state", "microphone-capture-state", "display-capture-state"] {
         view.connect_notify_local(Some(property), |_, _| changed());
     }
-    view.connect_destroy(|_| glib::idle_add_local_once(changed));
+    view.connect_destroy(|_| {
+        glib::idle_add_local_once(changed);
+    });
 }
 
 fn line_id(id: &str) -> String {
