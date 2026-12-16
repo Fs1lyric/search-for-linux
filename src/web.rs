@@ -143,6 +143,32 @@ pub fn waits_for_play() -> bool {
     store::settings().bool(crate::prefs::WAITS_KEY)
 }
 
+/// The Safari a WebKitGTK release matches, by the features they ship:
+/// 2.46 ≈ 18.0, 2.48 ≈ 18.4, then 2.50 ≈ 26.0 and two Safari minors a
+/// release after it. (Upstream reads the Mac's Safari.app for this;
+/// there's none here, so the engine's own release stands in for it.)
+fn safari_for(major: u32, minor: u32) -> String {
+    match (major, minor) {
+        (2, m) if m >= 50 => format!("26.{}", m - 50),
+        (2, 48 | 49) => "18.4".into(),
+        _ => "18.0".into(),
+    }
+}
+
+/// `ua` with its `Version/…` token (WebKitGTK's own number, not a Safari)
+/// made the Safari the engine matches.
+fn agent_for(ua: &str, major: u32, minor: u32) -> String {
+    let Some(at) = ua.find("Version/") else {
+        return ua.to_string();
+    };
+    let start = at + "Version/".len();
+    let end = ua[start..]
+        .find(' ')
+        .map(|n| start + n)
+        .unwrap_or(ua.len());
+    format!("{}{}{}", &ua[..start], safari_for(major, minor), &ua[end..])
+}
+
 /// The settings every page is made with.
 pub fn settings(shy: bool) -> webkit6::Settings {
     let s = webkit6::Settings::new();
@@ -156,6 +182,13 @@ pub fn settings(shy: bool) -> webkit6::Settings {
     s.set_enable_media_stream(true);
     s.set_enable_encrypted_media(true);
     crate::privacy::apply(&s, shy);
+    if let Some(ua) = s.user_agent() {
+        s.set_user_agent(Some(&agent_for(
+            &ua,
+            webkit6::functions::major_version(),
+            webkit6::functions::minor_version(),
+        )));
+    }
     if crate::store::testing() {
         s.set_enable_write_console_messages_to_stdout(true);
     }
@@ -239,6 +272,33 @@ pub fn take_beside() -> Option<webkit6::WebView> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// WebKitGTK puts its own minor number where Safari's version goes
+    /// ("Version/60.5" on 2.54): a Safari that doesn't exist, which sites
+    /// that read the version turn away. Pages are told the Safari the engine
+    /// matches instead, as upstream tells them the Mac's (Web.userAgentName).
+    #[test]
+    fn pages_are_told_the_safari_the_engine_matches() {
+        let gtk = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
+        assert_eq!(
+            agent_for(gtk, 2, 54),
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.4 Safari/605.1.15"
+        );
+        assert_eq!(safari_for(2, 50), "26.0");
+        assert_eq!(safari_for(2, 48), "18.4");
+        assert_eq!(safari_for(2, 46), "18.0");
+        // No Version token to mend: left as it is.
+        assert_eq!(agent_for("Mozilla/5.0 Foo", 2, 54), "Mozilla/5.0 Foo");
+    }
+
+    #[test]
+    fn every_page_is_given_the_mended_agent() {
+        crate::move_picked::tests::on_webkit(|| {
+            let ua = settings(false).user_agent().unwrap_or_default().to_string();
+            assert!(!ua.contains("Version/60."), "{ua}");
+            assert!(ua.contains(" Safari/605.1.15"), "{ua}");
+        });
+    }
 
     /// A page a page asked for (`create`) is made beside it, as WebKitGTK
     /// requires (`related-view`): on its store, never one of its own.
