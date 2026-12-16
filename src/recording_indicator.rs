@@ -91,6 +91,12 @@ pub fn update(lines: Vec<Line>) {
     settle();
 }
 
+/// Every line, closed with ✕ or not: what another part replaces its own
+/// lines among (extension_capture's).
+pub fn lines() -> Vec<Line> {
+    LINES.with(|l| l.borrow().clone())
+}
+
 /// The lines the pill shows now: those not closed with ✕.
 pub fn shown() -> Vec<Line> {
     let dismissed = DISMISSED.with(|d| d.borrow().clone());
