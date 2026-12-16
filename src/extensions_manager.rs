@@ -282,61 +282,25 @@ fn put_back_grants(context: &Context, item: &Installed) {
             );
         }
     }
-    if let Some(Value::Object(extra)) =
-        crate::store::read_json::<Value>(&grants_file(&context.unique_identifier))
-    {
-        for name in extra
-            .get("permissions")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            context.set_permission_status(name, PermissionStatus::GrantedExplicitly, None);
-        }
-        for o in extra
-            .get("origins")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            context.set_permission_match_pattern_status(
-                o,
-                PermissionStatus::GrantedExplicitly,
-                None,
-            );
-        }
-    }
+    // What it was given since through permissions.request, as far as the
+    // manifest still names it optional (ExtensionOptionalGrants).
+    let every_site = !crate::extension_site_access::site_access(&context.unique_identifier).restricted();
+    crate::extension_optional_grants::restore(
+        context,
+        every_site,
+        &crate::extension_optional_grants::file(&context.unique_identifier),
+    );
 }
 
-fn grants_file(id: &str) -> PathBuf {
-    crate::platform::web_extension::storage::folder(id).join("granted.json")
-}
-
-/// The optional grants it holds now, kept for the next launch.
-pub fn save_grants(context: &Context) {
-    let required = context.web_extension.requested_permissions();
-    let required_hosts = context.web_extension.requested_match_patterns();
-    let names: Vec<String> = context
-        .permissions
-        .borrow()
-        .granted_names()
-        .into_iter()
-        .filter(|n| !required.contains(n))
-        .collect();
-    let origins: Vec<String> = context
-        .granted_permission_match_patterns()
-        .into_iter()
-        .filter(|o| !required_hosts.contains(o))
-        .collect();
-    let file = grants_file(&context.unique_identifier);
-    if let Some(parent) = file.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(
-        file,
-        serde_json::to_vec(&json!({"permissions": names, "origins": origins})).unwrap_or_default(),
+/// What permissions.request granted or permissions.remove gave back,
+/// written down for the next launch (ExtensionOptionalGrants).
+pub fn note_grants(context: &Context, permissions: &[String], origins: &[String], granted: bool) {
+    crate::extension_optional_grants::changed(
+        context,
+        permissions,
+        origins,
+        granted,
+        &crate::extension_optional_grants::file(&context.unique_identifier),
     );
 }
 

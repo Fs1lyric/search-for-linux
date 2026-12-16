@@ -1807,7 +1807,7 @@ fn permissions(context: &Rc<Context>, call: &str, args: Value, reply: Reply) {
                     for o in &origins {
                         c.set_permission_match_pattern_status(o, PermissionStatus::GrantedExplicitly, None);
                     }
-                    crate::extensions::save_grants(&c);
+                    crate::extensions::note_grants(&c, &names, &origins, true);
                     controller::shared().deliver(&c.unique_identifier, "permissions.onAdded", &json!([{"permissions": names, "origins": origins}]));
                 }
                 reply.value(json!(granted));
@@ -1821,7 +1821,7 @@ fn permissions(context: &Rc<Context>, call: &str, args: Value, reply: Reply) {
             for o in &origins {
                 context.set_permission_match_pattern_status(o, PermissionStatus::Unknown, None);
             }
-            crate::extensions::save_grants(context);
+            crate::extensions::note_grants(context, &names, &origins, false);
             controller::shared().deliver(&context.unique_identifier, "permissions.onRemoved", &json!([{"permissions": names, "origins": origins}]));
             reply.value(json!(true));
         }

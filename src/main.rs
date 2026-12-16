@@ -37,6 +37,7 @@ mod extension_dnr;
 mod extension_external;
 mod extension_files;
 mod extension_page_script;
+mod extension_optional_grants;
 mod extension_redirect_policy;
 mod extension_return_navigation;
 mod extension_sandbox;

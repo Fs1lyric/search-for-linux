@@ -295,7 +295,7 @@ fn is_address(host: &str) -> bool {
 }
 
 /// What is never a website: files, and extension pages.
-fn withheld(pattern: &MatchPattern) -> bool {
+pub fn withheld(pattern: &MatchPattern) -> bool {
     !pattern.matches_all_urls()
         && !matches!(pattern.scheme.as_str(), "*" | "http" | "https" | "ws" | "wss" | "ftp")
 }
@@ -472,6 +472,8 @@ pub fn set_site_access(id: &str, access: &SiteAccess) {
     access.save(id);
     if !access.restricted() {
         CLICKS.with(|c| c.borrow_mut().remove(id));
+    } else {
+        crate::extension_optional_grants::forget_sites(&crate::extension_optional_grants::file(id));
     }
     if let Some(context) = controller::shared().context(id) {
         refresh(&context);
