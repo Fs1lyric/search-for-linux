@@ -36,12 +36,48 @@ pub struct Controller {
     /// Each extension's own world, so its content scripts don't share the
     /// page's globals (WebKit makes one per extension).
     pub worlds: RefCell<HashMap<String, String>>,
-    /// The content managers the engine has put its handler and scripts on.
-    managers: RefCell<Vec<webkit6::UserContentManager>>,
+    /// The content managers the engine has put its handler and scripts on,
+    /// each with what the engine itself put there: only those come off when
+    /// the set changes, so Search's own page scripts stay.
+    managers: RefCell<Vec<Attached>>,
     /// What answers the browser's side of a call (Extensions.swift sets it).
-    pub answer: RefCell<Option<Rc<dyn Fn(&str, &str, serde_json::Value, Reply)>>>,
+    pub answer: RefCell<Option<Rc<dyn Fn(&str, &str, serde_json::Value, Caller, Reply)>>>,
     /// The browser's windows, in the order extensions see them.
     pub windows: RefCell<Vec<Rc<dyn Window>>>,
+}
+
+/// Whose content manager a call came through.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Owner {
+    /// A tab, by Search's id: the call is from one of its content scripts.
+    Tab(String),
+    /// One of an extension's own pages.
+    Page(webkit6::WebView),
+    None,
+}
+
+/// Who made a call: the tab or page, and the frame inside it.
+#[derive(Clone, Debug)]
+pub struct Caller {
+    pub owner: Owner,
+    /// The frame's own token (runtime.js), so a message skips its sender.
+    pub frame: String,
+    pub url: String,
+    pub top: bool,
+}
+
+/// One content manager, as the engine has dressed it.
+struct Attached {
+    manager: webkit6::UserContentManager,
+    owner: Owner,
+    /// An extension's own page (background, popup, options): its page world
+    /// gets the handler. Never a tab's, or any site could call the APIs.
+    page_world: bool,
+    scripts: Vec<webkit6::UserScript>,
+    sheets: Vec<webkit6::UserStyleSheet>,
+    /// The worlds the handler is registered in already (WebKit refuses a
+    /// second registration of one name in one world).
+    worlds: std::collections::HashSet<String>,
 }
 
 /// Where an API call's answer goes: a page's reply, or a dropped one.
@@ -171,9 +207,10 @@ impl Controller {
     // MARK: - the pages, served
 
     fn register_scheme(&self) {
-        let Some(ctx) = webkit6::WebContext::default() else {
-            return;
-        };
+        // Search's own context, not WebContext::default(): every page is
+        // made in it (see web::context), so a scheme registered on the
+        // default one is never asked.
+        let ctx = crate::web::context();
         use webkit6::prelude::*;
         for scheme in [crate::extensions::SCHEME, crate::extensions::FORMER_SCHEME] {
             ctx.register_uri_scheme(scheme, |request| {
@@ -218,12 +255,7 @@ impl Controller {
             .ok()?;
         let name = path.trim_start_matches('/');
         if name == RUNTIME_FILE {
-            let script = format!(
-                "(function(){{const __searchExtensionID={};const __searchExtensionManifest={};\n{}\n}})();",
-                serde_json::to_string(id).ok()?,
-                serde_json::to_string(&context.web_extension.manifest).ok()?,
-                runtime_script()
-            );
+            let script = runtime_for(&context, false);
             return Some((script.into_bytes(), "text/javascript; charset=utf-8".into()));
         }
         if name == BACKGROUND_PAGE {
@@ -260,57 +292,126 @@ impl Controller {
     // MARK: - content scripts
 
     /// Every loaded extension's content scripts, put on this tab's manager,
-    /// with the handler its scripts reach the engine through.
-    pub fn attach(&self, manager: &webkit6::UserContentManager) {
+    /// with the handler its scripts reach the engine through (in each
+    /// extension's own world only).
+    pub fn attach(&self, manager: &webkit6::UserContentManager, tab: &str) {
+        self.attach_as(manager, Owner::Tab(tab.to_string()));
+    }
+
+    /// An extension's own page: the same, and the handler in the page world.
+    pub fn attach_page(&self, manager: &webkit6::UserContentManager, view: &webkit6::WebView) {
+        self.attach_as(manager, Owner::Page(view.clone()));
+    }
+
+    fn attach_as(&self, manager: &webkit6::UserContentManager, owner: Owner) {
+        let page_world = matches!(owner, Owner::Page(_));
         use webkit6::prelude::*;
-        if self.managers.borrow().iter().any(|m| m == manager) {
+        if self.managers.borrow().iter().any(|m| m.manager == *manager) {
             return;
         }
-        self.managers.borrow_mut().push(manager.clone());
+        self.managers.borrow_mut().push(Attached {
+            manager: manager.clone(),
+            owner,
+            page_world,
+            scripts: Vec::new(),
+            sheets: Vec::new(),
+            worlds: Default::default(),
+        });
         manager.connect_script_message_with_reply_received(
             Some(CHANNEL),
-            |_, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
+            |manager, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
                 let text = value.to_json(0).map(|s| s.to_string()).unwrap_or_default();
-                shared().called(&text, Reply::Script(reply.clone()));
+                let me = shared();
+                let owner = me.owner_of(manager);
+                me.called(&text, owner, Reply::Script(reply.clone()));
                 true
             },
         );
-        self.put_scripts(manager);
+        if page_world {
+            manager.register_script_message_handler_with_reply(CHANNEL, None);
+        }
+        let at = self.managers.borrow().len() - 1;
+        self.put_scripts(at);
     }
 
     pub fn detach(&self, manager: &webkit6::UserContentManager) {
-        self.managers.borrow_mut().retain(|m| m != manager);
+        self.managers.borrow_mut().retain(|m| m.manager != *manager);
+    }
+
+    fn owner_of(&self, manager: &webkit6::UserContentManager) -> Owner {
+        self.managers
+            .borrow()
+            .iter()
+            .find(|m| m.manager == *manager)
+            .map(|m| m.owner.clone())
+            .unwrap_or(Owner::None)
+    }
+
+    /// The content manager of a tab, if the engine is on it.
+    pub fn tab_attached(&self, tab: &str) -> bool {
+        self.managers
+            .borrow()
+            .iter()
+            .any(|m| m.owner == Owner::Tab(tab.to_string()))
     }
 
     fn put_scripts_on_all(&self) {
-        let managers = self.managers.borrow().clone();
-        for manager in &managers {
-            self.put_scripts(manager);
+        // A manager only the engine still holds belongs to a tab gone.
+        {
+            use gtk::glib::prelude::ObjectExt;
+            self.managers
+                .borrow_mut()
+                .retain(|m| m.manager.ref_count() > 1);
+        }
+        for at in 0..self.managers.borrow().len() {
+            self.put_scripts(at);
         }
     }
 
-    /// The scripts as they stand now: the old ones off first, as WebKit
-    /// replaces an extension's whole set when it loads or unloads.
-    fn put_scripts(&self, manager: &webkit6::UserContentManager) {
+    /// The scripts as they stand now: the engine's old ones off first, as
+    /// WebKit replaces an extension's whole set when it loads or unloads.
+    /// An extension page's own manager carries none: its page has the APIs
+    /// already, and a content script matching chrome-extension:// is none.
+    fn put_scripts(&self, at: usize) {
         use webkit6::prelude::*;
-        manager.remove_all_scripts();
-        manager.remove_all_style_sheets();
+        let mut managers = self.managers.borrow_mut();
+        let Some(attached) = managers.get_mut(at) else {
+            return;
+        };
+        let manager = attached.manager.clone();
+        for script in attached.scripts.drain(..) {
+            manager.remove_script(&script);
+        }
+        for sheet in attached.sheets.drain(..) {
+            manager.remove_style_sheet(&sheet);
+        }
+        if attached.page_world {
+            return;
+        }
         for context in self.loaded() {
             let world = self.world(&context.unique_identifier);
-            manager.register_script_message_handler_with_reply(CHANNEL, Some(&world));
+            if attached.worlds.insert(world.clone()) {
+                manager.register_script_message_handler_with_reply(CHANNEL, Some(&world));
+            }
             let mut scripts = context.web_extension.content_scripts();
             scripts.extend(context.registered_scripts.borrow().iter().cloned());
             for script in scripts {
                 for user in self.user_scripts(&context, &script, &world) {
                     manager.add_script(&user);
+                    attached.scripts.push(user);
                 }
                 for sheet in self.style_sheets(&context, &script) {
                     manager.add_style_sheet(&sheet);
+                    attached.sheets.push(sheet);
                 }
             }
         }
-        // The extension's own pages reach the engine from the page world.
-        manager.register_script_message_handler_with_reply(CHANNEL, None);
+    }
+
+    /// Content scripts registered or taken off at runtime
+    /// (scripting.registerContentScripts): every tab's set again.
+    pub fn scripts_changed(&self) {
+        self.put_scripts_on_all();
     }
 
     fn allow_list(&self, script: &ContentScript) -> (Vec<String>, Vec<String>) {
@@ -352,12 +453,8 @@ impl Controller {
         let isolated = script.world != "MAIN";
         let mut source = String::new();
         if isolated {
-            source.push_str(&format!(
-                "(function(){{const __searchExtensionID={};const __searchExtensionManifest={};const __searchExtensionContent=true;\n{}\n}})();\n",
-                serde_json::to_string(&context.unique_identifier).unwrap_or_default(),
-                serde_json::to_string(&context.web_extension.manifest).unwrap_or_default(),
-                runtime_script()
-            ));
+            source.push_str(&runtime_for(context, true));
+            source.push('\n');
             source.push_str(&crate::extension_shims::script_for(
                 &context.web_extension.folder,
                 true,
@@ -421,7 +518,7 @@ impl Controller {
 
     /// A call from an extension's page, worker or content script:
     /// `{"id": "…", "api": "tabs.query", "args": […]}`.
-    pub fn called(&self, text: &str, reply: Reply) {
+    pub fn called(&self, text: &str, owner: Owner, reply: Reply) {
         let Ok(body) = serde_json::from_str::<serde_json::Value>(text) else {
             reply.error("That isn't a Search extension message");
             return;
@@ -437,13 +534,35 @@ impl Controller {
             .get("args")
             .cloned()
             .unwrap_or(serde_json::Value::Array(Vec::new()));
-        if self.context(id).is_none() {
+        let Some(context) = self.context(id) else {
             reply.error("That extension isn't loaded");
             return;
+        };
+        // A page of one extension speaks only for that extension.
+        if let Owner::Page(view) = &owner {
+            use webkit6::prelude::*;
+            if !view.uri().is_some_and(|u| context.owns(&current_url(&u))) {
+                reply.error("That page isn't this extension's");
+                return;
+            }
         }
+        let caller = Caller {
+            owner,
+            frame: body
+                .get("frame")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            url: body
+                .get("url")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            top: body.get("top").and_then(|v| v.as_bool()).unwrap_or(true),
+        };
         let answer = self.answer.borrow().clone();
         match answer {
-            Some(answer) => answer(id, api, args, reply),
+            Some(answer) => answer(id, api, args, caller, reply),
             None => reply.error(&format!("{api} isn't something Search answers")),
         }
     }
@@ -487,6 +606,26 @@ impl Controller {
     }
 }
 
+/// The runtime as one page or content script gets it: its extension's id,
+/// manifest and messages set around the engine's script, so
+/// i18n.getMessage can answer at once as Chrome's does.
+pub fn runtime_for(context: &Context, content: bool) -> String {
+    let messages =
+        serde_json::to_string(&context.web_extension.messages).unwrap_or_else(|_| "{}".into());
+    format!(
+        "(function(){{const __searchExtensionID={};const __searchExtensionManifest={};const __searchExtensionTable={};{}\n{}\n}})();",
+        serde_json::to_string(&context.unique_identifier).unwrap_or_default(),
+        serde_json::to_string(&context.web_extension.manifest).unwrap_or_default(),
+        messages,
+        if content {
+            "const __searchExtensionContent=true;"
+        } else {
+            ""
+        },
+        runtime_script()
+    )
+}
+
 /// `<script>` for the engine's runtime and upstream's shim, put in a page's
 /// head before anything of its own.
 pub fn with_runtime(html: &str) -> String {
@@ -513,13 +652,18 @@ pub fn with_runtime(html: &str) -> String {
     format!("{tags}{html}")
 }
 
+fn current_url(url: &str) -> String {
+    crate::extensions::current(url)
+}
+
 pub fn run_js(view: &webkit6::WebView, js: &str) {
     run_js_in_world(view, js, None);
 }
 
 pub fn run_js_in_world(view: &webkit6::WebView, js: &str, world: Option<&str>) {
     use webkit6::prelude::*;
-    view.evaluate_javascript(js, None, world, None::<&gtk::gio::Cancellable>, |_| {});
+    // (script, world, source address): the world second.
+    view.evaluate_javascript(js, world, None, None::<&gtk::gio::Cancellable>, |_| {});
 }
 
 /// What the browser's side is told a page is: upstream's ExtensionTab needs
