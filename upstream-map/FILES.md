@@ -219,9 +219,9 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 ## B13 Extensions — 19 files, 15,792 lines
 
 - [x] `Crx.swift` (296)
-- [ ] `ExtensionCapture.swift` (498)
+- [x] `ExtensionCapture.swift` (498)
 - [x] `ExtensionExternal.swift` (128)
-- [ ] `ExtensionFetch.swift` (953)
+- [x] `ExtensionFetch.swift` (953)
 - [x] `ExtensionFiles.swift` (42)
 - [x] `ExtensionNative.swift` (460)
 - [x] `ExtensionOffscreen.swift` (285)
@@ -231,7 +231,7 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `ExtensionReturnNavigation.swift` (106)
 - [x] `ExtensionSandbox.swift` (123)
 - [x] `ExtensionShims.swift` (7,434)
-- [ ] `ExtensionSiteAccess.swift` (336)
+- [x] `ExtensionSiteAccess.swift` (336)
 - [x] `ExtensionSocket.swift` (187)
 - [x] `ExtensionWatch.swift` (313)
 - [x] `ExtensionWorkerRecovery.swift` (197)
