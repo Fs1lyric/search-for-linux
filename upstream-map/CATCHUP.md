@@ -34,13 +34,17 @@ git show catchup-target:Sources/Search/NewFile.swift              # a new file
 
 ## Batches
 
-**C0 Setup (short).**
+**C0 Setup (short). Done 2026-12-16.**
 - Tag the two ends in `~/claude/search-upstream`: `git tag port-base 6d531e9` and
   `git tag catchup-target 408f6139`, then `git checkout catchup-target`.
 - Add a "Catch-up to 1.0.29" section to FILES.md: one checkbox per new file (each in the batch below) and one per
-  changed ported file.
-- Re-copy `ExtensionShims` JS and every other verbatim asset (`assets/js/*`) from the target, so later batches
-  diff against fresh copies.
+  changed ported file. `upstream-map/catchup_files.py` writes it from this file's batch lists (78 new, 133 changed;
+  changes to dropped files skipped).
+- Fresh page scripts from the target are pinned in `upstream-map/js-target/` by `upstream-map/js_target.py`: the
+  15 that changed and the 7 that are new. `assets/js/` is left as it is, because five of the changed scripts carry
+  `{{placeholders}}` the Rust side does not fill yet (`Curtain.picker`, `ExtensionShims.script`, `Forms.script`,
+  `YouTubeAds.page`, `Float.where_`). A batch diffs `assets/js/X` against `js-target/X`, copies the script in with
+  its Rust change and tests, and deletes the `js-target` copy. Whatever is left there is still owed.
 
 **C1 Extensions.**
 - Changed: `ExtensionShims` (1,592), `Extensions` (1,060), `ExtensionNative` (420), `ExtensionsUI` (150),
