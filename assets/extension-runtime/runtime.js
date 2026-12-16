@@ -27,6 +27,7 @@ if (!root.__searchExtensionRuntime) {
   // The one way out to the browser: the handler the controller registered,
   // in this world. Its answer is {value} or an error.
   let calls = 0;
+  const frame = Math.random().toString(36).slice(2) + Date.now().toString(36);
   const handler = () => {
     const handlers = root.webkit && root.webkit.messageHandlers;
     return handlers && handlers.searchExtension;
@@ -35,7 +36,23 @@ if (!root.__searchExtensionRuntime) {
     const reach = handler();
     if (!reach) return Promise.reject(new Error("Search isn't there to ask"));
     return reach
-      .postMessage({ id, api, args: args === undefined ? [] : args, call: ++calls })
+      .postMessage({
+        id,
+        api,
+        args: args === undefined ? [] : args,
+        call: ++calls,
+        // Who asks: this frame's own token (so a message isn't handed back to
+        // the frame that sent it), its address, and whether it is the top.
+        frame,
+        url: String((root.location && root.location.href) || ""),
+        top: (() => {
+          try {
+            return root.top === root;
+          } catch (e) {
+            return false;
+          }
+        })(),
+      })
       .then((answer) => (answer && typeof answer === "object" && "value" in answer ? answer.value : answer));
   };
 
@@ -110,6 +127,36 @@ if (!root.__searchExtensionRuntime) {
   Object.defineProperty(root, "__searchExtensionDeliver", {
     value: (name, payload) => {
       const made = events.get(name);
+      // runtime.onMessage: {message, sender, reply, from}. Each listener gets
+      // a sendResponse; the first answer goes back by the reply token. The
+      // value said is whether an answer is coming (1) or none will (0).
+      if (payload && typeof payload === "object" && !Array.isArray(payload) && "reply" in payload) {
+        if (payload.from === frame || !made || !made.__listeners.size) return 0;
+        let done = false;
+        let waiting = false;
+        const respond = (value) => {
+          if (done) return;
+          done = true;
+          call("runtime.respond", [payload.reply, value === undefined ? null : value, true]).catch(() => {});
+        };
+        for (const listener of Array.from(made.__listeners)) {
+          try {
+            const given = listener(payload.message, payload.sender, respond);
+            if (given === true) waiting = true;
+            else if (given && typeof given.then === "function") {
+              waiting = true;
+              given.then(respond, (e) => {
+                if (done) return;
+                done = true;
+                call("runtime.respond", [payload.reply, null, false, String((e && e.message) || e)]).catch(() => {});
+              });
+            }
+          } catch (e) {
+            call("debug.error", [String((e && e.stack) || e)]).catch(() => {});
+          }
+        }
+        return done || waiting ? 1 : 0;
+      }
       if (!made) return undefined;
       const args = Array.isArray(payload) ? payload : [payload];
       let answered;
@@ -161,24 +208,29 @@ if (!root.__searchExtensionRuntime) {
 
   // runtime.connect: a named line to the extension, each message of which is
   // a call. The other end's messages arrive as the ports.message event.
+  // Each end has a key of its own, which the browser delivers its messages
+  // by: the opener's is made here, before the browser has numbered the line,
+  // so listeners added at once are the ones that hear.
   const ports = new Map();
-  const port = (number, name, sender) => {
-    const message = event("ports.message." + number);
-    const disconnect = event("ports.disconnect." + number);
+  const port = (key, name, sender, number) => {
     const made = {
       name,
       sender,
       postMessage(value) {
-        call("ports.post", [number, value]).catch(() => {});
+        Promise.resolve(number)
+          .then((n) => call("ports.post", [n, value === undefined ? null : value]))
+          .catch(() => {});
       },
       disconnect() {
-        ports.delete(number);
-        call("ports.disconnect", [number]).catch(() => {});
+        ports.delete(key);
+        Promise.resolve(number)
+          .then((n) => call("ports.disconnect", [n]))
+          .catch(() => {});
       },
-      onMessage: message,
-      onDisconnect: disconnect,
+      onMessage: event("ports.message." + key),
+      onDisconnect: event("ports.disconnect." + key),
     };
-    ports.set(number, made);
+    ports.set(key, made);
     return made;
   };
 
@@ -192,38 +244,34 @@ if (!root.__searchExtensionRuntime) {
       info = args[0];
     }
     const name = (info && info.name) || "";
-    const made = port(0, name, undefined);
-    // The number the browser gave it: every message before it waits.
-    const opened = call("ports.connect", [target, name, (info && info.includeTlsChannelId) || false]);
-    const queue = [];
-    made.postMessage = (value) => {
-      queue.push(value);
-      opened
-        .then((number) => {
-          if (made.__number === undefined) {
-            made.__number = number;
-            ports.delete(0);
-            ports.set(number, made);
-            made.onMessage = event("ports.message." + number);
-            made.onDisconnect = event("ports.disconnect." + number);
-          }
-          while (queue.length) call("ports.post", [number, queue.shift()]).catch(() => {});
-        })
-        .catch(() => {
-          queue.length = 0;
-        });
-    };
-    made.disconnect = () => {
-      opened.then((number) => call("ports.disconnect", [number]).catch(() => {})).catch(() => {});
-    };
+    const key = "c" + Math.random().toString(36).slice(2);
+    const opened = call("ports.connect", [target, name, (info && info.includeTlsChannelId) || false, key]);
+    opened.catch(() => {
+      ports.delete(key);
+      setTimeout(() => root.__searchExtensionDeliver("ports.disconnect." + key, [made]), 0);
+    });
+    const made = port(key, name, undefined, opened);
     return made;
   };
 
-  // A port the browser opened to us (another page's runtime.connect).
+  // A port the browser opened to us (another page's runtime.connect): the
+  // port's line number is its key here.
   Object.defineProperty(root, "__searchExtensionPort", {
     value: (number, name, sender) => {
-      const made = port(number, name, sender);
+      const made = port(String(number), name, sender, number);
       root.__searchExtensionDeliver("runtime.onConnect", [made]);
+      return true;
+    },
+  });
+
+  // A message or a disconnect for a port, by its key: the port is the
+  // listener's second argument (Chrome passes it).
+  Object.defineProperty(root, "__searchExtensionPortEvent", {
+    value: (key, kind, value) => {
+      const made = ports.get(String(key));
+      if (!made) return false;
+      if (kind === "disconnect") ports.delete(String(key));
+      root.__searchExtensionDeliver("ports." + kind + "." + key, kind === "disconnect" ? [made] : [value, made]);
       return true;
     },
   });
@@ -305,6 +353,22 @@ if (!root.__searchExtensionRuntime) {
     PlatformOs: { MAC: "mac", WIN: "win", ANDROID: "android", CROS: "cros", LINUX: "linux", OPENBSD: "openbsd" },
     ContextType: { TAB: "TAB", POPUP: "POPUP", BACKGROUND: "BACKGROUND", OFFSCREEN_DOCUMENT: "OFFSCREEN_DOCUMENT", SIDE_PANEL: "SIDE_PANEL" },
   };
+
+  // A service worker is run here as a page (WebKitGTK has no extension
+  // workers): importScripts loads each file at once, as a worker's does.
+  if (!inContent && typeof root.importScripts !== "function" && root.location &&
+      root.location.pathname === "/_generated_background_page.html") {
+    root.importScripts = (...urls) => {
+      for (const one of urls) {
+        const url = new URL(String(one), root.location.href);
+        const asked = new XMLHttpRequest();
+        asked.open("GET", url.href, false);
+        asked.send();
+        if (asked.status && asked.status !== 200) throw new Error("importScripts: " + url.href + " didn't load");
+        (0, eval)(asked.responseText + "\n//# sourceURL=" + url.href);
+      }
+    };
+  }
 
   // The APIs by name, each call going to the browser, each event an event
   // object. A content script gets only what Chrome gives one.
@@ -422,21 +486,61 @@ if (!root.__searchExtensionRuntime) {
   // a content script is given them — Chrome gives it neither, and upstream's
   // shim refuses them there, so they stay out.
 
+  // scripting.executeScript's func goes to the browser as its source text,
+  // and tabs.connect opens a line as runtime.connect does.
+  if (chrome.scripting) {
+    const execute = chrome.scripting.executeScript;
+    chrome.scripting.executeScript = function (injection, ...rest) {
+      if (injection && (typeof injection.func === "function" || typeof injection.function === "function")) {
+        const f = injection.func || injection.function;
+        injection = Object.assign({}, injection, { func: f.toString() });
+        delete injection.function;
+      }
+      return execute.call(this, injection, ...rest);
+    };
+  }
+  if (chrome.tabs) {
+    chrome.tabs.connect = (tabId, info) => {
+      const name = (info && info.name) || "";
+      const key = "c" + Math.random().toString(36).slice(2);
+      const opened = call("ports.connectTab", [tabId, name, key]);
+      const made = port(key, name, undefined, opened);
+      opened.catch(() => {
+        ports.delete(key);
+        setTimeout(() => root.__searchExtensionDeliver("ports.disconnect." + key, [made]), 0);
+      });
+      return made;
+    };
+  }
+
   chrome.browserAction = chrome.action;
   chrome.pageAction = chrome.action;
   // A page's language and its messages, from the browser once, as
   // i18n.getMessage can't wait for an answer.
+  // The table comes with this script (controller::runtime_for), so the
+  // answer is there at once; Chrome's rules for placeholders and $1–$9.
+  const table = typeof __searchExtensionTable === "object" && __searchExtensionTable ? __searchExtensionTable : {};
   if (!root.__searchExtensionMessages) {
-    const cache = new Map();
     Object.defineProperty(root, "__searchExtensionMessages", {
       value: (name, substitutions) => {
-        const key = name + "\u0000" + substitutions.join("\u0000");
-        if (cache.has(key)) return cache.get(key);
-        cache.set(key, "");
-        call("i18n.getMessage", [name, substitutions])
-          .then((text) => cache.set(key, text || ""))
-          .catch(() => {});
-        return "";
+        const key = String(name || "").toLowerCase();
+        if (key === "@@extension_id") return id;
+        if (key === "@@ui_locale") return (root.__searchExtensionLanguage || "en-US").replace("-", "_");
+        if (key === "@@bidi_dir") return "ltr";
+        if (key === "@@bidi_reversed_dir") return "rtl";
+        if (key === "@@bidi_start_edge") return "left";
+        if (key === "@@bidi_end_edge") return "right";
+        const entry = table[key];
+        if (!entry || typeof entry.message !== "string") return "";
+        const given = substitutions.map((s) => String(s));
+        const fill = (text) => text.replace(/\$(\d)/g, (_, n) => given[Number(n) - 1] ?? "");
+        const holders = {};
+        for (const [k, v] of Object.entries(entry.placeholders || {})) holders[k.toLowerCase()] = fill(String((v && v.content) || ""));
+        return entry.message
+          .replace(/\$([A-Za-z0-9_@]+)\$/g, (whole, n) => (n.toLowerCase() in holders ? holders[n.toLowerCase()] : whole))
+          .replace(/\$\$/g, "\u0000")
+          .replace(/\$(\d)/g, (_, n) => given[Number(n) - 1] ?? "")
+          .replace(/\u0000/g, "$");
       },
     });
   }
