@@ -131,19 +131,168 @@ pub fn unlink_outside(root: &Path) -> std::io::Result<()> {
 }
 
 /// The installed list, as saved.
+/// installed.json: the list of installed extensions, read at launch and
+/// written on every change. One that is there but doesn't read is set aside
+/// as installed.unreadable-<stamp>.json (store::quarantine, as bookmarks do)
+/// before anything is saved: read as empty and written over at the next
+/// change, it took every extension with it, and nothing on the disk said
+/// which they had been. If it can't be set aside, it isn't written over.
+pub mod installed_list {
+    use super::Installed;
+    use std::path::Path;
+
+    /// The extensions the file lists, and whether it may be written over.
+    /// No file (the first launch): none, and it may.
+    pub fn read(file: &Path) -> (Vec<Installed>, bool) {
+        if !file.exists() {
+            return (Vec::new(), true);
+        }
+        if let Some(items) = std::fs::read(file)
+            .ok()
+            .and_then(|d| serde_json::from_slice::<Vec<Installed>>(&d).ok())
+        {
+            return (items, true);
+        }
+        eprintln!("Extensions: installed.json didn't read; set aside");
+        crate::store::quarantine(file);
+        (Vec::new(), !file.exists())
+    }
+
+    pub fn write(items: &[Installed], file: &Path, writable: bool) {
+        if !writable {
+            eprintln!(
+                "Extensions: installed.json didn't read and couldn't be set aside; not written over"
+            );
+            return;
+        }
+        if let Some(parent) = file.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let Ok(data) = serde_json::to_vec(items) else {
+            return;
+        };
+        let staged = file.with_extension("json.saving");
+        if std::fs::write(&staged, data).is_ok() {
+            let _ = std::fs::rename(&staged, file);
+        }
+    }
+}
+
+thread_local! {
+    /// False when installed.json was there but didn't read and couldn't be
+    /// set aside: nothing is written over it then (see installed_list).
+    static LIST_WRITABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
 pub fn read_installed() -> Vec<Installed> {
-    crate::store::read_json(&list()).unwrap_or_default()
+    let (items, writable) = installed_list::read(&list());
+    LIST_WRITABLE.with(|w| w.set(writable));
+    items
 }
 
 pub fn write_installed(installed: &[Installed]) {
-    let _ = std::fs::create_dir_all(folder());
-    let installed = installed.to_vec();
-    crate::store::Disk::write(list(), false, move || serde_json::to_vec(&installed).ok());
+    installed_list::write(installed, &list(), LIST_WRITABLE.with(|w| w.get()));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// InstalledListGuardTests.swift: installed.json that doesn't read is
+    /// set aside, never written over.
+    mod installed_list_guard {
+        use super::super::installed_list;
+        use super::super::Installed;
+        use std::path::PathBuf;
+
+        fn folder() -> PathBuf {
+            let dir = std::env::temp_dir().join(format!("installed-guard-{}", crate::ids::uuid()));
+            std::fs::create_dir_all(&dir).unwrap();
+            dir
+        }
+
+        fn one() -> Installed {
+            serde_json::from_value(serde_json::json!({
+                "id": "abcdefghijklmnopabcdefghijklmnop", "name": "One", "version": "1.0",
+                "enabled": true, "fromStore": true, "permissions": ["storage"]
+            }))
+            .unwrap()
+        }
+
+        fn decoded(file: &std::path::Path) -> Vec<Installed> {
+            serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+        }
+
+        #[test]
+        fn unreadable_list_is_set_aside_and_survives_the_next_save() {
+            let dir = folder();
+            let file = dir.join("installed.json");
+            let bad = br#"[{"id":"abcdefghijklmnopabcdefghijklmnop","name":"One","#;
+            std::fs::write(&file, bad).unwrap();
+            let (items, writable) = installed_list::read(&file);
+            assert!(items.is_empty());
+            installed_list::write(&[one()], &file, writable);
+            let aside = std::fs::read_dir(&dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .find(|n| n.starts_with("installed.unreadable-") && n.ends_with(".json"))
+                .expect("set aside");
+            assert_eq!(std::fs::read(dir.join(aside)).unwrap(), bad);
+            assert_eq!(decoded(&file), vec![one()]);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn list_that_cant_be_set_aside_is_not_written_over() {
+            use std::os::unix::fs::PermissionsExt;
+            let dir = folder();
+            let file = dir.join("installed.json");
+            std::fs::write(&file, b"not json").unwrap();
+            // A folder that takes no rename: the file can't be moved aside.
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let (items, writable) = installed_list::read(&file);
+            let root = std::fs::write(dir.join("probe"), b"").is_ok();
+            assert!(items.is_empty());
+            if !root {
+                assert!(!writable);
+            }
+            installed_list::write(&[], &file, writable);
+            if !root {
+                assert_eq!(std::fs::read(&file).unwrap(), b"not json");
+            }
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn first_launch_with_no_file_starts_empty_and_writes() {
+            let dir = folder();
+            let file = dir.join("Extensions/installed.json");
+            let (items, writable) = installed_list::read(&file);
+            assert!(items.is_empty());
+            assert!(writable);
+            installed_list::write(&[one()], &file, writable);
+            assert_eq!(decoded(&file), vec![one()]);
+            let names: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+                .unwrap()
+                .map(|e| e.unwrap().file_name())
+                .collect();
+            assert_eq!(names, vec![std::ffi::OsString::from("installed.json")]);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn readable_list_reads_as_is() {
+            let dir = folder();
+            let file = dir.join("installed.json");
+            std::fs::write(&file, serde_json::to_vec(&[one()]).unwrap()).unwrap();
+            let (items, writable) = installed_list::read(&file);
+            assert_eq!(items, vec![one()]);
+            assert!(writable);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
 
     #[test]
     fn former_addresses_are_read_as_new_ones() {
