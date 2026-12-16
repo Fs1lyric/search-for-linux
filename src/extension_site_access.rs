@@ -247,8 +247,15 @@ impl SiteAccess {
         None
     }
 
-    /// The patterns that let an extension onto `host` as far as it asked.
+    /// The patterns that let an extension onto `host` as far as it asked,
+    /// as few as reach the same (see `fewest`).
     pub fn patterns(asked: &[String], host: &str, subdomains: bool) -> Vec<String> {
+        fewest(&SiteAccess::narrowed(asked, host, subdomains))
+    }
+
+    /// Every asked-for pattern narrowed to `host`, one each, overlaps and
+    /// all: what "Some sites" granted before #2066.
+    pub fn narrowed(asked: &[String], host: &str, subdomains: bool) -> Vec<String> {
         let mut texts = BTreeSet::new();
         for pattern in asked.iter().filter_map(|p| MatchPattern::parse(p)) {
             if withheld(&pattern) {
@@ -307,13 +314,100 @@ pub fn within(sites: &[(String, bool)], host: &str) -> bool {
         .any(|(h, sub)| host == *h || (*sub && host.ends_with(&format!(".{h}"))))
 }
 
-/// Every pattern narrowed to the sites, as one sorted list.
+/// Every pattern narrowed to the sites, as few as reach the same. Across
+/// the sites too: example.com's *.example.com covers what news.example.com
+/// would add.
 pub fn narrow_all(patterns: &[String], sites: &[(String, bool)]) -> Vec<String> {
     let mut out = BTreeSet::new();
     for (host, sub) in sites {
-        out.extend(SiteAccess::patterns(patterns, host, *sub));
+        out.extend(SiteAccess::narrowed(patterns, host, *sub));
     }
-    out.into_iter().collect()
+    let mut kept = fewest(&out.into_iter().collect::<Vec<_>>());
+    kept.sort();
+    kept
+}
+
+/// The same sites in as few patterns as it takes. The engine builds a copy
+/// of an extension's content scripts for every granted pattern whose host
+/// meets a script's, and hands each copy to every page: a wildcard already
+/// covers its named hosts, a site's /* its narrower paths, *:// its http://
+/// and https:// counterparts, and <all_urls> every web pattern (Enhancer
+/// for YouTube's scripts ran four times on every YouTube page, #1465;
+/// Augmented Steam's overlapping patterns made gigabytes, #2066). Only a
+/// pattern already fully covered by surviving ones is left out, so nothing
+/// is reached that wasn't. Patterns that don't parse are kept as they are.
+pub fn fewest(patterns: &[String]) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let unique: Vec<&String> = patterns.iter().filter(|p| seen.insert(p.as_str())).collect();
+    let parsed: Vec<Option<MatchPattern>> = unique.iter().map(|p| MatchPattern::parse(p)).collect();
+    let kept: Vec<(String, Option<MatchPattern>)> = unique
+        .iter()
+        .zip(&parsed)
+        .filter(|(text, pattern)| {
+            let Some(pattern) = pattern else { return true };
+            !unique.iter().zip(&parsed).any(|(other_text, other)| {
+                let Some(other) = other else { return false };
+                other_text.as_str() != text.as_str()
+                    && covers(other, pattern)
+                    && (!covers(pattern, other) || other_text.as_str() < text.as_str())
+            })
+        })
+        .map(|(t, p)| ((*t).clone(), p.clone()))
+        .collect();
+    // A *:// pattern is also redundant when both its http:// and https://
+    // halves are already covered by surviving http/https patterns (e.g.
+    // http://*/* + https://*/* beside *://shop.example/*).
+    kept.iter()
+        .filter(|(_, pattern)| {
+            let Some(pattern) = pattern else { return true };
+            if pattern.matches_all_urls() || pattern.scheme != "*" {
+                return true;
+            }
+            let half = |scheme: &str| {
+                MatchPattern::parse(&format!("{scheme}://{}{}", pattern.host, pattern.path))
+            };
+            let (Some(http), Some(https)) = (half("http"), half("https")) else {
+                return true;
+            };
+            let covered = |scheme: &str, inner: &MatchPattern| {
+                kept.iter().any(|(_, p)| p.as_ref().is_some_and(|p| p.scheme == scheme && covers(p, inner)))
+            };
+            !(covered("http", &http) && covered("https", &https))
+        })
+        .map(|(t, _)| t.clone())
+        .collect()
+}
+
+/// Whether every address `inner` reaches, `outer` reaches too. `<all_urls>`
+/// covers any web pattern (http, https, * — never file:, ftp: or extension
+/// schemes), and `*://` covers http:// and https://. Hosts are compared
+/// with their "*.": https://example.com/* doesn't cover
+/// https://*.example.com/news/*, which reaches news.example.com.
+pub fn covers(outer: &MatchPattern, inner: &MatchPattern) -> bool {
+    if outer == inner {
+        return true;
+    }
+    if inner.matches_all_urls() {
+        return false;
+    }
+    let inner_scheme = inner.scheme.as_str();
+    if outer.matches_all_urls() {
+        return matches!(inner_scheme, "http" | "https" | "*");
+    }
+    let scheme = outer.scheme.as_str();
+    if !(scheme == inner_scheme || (scheme == "*" && matches!(inner_scheme, "http" | "https"))) {
+        return false;
+    }
+    let (host, other) = (outer.host.as_str(), inner.host.as_str());
+    let host_covered = if host == "*" {
+        true
+    } else if let Some(base) = host.strip_prefix("*.") {
+        let under = other.strip_prefix("*.").unwrap_or(other);
+        other != "*" && (under == base || under.ends_with(&format!(".{base}")))
+    } else {
+        other == host
+    };
+    host_covered && crate::extension_redirect_policy::wildcard(&inner.path, &outer.path)
 }
 
 // MARK: - in force
@@ -477,6 +571,182 @@ pub fn clicked(id: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+
+    /// ExtensionSitePatternsTests.swift: "Some sites" and "All sites" grant
+    /// the fewest patterns that reach the same addresses (#2066, #2303).
+    mod site_patterns {
+        use super::super::*;
+
+        const HOSTS: [&str; 18] = [
+            "example.com", "www.example.com", "news.example.com", "deep.news.example.com", "mail.example.com",
+            "notexample.com", "example.com.evil.test", "other.test", "sub.other.test", "127.0.0.1", "localhost",
+            "steampowered.com", "store.steampowered.com", "help.steampowered.com", "steamcommunity.com",
+            "x.steamcommunity.com", "isthereanydeal.com", "api.isthereanydeal.com",
+        ];
+        const PATHS: [&str; 10] = ["/", "/a", "/a/", "/a/b", "/app/123", "/app/?x", "/news/x", "/inbox/1", "/?q=1", "/sub/9/"];
+
+        fn urls() -> Vec<String> {
+            let mut out = Vec::new();
+            for scheme in ["http", "https"] {
+                for host in HOSTS {
+                    for port in ["", ":8080"] {
+                        for path in PATHS {
+                            out.push(format!("{scheme}://{host}{port}{path}"));
+                        }
+                    }
+                }
+            }
+            out.push("file:///tmp/example".into());
+            out.push("ftp://example.com/a".into());
+            out
+        }
+
+        fn reach(patterns: &[String]) -> Vec<bool> {
+            let parsed: Vec<MatchPattern> = patterns.iter().filter_map(|p| MatchPattern::parse(p)).collect();
+            urls().iter().map(|u| parsed.iter().any(|p| p.matches_url(u))).collect()
+        }
+
+        fn same_reach(before: &[String], after: &[String], label: &str) {
+            let (was, now) = (reach(before), reach(after));
+            for (index, url) in urls().iter().enumerate() {
+                assert_eq!(was[index], now[index], "{label}: {url} — before {before:?}, after {after:?}");
+            }
+            let distinct: HashSet<&String> = before.iter().collect();
+            assert!(after.len() <= distinct.len(), "{label}");
+        }
+
+        fn s(list: &[&str]) -> Vec<String> {
+            list.iter().map(|x| x.to_string()).collect()
+        }
+
+        fn some_sites(asked: &[String], hosts: &[&str]) -> (Vec<String>, Vec<String>) {
+            let before: Vec<String> = hosts.iter().flat_map(|h| SiteAccess::narrowed(asked, h, true)).collect();
+            let after = fewest(&before);
+            (before, after)
+        }
+
+        fn cases() -> Vec<(&'static str, Vec<String>, Vec<&'static str>)> {
+            vec![
+                ("every site, a site and its subdomain named", s(&["<all_urls>"]), vec!["example.com", "news.example.com"]),
+                ("*.example.com and www.example.com", s(&["https://*.example.com/*", "https://www.example.com/*", "http://example.com/*"]), vec!["example.com"]),
+                ("www named on its own", s(&["https://*.example.com/*", "https://www.example.com/*"]), vec!["www.example.com", "example.com"]),
+                ("paths under a site", s(&["*://example.com/a/*", "*://example.com/*", "*://*.example.com/news/*"]), vec!["example.com"]),
+                ("a bare host doesn't cover a wildcard's paths", s(&["https://example.com/*", "https://*.example.com/news/*"]), vec!["example.com"]),
+                ("addresses and one-word hosts, ports aside", s(&["*://*/*"]), vec!["127.0.0.1", "localhost", "example.com"]),
+                ("narrower than the site", s(&["https://mail.example.com/inbox/*", "https://*.news.example.com/*", "https://other.test/a/*"]), vec!["example.com", "other.test"]),
+                ("http and https kept apart", s(&["http://*/*", "https://example.com/*", "https://*/*"]), vec!["example.com", "other.test"]),
+                ("scheme wildcard beside a scheme", s(&["*://*.example.com/*", "https://www.example.com/a/*"]), vec!["example.com"]),
+                ("unrelated site named", s(&["https://*.example.com/*"]), vec!["other.test", "example.com"]),
+                ("overlapping hosts named twice", s(&["*://*/*", "*://*.news.example.com/a/*"]), vec!["news.example.com", "deep.news.example.com", "example.com"]),
+                ("steam", s(&["*://*.steampowered.com/*", "*://steamcommunity.com/*", "*://*.isthereanydeal.com/",
+                    "*://store.steampowered.com/app/*", "*://store.steampowered.com/app/?*", "*://store.steampowered.com/sub/*",
+                    "*://steamcommunity.com/id/*", "*://steamcommunity.com/profiles/*", "https://store.steampowered.com/*"]),
+                    vec!["steampowered.com", "steamcommunity.com", "isthereanydeal.com"]),
+            ]
+        }
+
+        #[test]
+        fn some_sites_reaches_exactly_what_it_did_before() {
+            for (label, asked, hosts) in cases() {
+                let (before, after) = some_sites(&asked, &hosts);
+                same_reach(&before, &after, label);
+                for host in &hosts {
+                    let one = SiteAccess::narrowed(&asked, host, false);
+                    same_reach(&one, &SiteAccess::patterns(&asked, host, false), &format!("{label}, click on {host}"));
+                }
+            }
+        }
+
+        /// Random sets from a vocabulary that mixes schemes, wildcards,
+        /// nested hosts and paths: never one address gained or lost.
+        #[test]
+        fn fewest_never_changes_what_is_reached() {
+            let vocabulary = [
+                "<all_urls>", "*://*/*", "https://*/*", "http://*/*", "*://*.example.com/*", "https://*.example.com/*",
+                "https://example.com/*", "http://example.com/*", "https://www.example.com/*", "https://example.com/a/*",
+                "https://*.example.com/a/*", "https://*.news.example.com/*", "https://news.example.com/*", "https://news.example.com/news/*",
+                "*://*.example.com/news/*", "https://example.com/a/b", "https://example.com/", "https://*.example.com/",
+                "*://127.0.0.1/*", "*://localhost/*", "https://other.test/*", "*://*.other.test/a/*", "https://example.com/app/?*",
+                "https://example.com/app/*", "https://*.com/*",
+            ];
+            let mut seed: u64 = 0x2066;
+            let mut next = move || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (seed >> 33) as u32
+            };
+            for round in 0..200 {
+                let picked: Vec<String> = vocabulary.iter().filter(|_| next() % 4 == 0).map(|x| x.to_string()).collect();
+                same_reach(&picked, &fewest(&picked), &format!("round {round}: {picked:?}"));
+                let hosts: Vec<&str> = ["example.com", "news.example.com", "other.test", "127.0.0.1"]
+                    .into_iter()
+                    .filter(|_| next() % 2 == 0)
+                    .collect();
+                let (before, after) = some_sites(&picked, &hosts);
+                same_reach(&before, &after, &format!("round {round} on {hosts:?}: {picked:?}"));
+                // Only leaves out: never adds one it wasn't given.
+                assert!(fewest(&picked).iter().all(|p| picked.contains(p)));
+                assert_eq!(fewest(&picked).is_empty(), picked.is_empty());
+            }
+        }
+
+        #[test]
+        fn covers_compares_hosts_with_their_wildcard() {
+            let c = |a: &str, b: &str| covers(&MatchPattern::parse(a).unwrap(), &MatchPattern::parse(b).unwrap());
+            assert!(c("https://*.example.com/*", "https://news.example.com/a/*"));
+            assert!(c("https://*.example.com/*", "https://*.news.example.com/*"));
+            assert!(c("https://example.com/*", "https://example.com/a/*"));
+            assert!(!c("https://example.com/*", "https://*.example.com/news/*"));
+            assert!(!c("https://*.example.com/*", "https://notexample.com/*"));
+            assert!(c("*://*.example.com/*", "https://example.com/*"));
+            assert!(c("*://*.example.com/*", "http://news.example.com/a/*"));
+            assert!(c("<all_urls>", "https://example.com/a/*"));
+            assert!(c("<all_urls>", "*://*/*"));
+            assert!(!c("<all_urls>", "file:///*"));
+            assert!(!c("<all_urls>", "ftp://example.com/*"));
+            assert!(!c("*://*/*", "file:///*"));
+            assert!(!c("*://*/*", "ftp://example.com/*"));
+            assert!(!c("*://*/*", "<all_urls>"));
+            assert!(!c("https://example.com/a/*", "https://example.com/*"));
+            assert!(!c("https://*/*", "<all_urls>"));
+        }
+
+        /// "Some sites" never holds every website, whatever was asked.
+        #[test]
+        fn some_sites_never_holds_every_website() {
+            let asked = s(&["<all_urls>", "*://*/*", "https://*/*"]);
+            let some = narrow_all(&asked, &[("example.com".into(), true), ("other.test".into(), false)]);
+            for p in &some {
+                let pattern = MatchPattern::parse(p).unwrap();
+                assert!(!pattern.matches_all_urls() && !pattern.matches_all_hosts(), "{p}");
+                assert!(!pattern.matches_url("https://evil.test/"), "{p}");
+            }
+        }
+
+        #[test]
+        fn all_sites_collapses_web_patterns_under_all_urls_and_wildcard_schemes() {
+            let shops: Vec<String> = (1..=30).map(|n| format!("https://shop{n}.example/*"))
+                .chain((1..=10).map(|n| format!("http://shop{n}.example/*"))).collect();
+            let star_shops: Vec<String> = (1..=30).map(|n| format!("*://shop{n}.example/*")).collect();
+            let steam_paths: Vec<String> = (1..=30).map(|n| format!("https://store.steampowered.com/app{n}/*")).collect();
+            let cases: Vec<(&str, Vec<String>, Vec<String>, usize)> = vec![
+                ("<all_urls> with 40 shop patterns", s(&["<all_urls>"]), shops.clone(), 1),
+                ("*://*/* with 40 shop patterns", s(&["*://*/*"]), shops, 1),
+                ("http://*/* + https://*/* with 30 *:// shop patterns", s(&["http://*/*", "https://*/*"]), star_shops, 2),
+                ("*://*.steampowered.com/* with 30 https:// store paths", s(&["*://*.steampowered.com/*"]), steam_paths, 1),
+            ];
+            for (label, hosts, content, expected) in cases {
+                let all: Vec<String> = hosts.into_iter().chain(content).collect();
+                let compact = fewest(&all);
+                assert_eq!(compact.len(), expected, "{label}: {compact:?}");
+                same_reach(&all, &compact, label);
+            }
+            // Keeping *:// when both its halves are present must not cycle to empty.
+            assert_eq!(
+                fewest(&s(&["*://example.com/*", "http://example.com/*", "https://example.com/*"])),
+                s(&["*://example.com/*"])
+            );
+        }
+    }
     use super::*;
 
     fn s(v: &[&str]) -> Vec<String> {
@@ -535,8 +805,11 @@ mod tests {
     #[test]
     fn patterns_skip_files_and_extension_pages() {
         let asked = s(&["<all_urls>", "file:///*", "https://*.github.com/*", "https://gitlab.com/*"]);
-        assert_eq!(SiteAccess::patterns(&asked, "github.com", true), s(&["*://*.github.com/*", "https://*.github.com/*"]));
-        assert_eq!(SiteAccess::patterns(&asked, "gitlab.com", false), s(&["*://gitlab.com/*", "https://gitlab.com/*"]));
+        assert_eq!(SiteAccess::narrowed(&asked, "github.com", true), s(&["*://*.github.com/*", "https://*.github.com/*"]));
+        assert_eq!(SiteAccess::narrowed(&asked, "gitlab.com", false), s(&["*://gitlab.com/*", "https://gitlab.com/*"]));
+        // As few as reach the same: *:// covers its https:// half (#2066).
+        assert_eq!(SiteAccess::patterns(&asked, "github.com", true), s(&["*://*.github.com/*"]));
+        assert_eq!(SiteAccess::patterns(&asked, "gitlab.com", false), s(&["*://gitlab.com/*"]));
     }
 
     #[test]
