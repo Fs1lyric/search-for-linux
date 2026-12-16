@@ -109,6 +109,11 @@ pub struct Context {
     pub registered_scripts: RefCell<Vec<super::manifest::ContentScript>>,
     /// Which rulesets of declarative_net_request are on.
     pub rulesets: RefCell<HashSet<String>>,
+    /// Where it may run (ExtensionSiteAccess): `None`, every site it was
+    /// granted; otherwise only these hosts, each with its subdomains or not.
+    /// A grant outside them is kept but not in force, so going back to
+    /// every site brings it back.
+    pub sites: RefCell<Option<Vec<(String, bool)>>>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -156,6 +161,7 @@ impl Context {
             alarms: RefCell::new(HashMap::new()),
             registered_scripts: RefCell::new(Vec::new()),
             rulesets: RefCell::new(HashSet::new()),
+            sites: RefCell::new(None),
         }
     }
 
@@ -208,7 +214,25 @@ impl Context {
 
     /// WebKit's hasAccess(to:), with the extension's own pages always its own.
     pub fn has_access(&self, url: &str) -> bool {
-        self.owns(url) || self.permissions.borrow().has_access(url)
+        self.owns(url) || (self.permissions.borrow().has_access(url) && self.may_run_on(url))
+    }
+
+    /// Whether "Runs on" lets it onto this address at all.
+    pub fn may_run_on(&self, url: &str) -> bool {
+        match self.sites.borrow().as_ref() {
+            None => true,
+            Some(sites) => crate::extension_site_access::SiteAccess::site_of(url)
+                .is_some_and(|host| crate::extension_site_access::within(sites, &host)),
+        }
+    }
+
+    /// Patterns as far as "Runs on" lets them reach: as they are for every
+    /// site, otherwise narrowed to its hosts.
+    pub fn narrowed(&self, patterns: &[String]) -> Vec<String> {
+        match self.sites.borrow().as_ref() {
+            None => patterns.to_vec(),
+            Some(sites) => crate::extension_site_access::narrow_all(patterns, sites),
+        }
     }
 
     pub fn granted_permission_match_patterns(&self) -> Vec<String> {
@@ -240,7 +264,7 @@ impl Context {
 
     /// The patterns in force: what was granted, as patterns.
     pub fn current_permission_match_patterns(&self) -> Vec<MatchPattern> {
-        self.granted_permission_match_patterns()
+        self.narrowed(&self.granted_permission_match_patterns())
             .iter()
             .filter_map(|p| MatchPattern::parse(p))
             .collect()

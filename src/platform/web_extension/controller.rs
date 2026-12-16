@@ -437,14 +437,19 @@ impl Controller {
         self.put_scripts_on_all();
     }
 
-    fn allow_list(&self, script: &ContentScript) -> (Vec<String>, Vec<String>) {
+    /// Where a script goes: its matches, as far as "Runs on" lets the
+    /// extension reach (ExtensionSiteAccess), and never its exclusions.
+    fn allow_list(&self, context: &Context, script: &ContentScript) -> (Vec<String>, Vec<String>) {
         let patterns = |list: &[String]| -> Vec<String> {
             list.iter()
                 .filter_map(|p| MatchPattern::parse(p))
                 .flat_map(|m| m.webkit_patterns())
                 .collect()
         };
-        (patterns(&script.matches), patterns(&script.exclude_matches))
+        (
+            patterns(&context.narrowed(&script.matches)),
+            patterns(&script.exclude_matches),
+        )
     }
 
     fn user_scripts(
@@ -453,7 +458,7 @@ impl Controller {
         script: &ContentScript,
         world: &str,
     ) -> Vec<webkit6::UserScript> {
-        let (allow, block) = self.allow_list(script);
+        let (allow, block) = self.allow_list(context, script);
         if allow.is_empty() || script.js.is_empty() {
             return Vec::new();
         }
@@ -509,7 +514,7 @@ impl Controller {
         context: &Context,
         script: &ContentScript,
     ) -> Vec<webkit6::UserStyleSheet> {
-        let (allow, block) = self.allow_list(script);
+        let (allow, block) = self.allow_list(context, script);
         if allow.is_empty() {
             return Vec::new();
         }
