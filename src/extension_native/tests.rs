@@ -53,6 +53,10 @@ struct Events {
 }
 
 fn host(body: &str) -> (Rc<HostPipe>, Rc<Events>) {
+    host_as(body, false)
+}
+
+fn host_as(body: &str, whole_group: bool) -> (Rc<HostPipe>, Rc<Events>) {
     let script = format!(
         r#"
 import os,sys,json,time,struct,signal
@@ -70,6 +74,7 @@ def send(obj):
     let pipe = HostPipe::start(
         &["/usr/bin/python3".as_ref(), "-c".as_ref(), script.as_ref()],
         "test",
+        whole_group,
         move |v| a.messages.borrow_mut().push(v),
         move || b.exits.set(b.exits.get() + 1),
         move |s| *c.note.borrow_mut() = s,
@@ -342,4 +347,193 @@ fn recently_lost_process() {
         let_go_reason("def", Instant::now())
     );
     assert_eq!(since(Duration::from_millis(210)), "0.21 s");
+}
+
+// HostPipeTests.swift (i)–(n): process groups, a host that hands over to a
+// process of its own, and Search quitting (ideas 1549, 1689).
+
+fn pid_file() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("sfl-host-{}.pid", crate::ids::uuid()))
+}
+
+fn pid_in(file: &std::path::Path) -> Option<i32> {
+    std::fs::read_to_string(file).ok()?.trim().parse().ok()
+}
+
+fn alive(file: &std::path::Path) -> bool {
+    pid_in(file).is_some_and(|pid| {
+        (unsafe { libc::kill(pid, 0) == 0 })
+            && !std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default().contains(") Z ")
+    })
+}
+
+fn reap(file: &std::path::Path) {
+    if let Some(pid) = pid_in(file) {
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    let _ = std::fs::remove_file(file);
+}
+
+async fn wait_until(limit: Duration, f: impl Fn() -> bool) -> bool {
+    let until = Instant::now() + limit;
+    while Instant::now() < until {
+        if f() {
+            return true;
+        }
+        glib::timeout_future(Duration::from_millis(20)).await
+    }
+    f()
+}
+
+/// A child that ignores SIGTERM, writes its pid, then echoes until its
+/// input ends; the host exits at once. `escape`: the child leaves the
+/// host's group first (setsid), as 1Password's helper does.
+fn handover(child: &std::path::Path, escape: bool) -> String {
+    format!(
+        r#"
+if os.fork() == 0:
+    {setsid}
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    open({path:?}, "w").write(str(os.getpid()))
+    while True:
+        try:
+            m = read()
+        except Exception:
+            break
+        send({{"echo": m["n"], "from": os.getpid()}})
+    while True: time.sleep(60)
+time.sleep(0.05)
+"#,
+        setsid = if escape { "os.setsid()" } else { "pass" },
+        path = child.to_string_lossy()
+    )
+}
+
+#[test]
+fn child_a_connected_host_handed_over_to_keeps_the_connection() {
+    run(async {
+        let child = pid_file();
+        let (p, e) = host_as(&handover(&child, false), true);
+        assert!(wait_until(Duration::from_secs(3), || alive(&child) && !e.note.borrow().is_empty()).await);
+        assert!(e.note.borrow().contains("handed over"), "{}", e.note.borrow());
+        glib::timeout_future(EXIT_GRACE + Duration::from_millis(500)).await;
+        assert_eq!(e.exits.get(), 0, "the connection ended with the host's exit");
+        for n in 0..3 {
+            let reply = p.request(&json!({"n": n})).await.unwrap();
+            assert_eq!(reply["echo"], json!(n));
+            assert_eq!(reply["from"].as_i64().map(|v| v as i32), pid_in(&child));
+        }
+        p.stop();
+        assert!(wait_until(KILL_GRACE + Duration::from_secs(2), || !alive(&child)).await, "its child was left running");
+        reap(&child);
+    })
+}
+
+#[test]
+fn connection_ends_when_the_child_handed_over_to_ends() {
+    run(async {
+        let child = pid_file();
+        let body = format!(
+            "if os.fork() == 0:\n    open({:?}, 'w').write(str(os.getpid()))\n    m = read()\n    send({{'bye': m['n']}})\n    os._exit(0)\ntime.sleep(0.05)",
+            child.to_string_lossy()
+        );
+        let (p, e) = host_as(&body, true);
+        assert!(wait_until(Duration::from_secs(3), || alive(&child)).await);
+        glib::timeout_future(EXIT_GRACE + Duration::from_millis(300)).await;
+        assert_eq!(e.exits.get(), 0);
+        let reply = p.request(&json!({"n": 7})).await.unwrap();
+        assert_eq!(reply["bye"], json!(7));
+        assert!(wait_until(Duration::from_secs(3), || e.exits.get() == 1).await, "the connection outlived its last process");
+        p.stop();
+        assert_eq!(e.exits.get(), 1);
+        reap(&child);
+    })
+}
+
+#[test]
+fn stopping_after_the_host_exited_stops_what_it_left() {
+    run(async {
+        let child = pid_file();
+        let (p, e) = host_as(&handover(&child, false), true);
+        assert!(wait_until(Duration::from_secs(3), || alive(&child) && !e.note.borrow().is_empty()).await);
+        p.stop();
+        assert!(wait_until(KILL_GRACE + Duration::from_secs(2), || !alive(&child)).await, "its child was left running");
+        reap(&child);
+    })
+}
+
+#[test]
+fn a_child_that_left_the_group_keeps_the_connection_and_goes_with_the_port() {
+    run(async {
+        let child = pid_file();
+        let (p, e) = host_as(&handover(&child, true), true);
+        assert!(wait_until(Duration::from_secs(3), || alive(&child) && !e.note.borrow().is_empty()).await);
+        let pid = pid_in(&child).unwrap();
+        assert_ne!(unsafe { libc::getpgid(pid) }, p.group.get(), "the child is meant to have left the host's group");
+        // A process that holds nothing of the connection: never signalled.
+        let bystander = std::process::Command::new("/usr/bin/sleep").arg("30").spawn().unwrap();
+        glib::timeout_future(EXIT_GRACE + Duration::from_millis(500)).await;
+        assert_eq!(e.exits.get(), 0, "the connection ended with the host's exit");
+        let reply = p.request(&json!({"n": 3})).await.unwrap();
+        assert_eq!(reply["echo"], json!(3));
+        assert_eq!(reply["from"].as_i64().map(|v| v as i32), Some(pid));
+        p.stop();
+        assert!(wait_until(KILL_GRACE + Duration::from_secs(2), || !alive(&child)).await, "the child outside the group was left running");
+        let bystander_pid = bystander.id() as i32;
+        assert_eq!(unsafe { libc::kill(bystander_pid, 0) }, 0, "a process that held nothing of the connection was stopped");
+        unsafe { libc::kill(bystander_pid, libc::SIGKILL) };
+        reap(&child);
+    })
+}
+
+#[test]
+fn stop_all_ends_every_host_at_once() {
+    run(async {
+        let stubborn = pid_file();
+        let child = pid_file();
+        let body = format!(
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\nopen({:?}, 'w').write(str(os.getpid()))\nwhile True: time.sleep(60)",
+            stubborn.to_string_lossy()
+        );
+        let (first, _) = host_as(&body, true);
+        let (second, _) = host_as(&handover(&child, false), true);
+        assert!(wait_until(Duration::from_secs(3), || alive(&stubborn) && alive(&child)).await);
+        let began = Instant::now();
+        stop_all();
+        assert!(began.elapsed() < Duration::from_secs(1));
+        assert!(wait_until(Duration::from_secs(1), || !alive(&stubborn) && !alive(&child)).await, "a host outlived the quit");
+        drop((first, second));
+        reap(&stubborn);
+        reap(&child);
+    })
+}
+
+/// sendNativeMessage hosts are stopped by their pid only: one that starts a
+/// program for the user and answers leaves that program running.
+#[test]
+fn one_shot_host_leaves_what_it_started_running() {
+    run(async {
+        let launched = pid_file();
+        let body = format!(
+            "if os.fork() == 0:\n    os.close(0); os.close(1)\n    open({:?}, 'w').write(str(os.getpid()))\n    while True: time.sleep(60)\nread()\nsend({{'ok': True}})\ntime.sleep(30)",
+            launched.to_string_lossy()
+        );
+        let (p, _) = host_as(&body, false);
+        let reply = p.request(&json!({"go": 1})).await.unwrap();
+        p.stop();
+        assert_eq!(reply["ok"], json!(true));
+        assert!(wait_until(Duration::from_secs(2), || alive(&launched)).await);
+        glib::timeout_future(KILL_GRACE + Duration::from_millis(500)).await;
+        assert!(alive(&launched), "what the host started was stopped with it");
+        reap(&launched);
+    })
+}
+
+#[test]
+fn proc_fields_are_read() {
+    assert_eq!(procs::parse_pipe("pipe:[12345]"), Some(12345));
+    assert_eq!(procs::parse_pipe("socket:[1]"), None);
+    let stat = "42 (a (weird) name) S 1 42 42 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 98765 0 0";
+    assert_eq!(procs::start_time(stat), Some(98765));
+    assert!(procs::began(std::process::id() as i32).is_some());
 }

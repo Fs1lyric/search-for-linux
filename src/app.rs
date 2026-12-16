@@ -136,6 +136,8 @@ pub fn run() {
         app.activate();
     });
     app.connect_shutdown(|_| crate::import_panel::cancel_all_file_imports());
+    // Every native host stopped with Search, and what each left (idea 1549).
+    app.connect_shutdown(|_| crate::extension_native::stop_all());
     app.run();
 }
 

@@ -124,22 +124,44 @@ struct HostPipe {
     ending: Cell<bool>,
     on_message: Box<dyn Fn(Value)>,
     on_exit: Box<dyn Fn()>,
+    /// A connected host runs in a process group of its own, as Chrome
+    /// launches it, and the whole group is stopped with the connection
+    /// (idea 1549: 181 copies of 1Password's helper left running). A
+    /// one-shot host (sendNativeMessage) is stopped by its pid alone, so a
+    /// program it starts for the user (a player, an editor) runs on.
+    group: Cell<i32>,
+    /// Our two pipes' inodes, and when the host started (clock ticks since
+    /// boot), by which a process outside the group that holds the
+    /// connection is found: it holds one of these pipes and started after.
+    ours: RefCell<Vec<u64>>,
+    began: Cell<u64>,
+}
+
+thread_local! {
+    /// Every host running, so Search quitting stops them all (stop_all).
+    static RUNNING: RefCell<Vec<std::rc::Weak<HostPipe>>> = const { RefCell::new(Vec::new()) };
 }
 
 impl HostPipe {
     fn start(
         argv: &[&OsStr],
         name: &str,
+        whole_group: bool,
         message: impl Fn(Value) + 'static,
         exit: impl Fn() + 'static,
         terminated: impl FnOnce(String) + 'static,
     ) -> Result<Rc<Self>, String> {
         use gio::SubprocessFlags as Flags;
-        let process = gio::Subprocess::newv(
-            argv,
-            Flags::STDIN_PIPE | Flags::STDOUT_PIPE | Flags::STDERR_SILENCE,
-        )
-        .map_err(|e| e.to_string())?;
+        let launcher =
+            gio::SubprocessLauncher::new(Flags::STDIN_PIPE | Flags::STDOUT_PIPE | Flags::STDERR_SILENCE);
+        if whole_group {
+            launcher.set_child_setup(|| unsafe {
+                libc::setpgid(0, 0);
+            });
+        }
+        let process = launcher
+            .spawn(argv)
+            .map_err(|e| format!("Native host could not start: {e}"))?;
         let pipe = Rc::new(Self {
             process,
             name: name.into(),
@@ -155,6 +177,24 @@ impl HostPipe {
             ending: Cell::new(false),
             on_message: Box::new(message),
             on_exit: Box::new(exit),
+            group: Cell::new(0),
+            ours: RefCell::new(Vec::new()),
+            began: Cell::new(0),
+        });
+        if whole_group {
+            if let Some(pid) = pipe.pid() {
+                pipe.group.set(pid);
+                pipe.began.set(procs::began(pid).unwrap_or(0));
+                // Both ends of a pipe are one inode: the host's input and
+                // output, read as it starts, are ours.
+                *pipe.ours.borrow_mut() =
+                    [0, 1].into_iter().filter_map(|fd| procs::pipe_inode(pid, fd)).collect();
+            }
+        }
+        RUNNING.with(|r| {
+            let mut all = r.borrow_mut();
+            all.retain(|w| w.upgrade().is_some());
+            all.push(Rc::downgrade(&pipe));
         });
         pipe.read();
         let p = pipe.clone();
@@ -174,9 +214,19 @@ impl HostPipe {
                 } else {
                     format!("status {}", p.process.exit_status())
                 };
-                terminated(format!("{how}, {first}"));
+                // A connected host that handed its work to a process of its
+                // own keeps its connection, as in Chrome, where it ends when
+                // the output closes (idea 1689).
+                let handed_over = !p.stopped.get() && !p.output_closed.get() && p.handed_over();
+                if handed_over {
+                    terminated(format!("{how}, handed over to a process of its own that holds the connection"));
+                } else {
+                    terminated(format!("{how}, {first}"));
+                }
                 if p.stopped.get() || p.output_closed.get() {
                     p.finish();
+                } else if handed_over {
+                    // Read on: the output closing ends it.
                 } else if !p.finished.get() {
                     later(EXIT_GRACE, move || {
                         p.finish();
@@ -345,15 +395,77 @@ impl HostPipe {
         self.cancel.cancel();
         self.writes.borrow_mut().clear();
         self.flush();
-        if self.process.identifier().is_some() {
-            self.process.send_signal(libc::SIGTERM);
-            let process = self.process.clone();
-            later(KILL_GRACE, move || {
-                if process.identifier().is_some() {
-                    process.force_exit()
-                }
-            });
+        let strays = self.strays();
+        if !strays.is_empty() {
+            eprintln!(
+                "Host {} left {} process(es) outside its group holding its connection: stopped with it",
+                self.name,
+                strays.len()
+            );
+            procs::signal(&strays, libc::SIGTERM);
         }
+        self.signal(libc::SIGTERM);
+        let (process, group) = (self.process.clone(), self.group.get());
+        later(KILL_GRACE, move || {
+            procs::signal(&strays, libc::SIGKILL);
+            if group > 0 {
+                unsafe { libc::kill(-group, libc::SIGKILL) };
+            } else if process.identifier().is_some() {
+                process.force_exit()
+            }
+        });
+    }
+
+    fn pid(&self) -> Option<i32> {
+        self.process.identifier().and_then(|s| s.parse().ok())
+    }
+
+    /// The host itself, or its whole group.
+    fn signal(&self, signal: i32) {
+        let group = self.group.get();
+        if group > 0 {
+            if unsafe { libc::kill(-group, 0) } == 0 {
+                unsafe { libc::kill(-group, signal) };
+            }
+        } else if self.process.identifier().is_some() {
+            self.process.send_signal(signal);
+        }
+    }
+
+    fn group_runs(&self) -> bool {
+        let group = self.group.get();
+        if group > 0 {
+            unsafe { libc::kill(-group, 0) == 0 }
+        } else {
+            self.process.identifier().is_some()
+        }
+    }
+
+    /// Processes outside the host's group that hold its connection and
+    /// started after it (a child that called setsid, a daemonized
+    /// grandchild). Only a connected host's are looked for.
+    fn strays(&self) -> Vec<(i32, u64)> {
+        let ours = self.ours.borrow().clone();
+        let began = self.began.get();
+        if ours.is_empty() || began == 0 {
+            return Vec::new();
+        }
+        procs::holders(&ours)
+            .into_iter()
+            .filter(|pid| Some(*pid) != self.pid())
+            .filter_map(|pid| procs::began(pid).filter(|t| *t >= began).map(|t| (pid, t)))
+            .collect()
+    }
+
+    /// Whether the host, gone, left its group or a stray holding the
+    /// connection.
+    fn handed_over(&self) -> bool {
+        let group = self.group.get();
+        if group == 0 {
+            return false;
+        }
+        let group_alive = unsafe { libc::kill(-group, 0) == 0 };
+        group_alive || !self.strays().is_empty()
     }
 
     fn finish(&self) {
@@ -406,6 +518,7 @@ pub async fn send(message: &Value, name: &str, id: &str) -> Reply {
     let pipe = HostPipe::start(
         &[program.as_os_str(), origin(id).as_ref()],
         name,
+        false,
         |_| {},
         || {},
         |_| {},
@@ -454,7 +567,13 @@ fn connect_host(port: Rc<MessagePort>, id: &str, program: &Path) -> Result<(), S
     let pipe = HostPipe::start(
         &[program.as_os_str(), origin(id).as_ref()],
         &name,
-        move |v| output.send_message(&v),
+        true,
+        // What a host says on a port that has gone is dropped (idea 797).
+        move |v| {
+            if !output.is_disconnected() {
+                output.send_message(&v)
+            }
+        },
         move || {
             closed.disconnect();
             LIVE.with(|live| live.borrow_mut().retain(|l| !Rc::ptr_eq(&l.port, &closed)));
@@ -556,5 +675,111 @@ pub fn stop_worker_hosts(id: &str) {
             live.stop("the extension's worker started again");
             live.port.disconnect();
         }
+    }
+}
+
+/// Search quitting: every host stopped at once, those that ignore SIGTERM
+/// and their input's end included, and what a host left outside its group
+/// (idea 1549). Never waits on a write stuck on a host that doesn't read.
+pub fn stop_all() {
+    stop_all_within(Duration::from_millis(300));
+}
+
+fn stop_all_within(grace: Duration) {
+    let pipes: Vec<Rc<HostPipe>> =
+        RUNNING.with(|r| r.borrow_mut().drain(..).filter_map(|w| w.upgrade()).collect());
+    if pipes.is_empty() {
+        return;
+    }
+    let strays: Vec<(i32, u64)> = pipes.iter().flat_map(|p| p.strays()).collect();
+    for pipe in &pipes {
+        pipe.stopped.set(true);
+        pipe.ending.set(true);
+        pipe.cancel.cancel();
+        pipe.signal(libc::SIGTERM);
+    }
+    procs::signal(&strays, libc::SIGTERM);
+    let until = Instant::now() + grace;
+    while Instant::now() < until && (pipes.iter().any(|p| p.group_runs()) || procs::alive(&strays)) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    for pipe in &pipes {
+        pipe.signal(libc::SIGKILL);
+        if pipe.group.get() == 0 && pipe.process.identifier().is_some() {
+            pipe.process.force_exit();
+        }
+    }
+    procs::signal(&strays, libc::SIGKILL);
+}
+
+/// What /proc says about processes: which hold a pipe, and when each
+/// started (so a pid reused since is never signalled).
+mod procs {
+    /// The inode of the pipe `fd` of `pid` is, from its /proc link
+    /// ("pipe:[1234]"); both ends of a pipe share it.
+    pub fn pipe_inode(pid: i32, fd: i32) -> Option<u64> {
+        let link = std::fs::read_link(format!("/proc/{pid}/fd/{fd}")).ok()?;
+        parse_pipe(&link.to_string_lossy())
+    }
+
+    pub fn parse_pipe(link: &str) -> Option<u64> {
+        link.strip_prefix("pipe:[")?.strip_suffix(']')?.parse().ok()
+    }
+
+    /// When a process of ours started, in clock ticks since boot; `None`
+    /// for one that isn't there or isn't ours.
+    pub fn began(pid: i32) -> Option<u64> {
+        use std::os::unix::fs::MetadataExt;
+        if pid <= 0 {
+            return None;
+        }
+        let meta = std::fs::metadata(format!("/proc/{pid}")).ok()?;
+        if meta.uid() != unsafe { libc::getuid() } {
+            return None;
+        }
+        start_time(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+    }
+
+    /// Field 22 of /proc/<pid>/stat, read after the name's closing
+    /// parenthesis: a name can hold spaces and parentheses.
+    pub fn start_time(stat: &str) -> Option<u64> {
+        let after = &stat[stat.rfind(')')? + 1..];
+        after.split_whitespace().nth(19)?.parse().ok()
+    }
+
+    /// Our own processes, other than Search, holding any of these pipes.
+    pub fn holders(inodes: &[u64]) -> Vec<i32> {
+        let me = std::process::id() as i32;
+        let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+        let mut found = Vec::new();
+        for entry in dir.flatten() {
+            let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+            if pid == me || began(pid).is_none() {
+                continue;
+            }
+            let Ok(fds) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { continue };
+            let holds = fds.flatten().any(|fd| {
+                std::fs::read_link(fd.path())
+                    .ok()
+                    .and_then(|l| parse_pipe(&l.to_string_lossy()))
+                    .is_some_and(|i| inodes.contains(&i))
+            });
+            if holds {
+                found.push(pid);
+            }
+        }
+        found
+    }
+
+    pub fn signal(strays: &[(i32, u64)], signal: i32) {
+        for (pid, began_at) in strays {
+            if began(*pid) == Some(*began_at) {
+                unsafe { libc::kill(*pid, signal) };
+            }
+        }
+    }
+
+    pub fn alive(strays: &[(i32, u64)]) -> bool {
+        strays.iter().any(|(pid, t)| began(*pid) == Some(*t))
     }
 }
