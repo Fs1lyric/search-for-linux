@@ -1,7 +1,8 @@
-//! From Extensions.swift (**in progress**: the Installed record, the
-//! folders and the scheme, 180 lines against upstream's 2,950 — the
-//! controller, the permission flow and the tab contract are still owed, so
-//! FILES.md counts it unported). Chrome extensions, on WebKitGTK.
+//! From Extensions.swift: Chrome extensions, on WebKitGTK — the installed
+//! list, installing (Chrome Web Store, a .crx file, a folder), loading each
+//! into the engine, enabling, removing, reloading, pinning, the extension's
+//! own pages (background, popup, options, offscreen), and every tab and
+//! window wired to the engine.
 //!
 //! Upstream's engine is Apple's WKWebExtension. WebKitGTK has none, so the
 //! engine's half lives in `platform::web_extension` (manifest, the
@@ -12,6 +13,7 @@
 //! Store install (crx.rs) and the APIs the engine doesn't have, filled in
 //! (extension_shims.rs, extension_native.rs, extension_socket.rs).
 
+pub use crate::extensions_manager::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
