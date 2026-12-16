@@ -224,9 +224,9 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [ ] `ExtensionFetch.swift` (953)
 - [x] `ExtensionFiles.swift` (42)
 - [x] `ExtensionNative.swift` (460)
-- [ ] `ExtensionOffscreen.swift` (285)
+- [x] `ExtensionOffscreen.swift` (285)
 - [x] `ExtensionPageScript.swift` (271)
-- [ ] `ExtensionPopup.swift` (541)
+- [x] `ExtensionPopup.swift` (541)
 - [x] `ExtensionRedirectPolicy.swift` (127)
 - [x] `ExtensionReturnNavigation.swift` (106)
 - [x] `ExtensionSandbox.swift` (123)
@@ -235,8 +235,8 @@ Tick a file when its Rust module (same name, snake_case, in `src/`) is ported an
 - [x] `ExtensionSocket.swift` (187)
 - [x] `ExtensionWatch.swift` (313)
 - [x] `ExtensionWorkerRecovery.swift` (197)
-- [ ] `Extensions.swift` (2,950)
-- [ ] `ExtensionsUI.swift` (545)
+- [x] `Extensions.swift` (2,950)
+- [x] `ExtensionsUI.swift` (545)
 
 ## B14 AI + agent — 9 files, 4,544 lines
 

@@ -242,6 +242,11 @@ Ported (module ← upstream file), each with upstream's tests where it has them:
   ghosts, destination, commit, session), session ← Session (same JSON), web ← Tab.swift's `Web`.
 - B03: side ← Side (column, pin squares, rows, New tab, tab menu, drag to reorder).
 - B06: page_find ← PageFind (find bar).
+- B13 (16 of 19, 2026-12-16): extensions ← Extensions (+ extensions_manager), extensions_ui ← ExtensionsUI and
+  ExtensionPopup, extension_api ← WKWebExtensionController's delegate and the APIs WebKit answers on a Mac,
+  extension_dnr ← declarativeNetRequest as WebKit content filters, offscreen documents ← ExtensionOffscreen.
+  CI proves a test extension's message chain and network rule, and uBlock Origin Lite from the store loading
+  with its rulesets. Left: ExtensionSiteAccess, ExtensionFetch (cors allowlist stands in), ExtensionCapture.
 - B09: history ← History (same history.json, frecency, suggestions, completion), fetching ← Fetching
   (downloads to the folder, free names).
 - B12: settings ← Settings + SettingsIndex (every row from upstream's index; switches live),
