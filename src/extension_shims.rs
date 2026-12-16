@@ -37,7 +37,7 @@ pub const ENDER: &str = "/* Search: end of shim */";
 pub const STAMP: &str = ".search-shim";
 /// Raised when `prepare` changes what it does to a package, so that
 /// extensions prepared before are prepared again.
-const PREPARATION: &str = "9";
+const PREPARATION: &str = "10";
 
 /// The script, as upstream wrote it.
 pub fn script() -> &'static str {
@@ -194,6 +194,36 @@ pub fn within_minimum(policy: &str) -> bool {
 /// allow of that shape is left as it reads, as before. The shim
 /// leaves out the same rules added while the extension runs (`misread`).
 ///
+/// Spotify's own names, exactly.
+pub const OWN_AUDIO_SITES: [&str; 2] = ["open.spotify.com", "spotify.com"];
+
+/// uBlock Origin Lite's Spotify audio-ad rules: a redirect or block of
+/// `media` from Spotify's own pages on an /audio/ path. WebKit's player
+/// loads every segment of the song itself as `media` from those same
+/// paths, so each went to a second of silence and the player stayed greyed
+/// out (#1892). Rules on the ad servers themselves are kept.
+pub fn takes_own_audio(rule: &Value) -> bool {
+    let kind = rule.get("action").and_then(|a| a.get("type")).and_then(Value::as_str);
+    if !matches!(kind, Some("redirect" | "block")) {
+        return false;
+    }
+    let Some(condition) = rule.get("condition") else { return false };
+    let only_media = condition
+        .get("resourceTypes")
+        .and_then(Value::as_array)
+        .is_some_and(|t| t.len() == 1 && t[0] == "media");
+    let sites = condition.get("initiatorDomains").and_then(Value::as_array);
+    let spotify = sites.is_some_and(|s| {
+        !s.is_empty() && s.iter().all(|d| d.as_str().is_some_and(|d| OWN_AUDIO_SITES.contains(&d)))
+    });
+    let pattern = condition
+        .get("urlFilter")
+        .and_then(Value::as_str)
+        .or_else(|| condition.get("regexFilter").and_then(Value::as_str))
+        .unwrap_or("");
+    only_media && spotify && pattern.contains("/audio/")
+}
+
 /// A rule that hangs on a response's headers (`responseHeaders`,
 /// `excludedResponseHeaders`), whatever it does: there is no such
 /// condition, so the rest would be carried out on every request it
@@ -207,6 +237,9 @@ pub fn misread_by_webkit(rule: &Value) -> bool {
     if condition.get("responseHeaders").is_some()
         || condition.get("excludedResponseHeaders").is_some()
     {
+        return true;
+    }
+    if takes_own_audio(rule) {
         return true;
     }
     if !condition.get("regexFilter").is_some_and(Value::is_string)
@@ -247,6 +280,7 @@ pub fn drop_misread_rules(manifest: &Value, folder: &Path) {
         let text = String::from_utf8_lossy(&data);
         let worth = text.contains("ResponseHeaders")
             || text.contains("responseHeaders")
+            || OWN_AUDIO_SITES.iter().any(|site| text.contains(site))
             || (text.contains("regexFilter") && text.contains("requestDomains"));
         if !worth {
             continue;
@@ -715,6 +749,27 @@ mod tests {
     fn the_page_world_gets_idle_callbacks() {
         assert!(PAGE_IDLE.contains("window.requestIdleCallback = function"));
         assert!(PAGE_IDLE.contains("cancelIdleCallback"));
+    }
+
+    /// ExtensionRuleRedirectTests.swift: Spotify's own audio as `media` (#1892).
+    #[test]
+    fn spotify_own_audio_as_media_is_misread() {
+        let rule = |kind: &str, condition: Value| json!({"id": 1, "action": {"type": kind}, "condition": condition});
+        assert!(misread_by_webkit(&rule("redirect", json!({"initiatorDomains": ["open.spotify.com"], "resourceTypes": ["media"], "urlFilter": "||scdn.co/audio/"}))));
+        assert!(misread_by_webkit(&rule("redirect", json!({"initiatorDomains": ["open.spotify.com"], "resourceTypes": ["media"], "urlFilter": "||spotifycdn.com/audio/"}))));
+        assert!(misread_by_webkit(&rule("block", json!({"initiatorDomains": ["spotify.com"], "resourceTypes": ["media"], "urlFilter": "||akamaized.net/audio/"}))));
+        assert!(!misread_by_webkit(&rule("redirect", json!({"initiatorDomains": ["open.spotify.com"], "requestDomains": ["2mdn.net", "adstudio-assets.scdn.co"], "resourceTypes": ["media"]}))));
+        assert!(!misread_by_webkit(&rule("redirect", json!({"initiatorDomains": ["open.spotify.com"], "resourceTypes": ["media"], "urlFilter": "||scdn.co/mp3-ad/"}))));
+        assert!(!misread_by_webkit(&rule("redirect", json!({"initiatorDomains": ["polsatsport.pl"], "resourceTypes": ["media"], "urlFilter": "||cdn.example/audio/"}))));
+        assert!(!misread_by_webkit(&rule("block", json!({"initiatorDomains": ["open.spotify.com"], "resourceTypes": ["media", "xmlhttprequest"], "urlFilter": "||scdn.co/audio/"}))));
+        assert!(!misread_by_webkit(&rule("block", json!({"urlFilter": "||spotify.com/gabo-receiver-service/v3/events"}))));
+        // Exact names only, every listed site Spotify's.
+        let on = |sites: Value| json!({"resourceTypes": ["media"], "urlFilter": "||scdn.co/audio/", "initiatorDomains": sites});
+        assert!(!misread_by_webkit(&rule("redirect", on(json!(["evil-open.spotify.com"])))));
+        assert!(!misread_by_webkit(&rule("redirect", on(json!(["notspotify.com"])))));
+        assert!(!misread_by_webkit(&rule("redirect", on(json!(["sub.open.spotify.com"])))));
+        assert!(misread_by_webkit(&rule("redirect", on(json!(["spotify.com", "open.spotify.com"])))));
+        assert!(!misread_by_webkit(&rule("redirect", on(json!(["open.spotify.com", "deezer.com"])))));
     }
 
     #[test]
