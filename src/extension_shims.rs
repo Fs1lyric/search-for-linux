@@ -37,15 +37,42 @@ pub const ENDER: &str = "/* Search: end of shim */";
 pub const STAMP: &str = ".search-shim";
 /// Raised when `prepare` changes what it does to a package, so that
 /// extensions prepared before are prepared again.
-const PREPARATION: &str = "8";
+const PREPARATION: &str = "9";
 
 /// The script, as upstream wrote it.
 pub fn script() -> &'static str {
-    include_str!("../assets/js/ExtensionShims.script.js")
+    static FILLED: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    FILLED.get_or_init(|| {
+        include_str!("../assets/js/ExtensionShims.script.js")
+            .replace("{{storageGuard}}", STORAGE_GUARD)
+            .replace("{{guardFile}}", GUARD_FILE)
+            .replace("{{guardMark}}", GUARD_MARK)
+            // Panels for Developer Tools Full, which the port never took
+            // (DROPPED.md, ExtensionDevtools).
+            .replace("{{ExtensionDevtools.shim}}", "")
+    })
 }
 
+/// Written after the passkey patch upstream, before every script an
+/// extension runs in a page's own world: WebKit has no
+/// requestIdleCallback (bug 287681), Chrome gives every page one, and the
+/// isolated worlds' fallback in the shim never reaches this world. Video
+/// Speed Controller's page script hands each DOM change to it (#2442).
+pub const PAGE_IDLE: &str = include_str!("../assets/js/ExtensionShims.pageIdle.js");
+/// A define on localStorage that would crash the page's process, mended
+/// (Fabric's clipper reloaded every page in a loop): in content scripts
+/// through the shim, and before a file executeScript runs in an isolated
+/// world through the guard file.
+pub const STORAGE_GUARD: &str = include_str!("../assets/js/ExtensionShims.storageGuard.js");
+/// Put before a file an extension injects with scripting.executeScript
+/// in its isolated world, where no shim runs: only the storage guard.
+pub const GUARD_FILE: &str = "search-guard.js";
+/// What the guard file leaves as its result, by which its entries are
+/// told from the extension's own in what executeScript answers.
+pub const GUARD_MARK: &str = "__search-guard__";
+
 pub fn version() -> String {
-    let hash = Sha256::digest(format!("{}{PREPARATION}", script()).as_bytes());
+    let hash = Sha256::digest(format!("{}{PAGE_IDLE}{PREPARATION}", script()).as_bytes());
     let letters: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
     if crate::store::testing() {
         format!("{letters}-test")
@@ -539,6 +566,11 @@ pub fn prepare(
         let _ = std::fs::write(folder.join(".search-added"), data);
     }
 
+    let _ = std::fs::write(
+        folder.join(GUARD_FILE),
+        format!("{STORAGE_GUARD}\"{GUARD_MARK}\";\n"),
+    );
+
     manifest = holding_pages_policy(&manifest);
     drop_misread_rules(&manifest, folder);
 
@@ -557,6 +589,38 @@ mod tests {
         let root = std::env::temp_dir().join(format!("sfl-shims-{}", crate::ids::uuid()));
         std::fs::create_dir_all(&root).unwrap();
         root
+    }
+
+    /// The shim carries no unfilled `{{placeholder}}`: the storage guard,
+    /// the guard file and its mark are written in (#2442's catch-up).
+    #[test]
+    fn the_shim_is_filled_in() {
+        let s = script();
+        assert!(!s.contains("{{"), "an unfilled placeholder is left in the shim");
+        assert!(s.contains(GUARD_FILE));
+        assert!(s.contains(GUARD_MARK));
+        assert!(s.contains("__searchStorageGuard"));
+    }
+
+    /// A prepared package has the guard file that executeScript puts before
+    /// an isolated world's files, ending in the mark its entries are told by.
+    #[test]
+    fn prepare_writes_the_guard_file() {
+        let root = folder();
+        std::fs::write(root.join("manifest.json"), r#"{"manifest_version":3,"name":"x","version":"1"}"#).unwrap();
+        prepare(&root, true, 0).unwrap();
+        let guard = std::fs::read_to_string(root.join(GUARD_FILE)).unwrap();
+        assert!(guard.contains("__searchStorageGuard"));
+        assert!(guard.trim_end().ends_with(&format!("\"{GUARD_MARK}\";")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A page-world script gets requestIdleCallback first (#2442): WebKit
+    /// has none, Chrome gives every page one.
+    #[test]
+    fn the_page_world_gets_idle_callbacks() {
+        assert!(PAGE_IDLE.contains("window.requestIdleCallback = function"));
+        assert!(PAGE_IDLE.contains("cancelIdleCallback"));
     }
 
     #[test]

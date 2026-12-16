@@ -44,18 +44,21 @@
     width = Math.min(800, Math.max(25, Math.ceil(w + gutter)));
     d.style.setProperty("width", (width - gutter) + "px", "important");
     // The height it names for itself, if it names one: one that is
-    // not what its content spans. Equal to the view, it either fills
-    // the view (100%; WebKit fills an extension page's view anyway) or
+    // not what its content spans. Equal to the view inside its scroll
+    // bar, it either fills the view (100%) or
     // is the height it named last time, remembered. Its content's
     // height alone is never remembered: the popup, grown to it, kept
     // it when the content got shorter.
+    const viewportHeight = v.clientHeight;
     let h = d.getBoundingClientRect().height;
     d.style.setProperty("height", "auto", "important");
-    d.style.setProperty("min-height", "0", "important");
+    // Keep a minimum the page asks for. A percentage of the viewport
+    // just fills the room given, so it doesn't set the popup's size.
+    if (getComputedStyle(d).minHeight.includes("%")) d.style.setProperty("min-height", "0", "important");
     const content = d.getBoundingClientRect().height;
     if (Math.abs(h - content) <= 1) { m.h = 0; h = content; }
-    else if (Math.abs(h - innerHeight) > 1) m.h = h;
-    else h = m.h && Math.abs(m.h - innerHeight) <= 1 ? m.h : content;
+    else if (Math.abs(h - viewportHeight) > 1) m.h = h;
+    else h = m.h && Math.abs(m.h - viewportHeight) <= 1 ? m.h : content;
     // What hangs out of the body below it (a list positioned under a
     // body of fixed height) counts too, as in Chrome's measure; not
     // what a box that scrolls or clips keeps inside it.

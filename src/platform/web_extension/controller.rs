@@ -488,6 +488,9 @@ impl Controller {
                 true,
             ));
             source.push('\n');
+        } else {
+            source.push_str(crate::extension_shims::PAGE_IDLE);
+            source.push('\n');
         }
         for name in &script.js {
             let Some(file) = crate::extension_shims::inside(name, &context.web_extension.folder)

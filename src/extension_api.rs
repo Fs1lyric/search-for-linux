@@ -2062,10 +2062,12 @@ fn execute(context: &Rc<Context>, injection: Value, _caller: Caller, reply: Repl
         Some(controller::shared().world(&context.unique_identifier))
     };
     let mut body = String::new();
-    if !main {
+    if main {
+        body.push_str(crate::extension_shims::PAGE_IDLE);
+    } else {
         body.push_str(&controller::runtime_for(context, true));
-        body.push('\n');
     }
+    body.push('\n');
     let mut code = String::new();
     if let Some(func) = injection.get("func").and_then(Value::as_str) {
         let args = injection.get("args").cloned().unwrap_or(json!([]));
