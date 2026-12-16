@@ -189,6 +189,11 @@ impl Tab {
             popup_sites: RefCell::new(std::collections::BTreeSet::new()),
         });
         *tab.me.borrow_mut() = Rc::downgrade(&tab);
+        // Extensions' content scripts and network rules. A private tab gets
+        // none: no extension is let into private tabs by default.
+        if !shy {
+            crate::extensions::attach_tab(&tab.content, &tab.id);
+        }
         tab.arm(None);
         tab.hear_veils();
         tab.hear_forms();

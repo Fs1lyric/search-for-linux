@@ -104,6 +104,11 @@ impl InternalPage {
             return None;
         }
         let host = u.host_str()?.to_lowercase();
+        // search://extensions is Settings › Extensions, as chrome://extensions
+        // is where people look for it.
+        if host == "extensions" {
+            return Some(InternalPage::new(Kind::Settings, Some("extensions")));
+        }
         let kind = Kind::ALL.into_iter().find(|k| k.raw() == host)?;
         let rest = percent_encoding::percent_decode_str(u.path().trim_matches('/'))
             .decode_utf8_lossy()

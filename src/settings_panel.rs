@@ -311,6 +311,11 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                 }
                 column.append(&card);
             }
+            // Settings › Extensions: adding one, and the installed list
+            // (ExtensionsUI.swift).
+            if here == "extensions" {
+                column.append(&crate::extensions_ui::section(&browser));
+            }
             let tail = gtk::Box::new(gtk::Orientation::Vertical, 0);
             tail.set_size_request(-1, 100);
             column.append(&tail);

@@ -21,6 +21,69 @@ pub fn shape(
     shape_link(browser, tab, menu, link.as_deref());
     shape_clean(browser, tab, menu, link.as_deref());
     shape_search(browser, tab, menu, hit.context_is_selection());
+    shape_extensions(browser, tab, menu, hit, link.as_deref());
+}
+
+/// Extensions' own items (contextMenus.create), under a separator, each
+/// telling its extension contextMenus.onClicked.
+fn shape_extensions(
+    browser: &BrowserRef,
+    tab: &TabRef,
+    menu: &webkit6::ContextMenu,
+    hit: &webkit6::HitTestResult,
+    link: Option<&str>,
+) {
+    let mut kinds = vec!["page"];
+    if link.is_some() {
+        kinds.push("link");
+    }
+    if hit.context_is_selection() {
+        kinds.push("selection");
+    }
+    if hit.context_is_image() {
+        kinds.push("image");
+    }
+    if hit.context_is_editable() {
+        kinds.push("editable");
+    }
+    let items = crate::extension_api::menu_items(&kinds);
+    if items.is_empty() {
+        return;
+    }
+    menu.append(&webkit6::ContextMenuItem::new_separator());
+    for (n, (ext, id, title)) in items.into_iter().enumerate() {
+        let (b, t, link) = (browser.clone(), tab.clone(), link.map(String::from));
+        let name = format!("page-extension-{n}");
+        let action = gtk::gio::SimpleAction::new(&name, None);
+        action.connect_activate(move |_, _| {
+            let Some(view) = t.built() else { return };
+            let (b, t, link, ext, id) =
+                (b.clone(), t.clone(), link.clone(), ext.clone(), id.clone());
+            view.evaluate_javascript(
+                "window.getSelection ? String(window.getSelection()) : ''",
+                Some(crate::web::WORLD),
+                None,
+                gtk::gio::Cancellable::NONE,
+                move |r| {
+                    let words = r.ok().map(|v| v.to_str().to_string()).unwrap_or_default();
+                    let words = Some(words.trim().to_string()).filter(|w| !w.is_empty());
+                    crate::extension_api::menu_clicked(
+                        &ext,
+                        &id,
+                        &b,
+                        &t,
+                        link.as_deref(),
+                        words.as_deref(),
+                    );
+                },
+            );
+        });
+        menu.append(&webkit6::ContextMenuItem::from_gaction(
+            &action,
+            &title.replace("%s", "…"),
+            None,
+        ));
+    }
 }
 
 /// WebKit's Open Link does just what a click on the link does, and in the

@@ -426,6 +426,9 @@ impl Side {
         // Downloads, only while one is coming in or its card hangs, then
         // the bookmarks button, before the spaces' (Side's foot order).
         foot.append(&crate::downloads_float::door(browser));
+        // The extensions button, with the pinned extensions' own before it
+        // (Side's foot order: extensions, bookmarks, profile).
+        foot.append(&crate::extensions_ui::door(browser));
         // The bookmarks button, before the spaces' (Side's foot order).
         foot.append(&crate::bookmark_door::door(browser));
         let space_row = gtk::Box::new(gtk::Orientation::Horizontal, 2);

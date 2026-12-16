@@ -91,6 +91,9 @@ pub fn run() {
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
+        // Chrome extensions: the engine's answers set and the enabled ones
+        // loaded, before the first tab is made (Extensions.start).
+        crate::extensions::start();
         crate::one_window::watch();
         crate::shield::compile();
         crate::scrollbars::follow();
@@ -252,6 +255,19 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
                 let _ = run.status();
             }
         }
+        // A script's answer, said: jsay:<expression>.
+        "jsay" => {
+            if let Some(v) = w.browser.active().and_then(|t| t.built()) {
+                use webkit6::prelude::*;
+                v.evaluate_javascript(&arg, None, None, gtk::gio::Cancellable::NONE, |r| match r {
+                    Ok(v) => eprintln!(
+                        "say js: {}",
+                        v.to_json(0).map(|s| s.to_string()).unwrap_or_default()
+                    ),
+                    Err(e) => eprintln!("say js: error {e}"),
+                });
+            }
+        }
         "js" => {
             if let Some(v) = w.browser.active().and_then(|t| t.built()) {
                 use webkit6::prelude::*;
@@ -344,7 +360,59 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
             }
             delay = 0.0;
         }
+        // Extensions, added without the question (a test run's own world):
+        // ext:folder=/path, ext:crx=/path.crx, ext:store=<id or link>,
+        // ext:press=<id> (its action, as the button is pressed).
+        "ext" => {
+            let (how, what) = arg.split_once('=').unwrap_or((arg.as_str(), ""));
+            let done = match how {
+                "folder" => crate::extensions::install_folder(std::path::Path::new(what), false),
+                "crx" => crate::extensions::install_crx_file(std::path::Path::new(what), false),
+                "store" => crate::extensions::install_from_text(what, false),
+                "press" => {
+                    // By id or by name.
+                    let id = crate::extensions::installed()
+                        .into_iter()
+                        .find(|i| i.id == what || i.name == what)
+                        .map(|i| i.id);
+                    match (id, found(w.window.upcast_ref(), "extension-doors")) {
+                        (Some(id), Some(anchor)) => {
+                            crate::extensions_ui::press(&w.browser, &id, &anchor);
+                            Ok(())
+                        }
+                        (None, _) => Err(format!("no extension {what}")),
+                        (_, None) => Err("the extensions door isn't on screen".into()),
+                    }
+                }
+                _ => Err(format!("ext: {how}?")),
+            };
+            if let Err(why) = done {
+                eprintln!("say ext: {why}");
+            }
+        }
         "say" => match arg.as_str() {
+            // What is installed and loaded, for a test run to read.
+            "extensions" => {
+                for item in crate::extensions::installed() {
+                    let c = crate::platform::web_extension::controller::shared().context(&item.id);
+                    eprintln!(
+                        "say extension: {} | {} | {} | enabled={} loaded={} pages={} background={} rulesets={:?} errors={:?}",
+                        item.id,
+                        item.name,
+                        item.version,
+                        item.enabled,
+                        c.is_some(),
+                        c.as_ref().map(|c| c.pages.borrow().len()).unwrap_or(0),
+                        c.as_ref().is_some_and(|c| c.background_page().is_some()),
+                        c.as_ref()
+                            .map(|c| crate::extension_dnr::enabled_rulesets(c))
+                            .unwrap_or_default(),
+                        c.as_ref()
+                            .map(|c| c.errors.borrow().clone())
+                            .unwrap_or_default(),
+                    );
+                }
+            }
             "active" => eprintln!(
                 "say active: {} | {}",
                 w.browser.active().map(|t| t.label()).unwrap_or_default(),

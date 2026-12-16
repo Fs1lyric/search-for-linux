@@ -330,6 +330,7 @@ impl Browser {
             twins_due: Cell::new(false),
         });
         *b.me.borrow_mut() = Rc::downgrade(&b);
+        crate::extensions::follow(&b);
         b
     }
 

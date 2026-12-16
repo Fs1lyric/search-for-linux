@@ -15,10 +15,8 @@
 //! (assets/js/StoreRelay.script.js). `window.webkit.messageHandlers` is
 //! WebKitGTK's too, so it talks the same way.
 //!
-//! Waiting on B13 (Part 5): `add` asks `extensions::install_from_store`,
-//! which is where the Crx download and the confirmation live. Until
-//! Extensions is ported the ask is noted at the window's foot and nothing
-//! is installed, and `tell` has nothing installed or on its way to say.
+//! `add` asks `extensions::install_from_store`, which is where the Crx
+//! download and the confirmation live.
 
 use crate::browser::BrowserRef;
 use crate::tab::TabRef;
@@ -84,9 +82,9 @@ impl crate::browser::Browser {
         let Some(id) = tab.address().as_deref().and_then(store_id) else {
             return;
         };
-        // B13 (Part 5) installs it; until then the window says what was
-        // asked for and nothing is downloaded.
-        self.announce(&format!("Extensions come with B13 ({id})"));
+        // Downloaded, checked, and asked about before anything is added.
+        crate::extensions::install_from_store(&id, true);
+        self.tell_store(tab);
     }
 
     /// Tells this tab's store page what is installed and what is on its
@@ -96,14 +94,28 @@ impl crate::browser::Browser {
         if !is_store_page(&url) {
             return;
         }
-        tell(tab, &[], &[]);
+        let installed: Vec<String> = crate::extensions::installed()
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+        tell(tab, &installed, &crate::extensions::busy());
     }
 }
 
 /// Browser.followStore: every store page told again whenever what is
-/// installed or on its way changes. Nothing changes until B13, so this
-/// tells the pages open now and leaves the watching to Part 5.
+/// installed or on its way changes.
 pub fn follow(browser: &BrowserRef) {
+    let weak = std::rc::Rc::downgrade(browser);
+    crate::extensions::watch(move || {
+        let Some(browser) = weak.upgrade() else {
+            return;
+        };
+        for tab in browser.tabs.borrow().iter() {
+            if tab.built().is_some() {
+                browser.tell_store(tab);
+            }
+        }
+    });
     for tab in browser.tabs.borrow().iter() {
         if tab.built().is_some() {
             browser.tell_store(tab);
