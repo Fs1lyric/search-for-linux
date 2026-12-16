@@ -285,15 +285,15 @@ skipped. Numbers are lines for new files and lines added + removed for changed o
 
 New:
 
-- [ ] `ExtensionProxy.swift` (726)
-- [ ] `ExtensionDevtools.swift` (635)
-- [ ] `ExtensionOptionalGrants.swift` (146)
+- [x] `ExtensionProxy.swift` (726)
+- [x] `ExtensionDevtools.swift` (635)
+- [x] `ExtensionOptionalGrants.swift` (146)
 
 Changed:
 
 - [ ] `ExtensionShims.swift` (1,592)
 - [ ] `Extensions.swift` (1,060)
-- [ ] `ExtensionNative.swift` (420)
+- [x] `ExtensionNative.swift` (420)
 - [ ] `ExtensionsUI.swift` (150)
 
 ### C2 Blocking

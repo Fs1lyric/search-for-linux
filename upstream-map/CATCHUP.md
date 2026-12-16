@@ -53,6 +53,23 @@ git show catchup-target:Sources/Search/NewFile.swift              # a new file
 - New: `ExtensionOptionalGrants` (146), `ExtensionProxy` (726, extensions' fixed proxies),
   `ExtensionDevtools` (635; check first whether it needs the DevTools targets).
 
+C1 notes (2026-12-16), what the port does differently:
+- `ExtensionProxy`'s relay isn't ported. WebKitGTK's network session takes a default proxy, one per scheme, and
+  hosts that go direct, which is what `fixed_servers` says, so `extension_proxy::Plan` is handed to the sessions.
+  A private tab gets a refusing proxy while an extension that isn't let into private tabs holds the proxy.
+- `ExtensionDevtools` is in DROPPED.md (it needs Developer Tools Full).
+- Moot here, because the port's background pages are never suspended: the offscreen document keeping its worker
+  awake (#2169), the worker-retirement sentinel, an empty reply retried after a lost worker (#2230), and
+  `scripting.repeat` (#2066).
+- Moot here, because extensions load before the first tab: listed pages waiting for their extension at launch
+  (#1788, `ExtensionExternal.lists`, `pendingExternalIDs`).
+- Moot here, because WebKitGTK doesn't mask extension script addresses: `ExtensionPageScript.unmask` (#1727).
+- Left for the batch that brings its feature: the peek as an extension's active tab (C10 `Peek`), a tab an
+  extension pins is no saved pin (C5 `Tab`), pinned extensions in the column and at the address (C6),
+  `chrome.storage.session` across a restart Search makes (C10 `Relaunch`), and the mic/camera answer from
+  `permissions.query` on extension pages (#2122, WIP upstream).
+- Mac-only: Safari apps (`SafariApps`, the "From Safari apps" list).
+
 **C2 Blocking.**
 - Changed: `Shield` (170), `YouTubeAds` (613).
 - New: `AdWalls`, `PopUnders`, `SoundCloudAds`, `YouTubePiPSkip`, `CustomFilters` (428), `FilterRules` (296),

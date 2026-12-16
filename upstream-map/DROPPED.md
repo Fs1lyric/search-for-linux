@@ -114,3 +114,10 @@ Each is read in full before it's listed here. The reason says what Linux lacks.
   mapped when it has something to draw (2026-12-05).
 - `fillCode` and the rest of the one-time-code half: the codes come from
   Apple Messages, which is bucket B's Apple Passwords (2026-12-05).
+- `ExtensionDevtools.swift` (new in the 1.0.29 catch-up): an extension's `devtools_page` and the panels it makes
+  with `chrome.devtools.panels.create`, shown in the panel strip of Developer Tools Full
+  (`Sources/DevToolsFull`), with `inspectedWindow.eval` run through that target's host. The port never took the
+  DevTools targets: Developer Tools here is WebKitGTK's own inspector, which has no panel strip to add to and no
+  way to frame an extension's page beside its panels. Read in full 2026-12-16. The shim's
+  `{{ExtensionDevtools.shim}}` is filled with nothing, so an extension finds no `chrome.devtools`, as in a
+  browser without it.
