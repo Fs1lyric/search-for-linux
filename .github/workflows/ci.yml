@@ -64,6 +64,22 @@ jobs:
             tools/headless.sh ./target/release/search || true
           ls -la shots
 
+      - name: Extensions
+        # A test extension from a folder (content script → background →
+        # storage → reply, the badge, a network rule) and uBlock Origin Lite
+        # from the Chrome Web Store, in one headless run.
+        run: |
+          mkdir -p shots
+          FETCH="fetch('https://example.org/',{mode:'no-cors'}).then(()=>document.documentElement.dataset.org='reached',()=>document.documentElement.dataset.org='blocked'),fetch('https://www.iana.org/',{mode:'no-cors'}).then(()=>document.documentElement.dataset.iana='reached',()=>document.documentElement.dataset.iana='blocked')"
+          SEARCH_PROBE=extensions SEARCH_SYSTEM_DARK=1 SEARCH_OPEN="ext:folder=$PWD/tests/fixtures/extension;wait:3;ext:store=ddkjiahejlhfcafbddmgiahcphecmpfh;wait:30;url:https://example.com;wait:12;jsay:document.documentElement.dataset.searchExtension;js:$FETCH;wait:6;jsay:[document.documentElement.dataset.org,document.documentElement.dataset.iana].join(' ');say:extensions;shot:shots/extensions-page.png;ext:press=Search Test Extension;wait:3;shotx:shots/extension-popup.png;url:search://extensions;wait:4;shot:shots/extensions-settings.png;quit" \
+            tools/headless.sh ./target/release/search 2>&1 | tee extensions.log | grep -E "say |Extension|extension" || true
+          cp extensions.log shots/
+          echo "--- checks"
+          grep -q 'say js: "ok visits=1 tab=' extensions.log && echo "message chain: ok"
+          grep -q 'say js: "blocked reached"' extensions.log && echo "network rule: ok"
+          grep -q 'say extension: ddkjiahejlhfcafbddmgiahcphecmpfh .*loaded=true pages=[1-9].*background=true' extensions.log && echo "uBlock Origin Lite: loaded with its background"
+          grep -q 'say extension: .*| Search Test Extension | 1.0 | enabled=true loaded=true' extensions.log
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

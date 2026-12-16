@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Search Test Extension",
+  "version": "1.0",
+  "description": "Proves content scripts, messages, storage, the action and network rules in CI.",
+  "permissions": ["storage", "tabs", "declarativeNetRequest", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"], "run_at": "document_idle" }],
+  "action": { "default_title": "Search Test", "default_popup": "popup.html" },
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "block", "enabled": true, "path": "rules.json" }]
+  }
+}
