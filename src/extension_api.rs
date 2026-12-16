@@ -233,6 +233,9 @@ fn origin_of(url: &str) -> String {
 pub fn install() {
     let controller = controller::shared();
     *controller.answer.borrow_mut() = Some(Rc::new(answer));
+    *controller.tab_view.borrow_mut() = Some(Rc::new(|id: &str| {
+        find_tab(id).and_then(|(_, t)| t.built())
+    }));
 }
 
 fn arg(args: &Value, at: usize) -> Value {
@@ -2541,6 +2544,19 @@ fn offscreen(context: &Rc<Context>, call: &str, args: Value, reply: Reply) {
 /// What a tab did, as tabs.onUpdated says it.
 pub fn tab_updated(browser: &BrowserRef, tab: &TabRef, change: &crate::tab::Change) {
     use crate::tab::Change;
+    // A tab that showed an extension's page and has moved on: that page is gone.
+    if matches!(change, Change::Address) {
+        if let Some(view) = tab.built() {
+            let now = tab.address().unwrap_or_default();
+            for c in controller::shared().loaded() {
+                if !c.owns(&crate::extensions::current(&now))
+                    && c.pages.borrow().iter().any(|p| p.view == view)
+                {
+                    c.forget_page(&view);
+                }
+            }
+        }
+    }
     for c in controller::shared().loaded() {
         if tab.shy && !c.has_access_to_private_data.get() {
             continue;

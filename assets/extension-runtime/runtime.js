@@ -44,6 +44,7 @@ if (!root.__searchExtensionRuntime) {
         // Who asks: this frame's own token (so a message isn't handed back to
         // the frame that sent it), its address, and whether it is the top.
         frame,
+        secret: typeof __searchExtensionSecret === "string" ? __searchExtensionSecret : undefined,
         url: String((root.location && root.location.href) || ""),
         top: (() => {
           try {

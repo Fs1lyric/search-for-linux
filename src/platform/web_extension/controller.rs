@@ -42,6 +42,13 @@ pub struct Controller {
     managers: RefCell<Vec<Attached>>,
     /// What answers the browser's side of a call (Extensions.swift sets it).
     pub answer: RefCell<Option<Rc<dyn Fn(&str, &str, serde_json::Value, Caller, Reply)>>>,
+    /// A tab's page, by Search's id (Extensions.swift sets it): for a call
+    /// from an extension's page shown in a tab.
+    pub tab_view: RefCell<Option<Rc<dyn Fn(&str) -> Option<webkit6::WebView>>>>,
+    /// Each extension's secret for the run, which only its content scripts'
+    /// runtime carries: a site in the same tab can reach the handler, but
+    /// can't speak for an extension without it.
+    secrets: RefCell<HashMap<String, String>>,
     /// The browser's windows, in the order extensions see them.
     pub windows: RefCell<Vec<Rc<dyn Window>>>,
 }
@@ -130,6 +137,8 @@ pub fn shared() -> Rc<Controller> {
             worlds: RefCell::new(HashMap::new()),
             managers: RefCell::new(Vec::new()),
             answer: RefCell::new(None),
+            tab_view: RefCell::new(None),
+            secrets: RefCell::new(HashMap::new()),
             windows: RefCell::new(Vec::new()),
         });
         *s.borrow_mut() = Some(made.clone());
@@ -179,6 +188,15 @@ impl Controller {
         super::storage::forget_session(id);
         self.put_scripts_on_all();
         true
+    }
+
+    /// The extension's secret for this run, made the first time it is asked.
+    pub fn secret(&self, id: &str) -> String {
+        self.secrets
+            .borrow_mut()
+            .entry(id.to_string())
+            .or_insert_with(|| format!("{}{}", crate::ids::uuid(), crate::ids::uuid()))
+            .clone()
     }
 
     pub fn context(&self, id: &str) -> Option<Rc<Context>> {
@@ -327,9 +345,9 @@ impl Controller {
                 true
             },
         );
-        if page_world {
-            manager.register_script_message_handler_with_reply(CHANNEL, None);
-        }
+        // The page world too: an extension's own page may be shown in a
+        // tab. A call from there must come from that page (see `called`).
+        manager.register_script_message_handler_with_reply(CHANNEL, None);
         let at = self.managers.borrow().len() - 1;
         self.put_scripts(at);
     }
@@ -539,11 +557,39 @@ impl Controller {
             return;
         };
         // A page of one extension speaks only for that extension.
+        let mut owner = owner;
         if let Owner::Page(view) = &owner {
             use webkit6::prelude::*;
             if !view.uri().is_some_and(|u| context.owns(&current_url(&u))) {
                 reply.error("That page isn't this extension's");
                 return;
+            }
+        }
+        // From a tab: its content script (which knows the secret), or the
+        // extension's own page shown in the tab. Anything else is the site.
+        if let Owner::Tab(tab) = &owner {
+            let secret = body.get("secret").and_then(|v| v.as_str());
+            if secret.is_none() || secret != Some(self.secret(id).as_str()) {
+                use webkit6::prelude::*;
+                let resolve = self.tab_view.borrow().clone();
+                let view = resolve.and_then(|r| r(tab));
+                match view {
+                    Some(view) if view.uri().is_some_and(|u| context.owns(&current_url(&u))) => {
+                        if !context.pages.borrow().iter().any(|p| p.view == view) {
+                            let path = view
+                                .uri()
+                                .and_then(|u| url::Url::parse(&u).ok())
+                                .map(|u| u.path().trim_start_matches('/').to_string())
+                                .unwrap_or_default();
+                            context.add_page(&view, "tab", &path);
+                        }
+                        owner = Owner::Page(view);
+                    }
+                    _ => {
+                        reply.error("That page isn't this extension's");
+                        return;
+                    }
+                }
             }
         }
         let caller = Caller {
@@ -618,9 +664,13 @@ pub fn runtime_for(context: &Context, content: bool) -> String {
         serde_json::to_string(&context.web_extension.manifest).unwrap_or_default(),
         messages,
         if content {
-            "const __searchExtensionContent=true;"
+            format!(
+                "const __searchExtensionContent=true;const __searchExtensionSecret={};",
+                serde_json::to_string(&shared().secret(&context.unique_identifier))
+                    .unwrap_or_default()
+            )
         } else {
-            ""
+            String::new()
         },
         runtime_script()
     )
