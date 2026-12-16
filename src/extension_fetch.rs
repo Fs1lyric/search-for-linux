@@ -51,11 +51,32 @@ pub fn on() -> bool {
 /// The extension's own grant for this address, as Chrome's same-site rule
 /// reads it: explicit, or by its manifest for an app on this computer.
 pub fn granted(url: &str, context: &Context) -> bool {
+    granted_with(url, context, true)
+}
+
+/// `declared_loopback`: an app on this computer named in the manifest
+/// counts too; never for an embedded panel's XHR (#2336).
+pub fn granted_with(url: &str, context: &Context, declared_loopback: bool) -> bool {
     let Ok(u) = url::Url::parse(url) else { return false };
     if !matches!(u.scheme(), "http" | "https") {
         return false;
     }
-    context.has_access(url) || (loopback(&u) && declares(&u, &context.web_extension.manifest))
+    context.has_access(url)
+        || (declared_loopback && loopback(&u) && declares(&u, &context.web_extension.manifest))
+}
+
+/// What an extension's panel framed in a website may send its XHR to
+/// through Search (OAuth sign-in from embedded panels, #2336): https, or an
+/// app on this computer reached without having come from https; never an
+/// address carrying a user name or password.
+pub fn allows_embedded_xhr(url: &url::Url, previous: Option<&url::Url>) -> bool {
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    if url.scheme() == "https" {
+        return true;
+    }
+    url.scheme() == "http" && previous.is_none_or(|p| p.scheme() != "https") && loopback(url)
 }
 
 /// An app on this computer its manifest names with a port, as Chrome takes
@@ -866,6 +887,9 @@ struct Ask {
     rules: Vec<Value>,
     tell: Option<String>,
     store: Option<webkit6::NetworkSession>,
+    /// An embedded panel's XHR (#2336): no cookies, no declared loopback,
+    /// https only, and only when it carries its own Authorization.
+    xhr: bool,
 }
 
 impl Exchange {
@@ -913,14 +937,17 @@ impl Exchange {
         let context = controller::shared().context(&self.extension).ok_or(false)?;
         let address = s("url").ok_or(false)?;
         let url = url::Url::parse(address).map_err(|_| false)?;
-        if !on() || !granted(address, &context) || !["follow", "manual", "error"].contains(&mode.as_str()) {
+        let xhr = message.get("xhr").and_then(Value::as_bool) == Some(true);
+        let permitted = granted_with(address, &context, !xhr) && (!xhr || allows_embedded_xhr(&url, None));
+        if !on() || !permitted || !["follow", "manual", "error"].contains(&mode.as_str()) {
             return Err(false);
         }
         // An app on this computer is reached without a store: a worker's
-        // fetch there comes here for CORS, not for cookies.
+        // fetch there comes here for CORS, not for cookies. An embedded
+        // panel's XHR never carries the browser's cookies.
         let popup = message.get("popup").and_then(Value::as_bool) == Some(true);
-        let store = store(&self.extension, popup);
-        if store.is_none() && !loopback(&url) {
+        let store = if xhr { None } else { store(&self.extension, popup) };
+        if !xhr && store.is_none() && !loopback(&url) {
             return Err(false);
         }
         let store = if s("credentials") == Some("omit") { None } else { store };
@@ -936,6 +963,10 @@ impl Exchange {
             })
             .collect();
         headers.retain(|(n, _)| !n.eq_ignore_ascii_case("user-agent"));
+        // An XHR without its own sign-in is the page's to make.
+        if xhr && !headers.iter().any(|(n, v)| n.eq_ignore_ascii_case("authorization") && !v.is_empty()) {
+            return Err(false);
+        }
         headers.push(("Origin".into(), self.origin.clone()));
         if let Some(agent) = s("userAgent").filter(|a| !breaks_line(a)) {
             headers.push(("User-Agent".into(), agent.to_string()));
@@ -959,6 +990,7 @@ impl Exchange {
             rules,
             tell,
             store,
+            xhr,
         })
     }
 
@@ -1043,7 +1075,9 @@ impl Exchange {
                 let Some(context) = controller::shared().context(&self.extension) else {
                     return self.fail();
                 };
-                if !granted(next.as_str(), &context) {
+                if !granted_with(next.as_str(), &context, !ask.xhr)
+                    || (ask.xhr && !allows_embedded_xhr(&next, Some(&ask.url)))
+                {
                     return self.fail();
                 }
                 let to_get = status == 303 && ask.method != "HEAD"
@@ -1137,6 +1171,21 @@ mod tests {
 
     fn u(s: &str) -> url::Url {
         url::Url::parse(s).unwrap()
+    }
+
+    /// ExtensionFetchTests.swift: an embedded panel's XHR (#2336).
+    #[test]
+    fn embedded_xhr_schemes_and_downgrades() {
+        let u = |a: &str| url::Url::parse(a).unwrap();
+        let (tls, local) = (u("https://api.example.test/account"), u("http://127.0.0.1:8080/account"));
+        assert!(allows_embedded_xhr(&tls, None));
+        assert!(allows_embedded_xhr(&local, None));
+        assert!(allows_embedded_xhr(&tls, Some(&local)));
+        assert!(!allows_embedded_xhr(&local, Some(&tls)));
+        for address in ["http://api.example.test/", "http://localhost.example.test/",
+                        "https://fixture@api.example.test/", "file:///account", "data:text/plain,account"] {
+            assert!(!allows_embedded_xhr(&u(address), None), "{address}");
+        }
     }
 
     #[test]
