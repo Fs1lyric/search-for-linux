@@ -105,6 +105,8 @@ pub fn start() {
             }
         }
     }
+    // An extension that held the proxy at quit holds it again, as in Chrome.
+    crate::extension_proxy::extensions_changed();
 }
 
 /// A tab's content manager: the engine's scripts and handler on it, and the
@@ -329,6 +331,7 @@ pub fn set_private(id: &str, on: bool) {
     if let Some(c) = controller::shared().context(id) {
         c.has_access_to_private_data.set(on);
     }
+    crate::extension_proxy::extensions_changed();
     changed();
 }
 
@@ -677,6 +680,14 @@ fn take_in(
     let version = found.version();
     let mut wants = found.requested_permissions();
     wants.extend(found.requested_match_patterns());
+    // Saying yes to an extension that asks for "proxy" is saying yes to its
+    // proxy being followed. One added before Search asked keeps not having
+    // it through an update: the proxy question alone gives it (unasked).
+    if wants.iter().any(|w| w == "proxy") {
+        wants.push(crate::extension_proxy::ALLOWED.to_string());
+    }
+    let had = installed().into_iter().find(|i| i.id == id).map(|i| i.permissions);
+    let wants = unasked(wants, had.as_deref());
     let described = describe(&found);
     let id = id.to_string();
     let staging = staging.to_path_buf();
@@ -857,6 +868,28 @@ pub fn ask_more(id: &str, names: &[String], origins: &[String], then: impl FnOnc
 
 // MARK: - the list's actions
 
+/// What an install or update is kept with. The proxy is asked about on its
+/// own (extension_proxy), so one added before Search asked isn't asking for
+/// more for having it, and isn't given it by saying yes to something else.
+pub fn unasked(wants: Vec<String>, had: Option<&[String]>) -> Vec<String> {
+    let allowed = crate::extension_proxy::ALLOWED;
+    match had {
+        Some(had) if !had.iter().any(|p| p == allowed) => wants.into_iter().filter(|w| w != allowed).collect(),
+        _ => wants,
+    }
+}
+
+/// The yes to the proxy question, kept with what it was allowed.
+pub fn allow_proxy(id: &str) {
+    let allowed = crate::extension_proxy::ALLOWED;
+    if installed().iter().any(|i| i.id == id && !i.permissions.iter().any(|p| p == allowed)) {
+        edit(id, |i| {
+            i.permissions.push(allowed.to_string());
+            i.permissions.sort();
+        });
+    }
+}
+
 pub fn set_enabled(id: &str, on: bool) {
     edit(id, |i| i.enabled = on);
     if on {
@@ -868,6 +901,7 @@ pub fn set_enabled(id: &str, on: bool) {
     } else {
         unload(id);
     }
+    crate::extension_proxy::extensions_changed();
     changed();
 }
 
@@ -876,6 +910,7 @@ pub fn remove(id: &str) {
     crate::extension_dnr::forget(id);
     crate::extension_site_access::SiteAccess::forget(id);
     crate::extension_capture::forget(id);
+    crate::extension_proxy::forget(id);
     crate::platform::web_extension::storage::forget(id);
     let _ = std::fs::remove_dir_all(folder_for(id));
     let _ = std::fs::remove_dir_all(crate::platform::web_extension::storage::folder(id));

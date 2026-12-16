@@ -295,16 +295,71 @@ thread_local! {
 
 fn keep(uri: Option<String>) {
     CURRENT.with(|c| *c.borrow_mut() = uri.clone());
+    remake_resolver();
+}
+
+/// The resolver Search's own fetches use: Settings' proxy, else the one an
+/// extension holds (ExtensionProxy), else none (the desktop's own).
+fn remake_resolver() {
+    let uri = CURRENT.with(|c| c.borrow().clone());
+    let held = EXTENSION.with(|e| e.borrow().clone());
     RESOLVER.with(|r| {
-        *r.borrow_mut() = uri.map(|uri| {
-            let resolver = gio::SimpleProxyResolver::new(Some(&uri), DIRECT);
-            resolver
-                .downcast::<gio::SimpleProxyResolver>()
-                .expect("a SimpleProxyResolver")
-        });
+        *r.borrow_mut() = match (uri, held) {
+            (Some(uri), _) => Some(simple(Some(&uri), &DIRECT.map(String::from), &[])),
+            (None, Some(held)) => Some(simple(
+                Some(held.plan.default.as_deref().unwrap_or("direct://")),
+                &held.plan.ignore,
+                &held.plan.schemes,
+            )),
+            (None, None) => None,
+        };
     });
     GENERATION.with(|g| g.set(g.get() + 1));
 }
+
+fn simple(default: Option<&str>, ignore: &[String], schemes: &[(String, String)]) -> gio::SimpleProxyResolver {
+    let ignore: Vec<&str> = ignore.iter().map(String::as_str).collect();
+    let resolver = gio::SimpleProxyResolver::new(default, ignore.as_slice())
+        .downcast::<gio::SimpleProxyResolver>()
+        .expect("a SimpleProxyResolver");
+    for (scheme, uri) in schemes {
+        resolver.set_uri_proxy(scheme, uri);
+    }
+    resolver
+}
+
+/// The proxy an extension holds (ExtensionProxy): what the sessions are
+/// given, and whether private tabs may go through it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub plan: crate::extension_proxy::Plan,
+    pub private: bool,
+}
+
+thread_local! {
+    static EXTENSION: RefCell<Option<Held>> = const { RefCell::new(None) };
+}
+
+/// An extension took the proxy, changed it, or let it go. Settings' proxy
+/// still wins where one is typed in.
+pub fn set_extension(held: Option<Held>) {
+    if EXTENSION.with(|e| *e.borrow() == held) {
+        return;
+    }
+    EXTENSION.with(|e| *e.borrow_mut() = held);
+    remake_resolver();
+    let uri = uri();
+    SESSIONS.with(|s| {
+        for session in s.borrow().iter().filter_map(|w| w.upgrade()) {
+            put(&session, uri.as_deref());
+        }
+    });
+}
+
+/// A port nothing listens on: a private tab's way out while an extension
+/// not let into private tabs holds the proxy, as upstream's relay turns
+/// those away rather than letting them go around it.
+const REFUSING: &str = "http://127.0.0.1:1";
 
 /// The proxy URI in force, for the bench and for what is stamped.
 pub fn uri() -> Option<String> {
@@ -411,19 +466,38 @@ pub fn attach(session: &webkit6::NetworkSession) {
         weak.set(Some(session));
         all.push(weak);
     });
-    if let Some(uri) = uri() {
-        put(session, Some(&uri));
+    let uri = uri();
+    if uri.is_some() || EXTENSION.with(|e| e.borrow().is_some()) {
+        put(session, uri.as_deref());
     }
 }
 
 fn put(session: &webkit6::NetworkSession, uri: Option<&str>) {
-    match uri {
-        Some(uri) => {
-            let settings = webkit6::NetworkProxySettings::new(Some(uri), &DIRECT);
-            session.set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&settings));
-        }
-        None => session.set_proxy_settings(webkit6::NetworkProxyMode::Default, None),
+    if let Some(uri) = uri {
+        let settings = webkit6::NetworkProxySettings::new(Some(uri), &DIRECT);
+        session.set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&settings));
+        return;
     }
+    let Some(held) = EXTENSION.with(|e| e.borrow().clone()) else {
+        session.set_proxy_settings(webkit6::NetworkProxyMode::Default, None);
+        return;
+    };
+    if session.is_ephemeral() && !held.private {
+        let settings = webkit6::NetworkProxySettings::new(Some(REFUSING), &[]);
+        session.set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&settings));
+        return;
+    }
+    let plan = &held.plan;
+    if plan.default.is_none() && plan.schemes.is_empty() {
+        session.set_proxy_settings(webkit6::NetworkProxyMode::NoProxy, None);
+        return;
+    }
+    let ignore: Vec<&str> = plan.ignore.iter().map(String::as_str).collect();
+    let mut settings = webkit6::NetworkProxySettings::new(plan.default.as_deref(), ignore.as_slice());
+    for (scheme, uri) in &plan.schemes {
+        settings.add_proxy_for_scheme(scheme, uri);
+    }
+    session.set_proxy_settings(webkit6::NetworkProxyMode::Custom, Some(&settings));
 }
 
 /// Settings' Apply. The secret first: a keyring that refuses leaves the

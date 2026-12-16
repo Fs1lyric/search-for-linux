@@ -934,6 +934,14 @@ fn shim_answer(context: &Rc<Context>, message: Value, reply: Reply) {
     let wrap = |v: Value| json!({"value": v});
     match api.as_str() {
         "management.getSelf" => reply.value(wrap(self_info(context))),
+        // chrome.privacy and chrome.proxy (ExtensionProxy).
+        _ if api.starts_with("setting.") => {
+            let details = arg(&args, 0);
+            match crate::extension_proxy::setting(&context.unique_identifier, &api, &details) {
+                Ok(v) => reply.value(wrap(v)),
+                Err(why) => reply.value(json!({"error": why})),
+            }
+        }
         "power.requestKeepAwake" | "power.releaseKeepAwake" => reply.value(wrap(Value::Null)),
         "idle.queryState" => reply.value(wrap(json!("active"))),
         "tabGroups.query" => reply.value(wrap(json!([]))),
