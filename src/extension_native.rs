@@ -428,6 +428,16 @@ pub fn connect(port: Rc<MessagePort>, id: &str) -> Result<(), String> {
     if name.is_empty() {
         return Err("No host named".into());
     }
+    // The browser's own ends, which the shim asks for by name: a worker's
+    // sockets and an extension's credentialed fetches. Never a program.
+    if name == crate::extension_socket::NAME {
+        crate::extension_socket::connect(port, id);
+        return Ok(());
+    }
+    if name == crate::extension_fetch::NAME {
+        crate::extension_fetch::connect(port, id);
+        return Ok(());
+    }
     let program = host_in(name, id, &folders())?;
     connect_host(port, id, &program)
 }
