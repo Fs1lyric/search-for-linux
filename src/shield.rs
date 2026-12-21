@@ -138,6 +138,8 @@ pub fn rules() -> Vec<Value> {
     let slots: Vec<&str> = SLOTS.iter().copied().filter(|s| !s.is_empty()).collect();
     rules.push(json!({"trigger": {"url-filter": ".*"}, "action": {"type": "css-display-none", "selector": slots.join(", ")}}));
     rules.extend(crate::you_tube_ads::rules());
+    // SoundCloud's audio ads and banner boxes (see sound_cloud_ads.rs).
+    rules.extend(crate::sound_cloud_ads::rules());
     for (sites, selector) in SLOTS_BY_SITE {
         rules.push(json!({"trigger": {"url-filter": ".*", "if-domain": sites}, "action": {"type": "css-display-none", "selector": selector}}));
     }
@@ -350,7 +352,7 @@ mod tests {
     #[test]
     fn rules_in_upstreams_order_and_shape() {
         let r = rules();
-        assert_eq!(r.len(), 51 + 1 + 10 + 5 + 1);
+        assert_eq!(r.len(), 51 + 1 + 10 + 4 + 5 + 1);
         assert_eq!(
             r[0]["trigger"]["url-filter"],
             r"^https?://([^/]+\.)?doubleclick\.net[:/]"
