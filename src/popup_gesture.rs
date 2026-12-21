@@ -715,7 +715,8 @@ mod tests {
     fn relay_script_carries_its_frame() {
         let s = script();
         assert!(s.contains("postMessage(frame("));
-        assert!(s.contains(": 'input'));"));
+        // The whole message, keys and link included, goes into frame().
+        assert!(s.contains("href.slice(0, 2000) : '')));"));
         assert!(s.contains("const frame = kind =>"));
     }
 }
