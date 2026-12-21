@@ -145,6 +145,7 @@ mod session;
 mod settings;
 mod settings_panel;
 mod shield;
+mod shield_settings;
 mod sound_cloud_ads;
 mod shortcuts;
 mod shortcuts_page;

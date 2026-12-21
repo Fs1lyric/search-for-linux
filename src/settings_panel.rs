@@ -277,6 +277,11 @@ pub fn panel(browser: &crate::browser::BrowserRef, page: Option<Page>) -> gtk::W
                         *lit.borrow_mut() = None;
                     }
                     card.append(&l);
+                    // Under "Block ads and trackers": the sites it's off
+                    // for and your own filters (ShieldSettings).
+                    if row.id == "shield" {
+                        crate::shield_settings::under(&card, redraw.clone());
+                    }
                 }
                 // Settings › Themes: upstream makes ThemesPage the
                 // control of the themes page's own row (Settings.swift's
