@@ -300,19 +300,19 @@ Changed:
 
 New:
 
-- [ ] `CustomFilters.swift` (428)
-- [ ] `FilterRules.swift` (296)
-- [ ] `FilterResponses.swift` (268)
-- [ ] `AdWalls.swift` (161)
-- [ ] `ShieldSettings.swift` (119)
-- [ ] `YouTubePiPSkip.swift` (90)
-- [ ] `PopUnders.swift` (49)
-- [ ] `SoundCloudAds.swift` (47)
+- [x] `CustomFilters.swift` (428)
+- [x] `FilterRules.swift` (296)
+- [x] `FilterResponses.swift` (268)
+- [x] `AdWalls.swift` (161)
+- [x] `ShieldSettings.swift` (119)
+- [x] `YouTubePiPSkip.swift` (90)
+- [x] `PopUnders.swift` (49)
+- [x] `SoundCloudAds.swift` (47)
 
 Changed:
 
-- [ ] `YouTubeAds.swift` (613)
-- [ ] `Shield.swift` (170)
+- [x] `YouTubeAds.swift` (613)
+- [x] `Shield.swift` (170)
 
 ### C3 Sign-ins and passwords
 

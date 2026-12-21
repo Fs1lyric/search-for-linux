@@ -75,6 +75,19 @@ C1 notes (2026-12-16), what the port does differently:
 - New: `AdWalls`, `PopUnders`, `SoundCloudAds`, `YouTubePiPSkip`, `CustomFilters` (428), `FilterRules` (296),
   `FilterResponses` (268), `ShieldSettings`.
 
+C2 notes (2026-12-21), what the port does differently:
+- `PopUnders`: WebKitGTK says whether a window was given a size only through the new view's window properties at
+  `ready-to-show`, so a suspect tab is made and closed again there (a flash of a tab, then the refused pop-up in
+  the sign). It hands no asking frame over either: the page's own site stands for the frame's.
+- `YouTubePiPSkip`: GTK can't hand a made-up key to a page (PageHands is dropped), so the float's Skip Ad clicks
+  the floated player's button from Search's world; the access-key script is kept and tested for parity.
+- `CustomFilters`: downloads through libsoup (no redirect but to another HTTPS list address, 50 MB cap, the
+  proxy Search uses); the manifest is JSON in settings.json, the fingerprint uses the cache file's inode.
+- Brought forward from C10 because PopUnders needs it: `PopupGesture`'s keys, mouse and link from the relay
+  (#1888's ⌘ goes behind, Ctrl here), and the hand-off after a click on the page itself (idea 1315).
+- The Settings row for `float.youtubeSkipAd` is added to assets/settings.json by hand; C8's regeneration from
+  SettingsIndex keeps it. The "shield" row's text is still the old one until then.
+
 **C3 Sign-ins and passwords.**
 - Changed: `Forms` (773), `Vault`.
 - New: `SharedSignIns` (677), `SharedSignInsSettings` (477), `SessionCookies` (778), `TypedPassword`,
