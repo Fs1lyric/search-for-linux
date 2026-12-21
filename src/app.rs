@@ -96,6 +96,7 @@ pub fn run() {
         crate::extensions::start();
         crate::one_window::watch();
         crate::shield::compile();
+        crate::custom_filters::start();
         crate::scrollbars::follow();
         crate::auto_scroll::follow();
         crate::video_keys::follow();

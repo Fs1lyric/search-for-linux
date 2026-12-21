@@ -1,3 +1,4 @@
+mod ad_walls;
 mod about;
 mod accounts;
 mod address;
@@ -24,6 +25,7 @@ mod client_certificates;
 mod column_menu;
 mod crx;
 mod curtain;
+mod custom_filters;
 mod design;
 mod dev_mode;
 mod dialogs;

@@ -834,11 +834,17 @@ impl Tab {
         let host = crate::curtain::host(url.or(self.address().as_deref()));
         let css = crate::curtain::with(|c| c.css(host.as_deref(), None));
         let style = crate::site_styles::with(|s| s.css(host.as_deref())).unwrap_or_default();
+        // Your own filters' responses change with the filters and the
+        // pause, so the key says whether there is one and how long.
+        let address = url.map(str::to_string).or(self.address());
+        let responses = crate::shield::response_script(address.as_deref(), &self.web());
         let key = format!(
-            "{}|{}|{}",
+            "{}|{}|{}|{}|{}",
             host.clone().unwrap_or_default(),
             css.len(),
-            style.len()
+            style.len(),
+            crate::shield::response_key(address.as_deref()),
+            crate::shield::is_paused(host.as_deref()),
         );
         if self.armed.borrow().as_deref() == Some(key.as_str()) {
             return;
@@ -890,6 +896,14 @@ impl Tab {
             &[],
         ));
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
+            c.add_script(&s);
+        }
+        // Ad-blocker walls' tests answered on the few sites that put one up
+        // (see ad_walls.rs), and your own filters' local responses (#2473).
+        for s in crate::ad_walls::scripts(host.as_deref()) {
+            c.add_script(&s);
+        }
+        if let Some(s) = responses {
             c.add_script(&s);
         }
         // The store's own pages, mended (StoreRelay.script): every page,
