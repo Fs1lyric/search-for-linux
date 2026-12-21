@@ -647,15 +647,19 @@ mod tests {
             ("built-in", encoded()),
             ("custom", serde_json::to_string(&custom.chunks[0]).unwrap()),
         ];
-        let context = gtk::glib::MainContext::new();
-        context.block_on(async {
+        // WebKit hands its answer to the default main context (its main run
+        // loop), so that is the one turned here; a minute at most, so a
+        // store that never answers fails the test rather than holding CI.
+        let context = gtk::glib::MainContext::default();
+        let finished = context.block_on(gtk::glib::future_with_timeout(std::time::Duration::from_secs(60), async {
             let store = webkit6::UserContentFilterStore::new(&dir.to_string_lossy());
             for (id, json) in lists {
                 let bytes = gtk::glib::Bytes::from_owned(json.into_bytes());
                 let compiled = store.save_future(id, &bytes).await;
                 assert!(compiled.is_ok(), "{id}: {:?}", compiled.err().map(|e| e.message().to_string()));
             }
-        });
+        }));
+        assert!(finished.is_ok(), "WebKit's store didn't answer within a minute");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
