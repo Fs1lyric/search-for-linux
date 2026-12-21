@@ -51,7 +51,10 @@ pub fn refuses(
 /// Whether the window WebKit made was given a size or had its toolbars
 /// hidden, as a sign-in or share window is (Browser's `popup`).
 pub fn sized(view: &webkit6::WebView) -> bool {
-    let p = view.window_properties();
+    use webkit6::prelude::*;
+    let Some(p) = view.window_properties() else {
+        return false;
+    };
     let g = p.geometry();
     g.width() > 0 || g.height() > 0 || !p.is_toolbar_visible()
 }

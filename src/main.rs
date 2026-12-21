@@ -55,6 +55,8 @@ mod extensions_manager;
 mod extensions_ui;
 mod fetching;
 mod find;
+mod filter_responses;
+mod filter_rules;
 mod float;
 mod fold;
 mod fold_cover;
