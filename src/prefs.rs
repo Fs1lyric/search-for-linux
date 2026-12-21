@@ -318,6 +318,7 @@ bools! {
     return_takes_top, set_return_takes_top = "field.top", false;
     holds_history, set_holds_history = "swipe.history", true;
     float_flicks, set_float_flicks = "float.flicks", true;
+    float_you_tube_skip_ad, set_float_you_tube_skip_ad = "float.youtubeSkipAd", false;
     float_minimizes, set_float_minimizes = "float.minimize", true;
     floats_away, set_floats_away = "float.away", false;
     floats_on_leave, set_floats_on_leave = "float.leave", true;

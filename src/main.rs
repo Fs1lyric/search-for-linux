@@ -197,6 +197,7 @@ mod wheel_glide;
 mod window_title;
 mod windows;
 mod you_tube_ads;
+mod you_tube_pi_p_skip;
 
 fn main() {
     app::run();

@@ -1923,6 +1923,26 @@
    "note": false
   },
   {
+   "id": "float.youtubeSkipAd",
+   "group": "video",
+   "title": "Show YouTube\u2019s Skip Ad in floating video",
+   "detail": "In Search\u2019s window, when YouTube lets you skip the ad",
+   "keys": [
+    "float.youtubeSkipAd"
+   ],
+   "more": null,
+   "words": [
+    "youtube",
+    "ads",
+    "skip",
+    "picture in picture",
+    "pip"
+   ],
+   "findOnly": false,
+   "note": false,
+   "switch": "floatYouTubeSkipAd"
+  },
+  {
    "id": "float.own",
    "group": "video",
    "title": "Float the video on its own",

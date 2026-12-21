@@ -213,6 +213,53 @@ impl Float {
         for b in [&back10, &play, &fwd10, &home, &close] {
             bar.append(b);
         }
+        // YouTube's Skip Ad for the video that's out (YouTubePiPSkip), when
+        // Settings has it on: shown while the floated player's own button
+        // would be there to press, asked every half second.
+        let skip_ad = gtk::Button::with_label("Skip Ad");
+        skip_ad.add_css_class("float-skip-ad");
+        skip_ad.update_property(&[gtk::accessible::Property::Label("Skip Ad")]);
+        skip_ad.set_visible(false);
+        bar.append(&skip_ad);
+        {
+            let v = view.clone();
+            skip_ad.connect_clicked(move |b| {
+                let b = b.clone();
+                let hosts = crate::you_tube_ads::hosts_this_run();
+                v.evaluate_javascript(
+                    &crate::you_tube_pi_p_skip::press(&hosts),
+                    Some(crate::web::WORLD),
+                    None,
+                    gtk::gio::Cancellable::NONE,
+                    move |_| b.set_visible(false),
+                );
+            });
+            let (v, b) = (view.downgrade(), skip_ad.downgrade());
+            gtk::glib::timeout_add_local(std::time::Duration::from_millis(500), move || {
+                let (Some(v), Some(b)) = (v.upgrade(), b.upgrade()) else {
+                    return gtk::glib::ControlFlow::Break;
+                };
+                if b.root().is_none() {
+                    return gtk::glib::ControlFlow::Break;
+                }
+                if !crate::you_tube_pi_p_skip::enabled()
+                    || !crate::you_tube_pi_p_skip::is_you_tube(v.uri().as_deref())
+                {
+                    b.set_visible(false);
+                    return gtk::glib::ControlFlow::Continue;
+                }
+                let hosts = crate::you_tube_ads::hosts_this_run();
+                let shown = b.clone();
+                v.evaluate_javascript(
+                    &crate::you_tube_pi_p_skip::floating(&hosts, false),
+                    Some(crate::web::WORLD),
+                    None,
+                    gtk::gio::Cancellable::NONE,
+                    move |r| shown.set_visible(r.ok().is_some_and(|v| v.to_boolean())),
+                );
+                gtk::glib::ControlFlow::Continue
+            });
+        }
         bar.set_opacity(0.0);
         let hover = gtk::EventControllerMotion::new();
         let fade = |bar: &gtk::Box, to| {
