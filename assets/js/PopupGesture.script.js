@@ -9,9 +9,26 @@
     // Enter can produce trusted clicks while held; those clicks have no
     // repeat flag. The initial keydown already supplied their one grant.
     if (e.type === 'click' && e.detail === 0 && keys.size) return;
+    // And the keys held for it, which say where its window goes (#1888);
+    // for a press of the mouse, '+mouse' and the link it was on, if any
+    // (see PopUnders), after a line break.
+    // A click Enter or Space makes on a focused link or button has no
+    // count of presses (detail 0): a key's, not the mouse's.
+    const mouse = e.type === 'mousedown' || e.type === 'contextmenu' || (e.type === 'click' && e.detail > 0);
+    let href = '';
+    if (mouse || e.key === 'Enter') {
+      for (const el of (typeof e.composedPath === 'function' ? e.composedPath() : [])) {
+        const tag = el.tagName ? el.tagName.toLowerCase() : '';
+        if (tag !== 'a' && tag !== 'area') continue;
+        try { href = typeof el.href === 'string' ? el.href : new URL(el.href.baseVal, el.baseURI).href; } catch (x) {}
+        break;
+      }
+    }
     window.webkit.messageHandlers.officePopupGesture.postMessage(
-      e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
-        : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input');
+      (e.type === 'click' ? 'click' : e.type === 'contextmenu' ? 'menu'
+        : e.type === 'mousedown' && e.button === 1 ? 'middle' : 'input')
+      + (e.metaKey ? '+cmd' : '') + (e.shiftKey ? '+shift' : '') + (mouse ? '+mouse' : '')
+      + (href ? '\n' + href.slice(0, 2000) : ''));
   }
   addEventListener('mousedown', note, true);
   addEventListener('keydown', note, true);

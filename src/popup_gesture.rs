@@ -32,14 +32,80 @@ pub struct PopupGesture {
     /// The interaction was the middle button: a window the page opens for
     /// it goes behind, as a middle-clicked link's tab does (#1243).
     pub middle: bool,
+    /// The interaction was on the page itself, not in one of its frames.
+    on_page: bool,
+    /// ⌘ (Ctrl here) or ⇧ was held for it (#1888). WebKit hands a window
+    /// the page opens over with no modifier flags, so the press says.
+    pub command: bool,
+    pub shift: bool,
+    /// The interaction was a press of the mouse, not a key or a menu, and
+    /// the link it was on, if any (see pop_unders.rs).
+    pub pointer: bool,
+    pub link: Option<String>,
     /// Which interaction this is, kept across clear(), and the tab the
     /// page's own window for it became (see opened() and claim()).
     serial: u64,
     made: Option<(u64, String)>,
 }
 
+/// What the relay says of one press besides its kind: the frame it was in,
+/// the keys held, whether it was the mouse, and the link under it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Press {
+    pub main_frame: bool,
+    pub command: bool,
+    pub shift: bool,
+    pub mouse: bool,
+    pub link: Option<String>,
+}
+
+/// "input", or "input+cmd+shift" with the keys held (#1888), "+mouse" for a
+/// press of the mouse, and the link it was on after a line break.
+pub fn read(body: &str) -> Option<(String, Press)> {
+    let mut lines = body.splitn(2, '\n');
+    let first = lines.next().unwrap_or("");
+    let mut parts = first.split('+');
+    let kind = parts.next()?;
+    if !["input", "middle", "click", "menu"].contains(&kind) {
+        return None;
+    }
+    let flags: Vec<&str> = parts.collect();
+    if flags.iter().any(|f| !["cmd", "shift", "mouse"].contains(f)) {
+        return None;
+    }
+    let link = lines
+        .next()
+        .and_then(|l| url::Url::parse(l).ok())
+        .map(|u| u.to_string());
+    Some((
+        kind.to_string(),
+        Press {
+            main_frame: false,
+            command: flags.contains(&"cmd"),
+            shift: flags.contains(&"shift"),
+            mouse: flags.contains(&"mouse"),
+            link,
+        },
+    ))
+}
+
 impl PopupGesture {
+    /// The window this interaction grants goes behind: for the middle button
+    /// or ⌘, as a link's tab would, unless ⇧ brings it forward.
+    pub fn behind(&self) -> bool {
+        (self.middle || self.command) && !self.shift
+    }
+
+    /// A key was held: not a plain click.
+    pub fn held(&self) -> bool {
+        self.command || self.shift
+    }
+
     pub fn record(&mut self, origin: Option<&str>, kind: &str, now: f64) {
+        self.record_press(origin, kind, Press::default(), now);
+    }
+
+    pub fn record_press(&mut self, origin: Option<&str>, kind: &str, press: Press, now: f64) {
         // A press of the middle button is an input like any other; it only
         // says where the window it grants goes.
         let pressed_middle = kind == "middle";
@@ -56,6 +122,10 @@ impl PopupGesture {
         {
             if kind == "menu" {
                 self.menu = true;
+                self.pointer = false;
+            }
+            if self.link.is_none() {
+                self.link = press.link;
             }
             return;
         }
@@ -68,6 +138,11 @@ impl PopupGesture {
         self.input = kind != "click";
         self.menu = kind == "menu";
         self.middle = pressed_middle;
+        self.on_page = press.main_frame;
+        self.command = press.command;
+        self.shift = press.shift;
+        self.pointer = press.mouse && kind != "menu";
+        self.link = press.link;
     }
 
     pub fn take(&mut self, origin: Option<&str>, main_frame: bool, now: f64) -> bool {
@@ -104,12 +179,15 @@ impl PopupGesture {
 
     /// A link for another app (ms-excel:, zoommtg:…) asked for by a frame of
     /// another site, right after a real click or key in that very frame.
+    /// Or right after one on the page itself: OneDrive's own Open in app,
+    /// on its page, has Word's frame of another site hand the link over
+    /// (idea 1315). Never after a click in another of the page's frames.
     /// Once per interaction, and apart from the one window it grants
     /// (take()).
     pub fn take_hand_off(&mut self, origin: Option<&str>, now: f64) -> bool {
         if !self.recorded
             || origin.is_none()
-            || self.origin.as_deref() != origin
+            || (self.origin.as_deref() != origin && !self.on_page)
             || self.handed
             || now < self.time
             || now - self.time > 5.0
@@ -255,7 +333,9 @@ pub fn script() -> String {
             "officePopupGesture.postMessage(frame(\n",
             1,
         )
-        .replacen(": 'input');", ": 'input'));", 1)
+        .replacen(": ''));", ": '')));", 1)
+        // ⌘ is Ctrl here.
+        .replacen("(e.metaKey ? '+cmd' : '')", "(e.metaKey || e.ctrlKey ? '+cmd' : '')", 1)
 }
 
 pub fn user_script() -> webkit6::UserScript {
@@ -278,16 +358,16 @@ pub fn install(content: &webkit6::UserContentManager, tab: &str) {
         let Ok(said) = serde_json::from_str::<serde_json::Value>(&value.to_str()) else {
             return;
         };
-        let kind = said["kind"].as_str().unwrap_or("");
-        if !["input", "middle", "click", "menu"].contains(&kind) {
+        let Some((kind, mut press)) = read(said["kind"].as_str().unwrap_or("")) else {
             return;
-        }
+        };
+        press.main_frame = said["top"].as_bool().unwrap_or(false);
         let origin = PopupGesture::origin(
             said["origin"].as_str().unwrap_or(""),
             said["href"].as_str().unwrap_or(""),
-            said["top"].as_bool().unwrap_or(false),
+            press.main_frame,
         );
-        with(&tab, |g| g.record(origin.as_deref(), kind, uptime()));
+        with(&tab, |g| g.record_press(origin.as_deref(), &kind, press, uptime()));
     });
 }
 
@@ -343,6 +423,87 @@ mod tests {
         assert!(p.take(some(frame), false, 11.2));
         p.record(some(frame), "input", 20.0);
         assert!(!p.take_hand_off(some(frame), 25.5));
+    }
+
+    fn on_page() -> Press {
+        Press { main_frame: true, ..Press::default() }
+    }
+
+    /// Idea 1315: OneDrive's own Open in app, a click on the page itself,
+    /// has Word's frame of another site hand the link over; once. A click
+    /// in one frame still lets no other frame do it.
+    #[test]
+    fn hand_off_from_a_frame_after_a_click_on_the_page_once() {
+        let mut p = PopupGesture::default();
+        let (page, frame) = ("https://onedrive.live.com:443", "https://word.cloud.microsoft:443");
+        p.record_press(some(page), "input", on_page(), 10.0);
+        assert!(p.take_hand_off(some(frame), 11.0));
+        assert!(!p.take_hand_off(some(frame), 11.1));
+        p.record_press(some(page), "input", on_page(), 20.0);
+        assert!(!p.take_hand_off(some(frame), 25.5));
+        p.record(some(frame), "input", 30.0);
+        assert!(!p.take_hand_off(some("https://ads.example:443"), 30.5));
+    }
+
+    /// #1888: a window a page opens for a press with ⌘ held goes behind, as
+    /// a ⌘-clicked link's tab does; ⇧ as well brings it forward, for the
+    /// middle button too.
+    #[test]
+    fn command_sends_the_window_behind_unless_shift() {
+        let cmd = |shift| Press { command: true, shift, ..Press::default() };
+        let mut g = PopupGesture::default();
+        g.record(some("a"), "input", 1.0);
+        assert!(!g.behind());
+        g.record_press(some("a"), "input", cmd(false), 2.0);
+        assert!(g.behind());
+        // The click that follows the ⌘ press is the same interaction.
+        g.record(some("a"), "click", 2.1);
+        assert!(g.behind());
+        g.record_press(some("a"), "input", cmd(true), 3.0);
+        assert!(!g.behind());
+        g.record(some("a"), "middle", 4.0);
+        assert!(g.behind());
+        g.record_press(some("a"), "middle", Press { shift: true, ..Press::default() }, 5.0);
+        assert!(!g.behind());
+        // An assistive click on its own, with ⌘: behind as well.
+        g.record_press(some("b"), "click", cmd(false), 9.0);
+        assert!(g.behind());
+    }
+
+    #[test]
+    fn relay_reads_the_keys_held_from_its_message() {
+        let r = |body: &str| read(body).map(|(k, p)| format!("{k} {} {}", p.command, p.shift));
+        assert_eq!(r("input").as_deref(), Some("input false false"));
+        assert_eq!(r("input+cmd").as_deref(), Some("input true false"));
+        assert_eq!(r("middle+cmd+shift").as_deref(), Some("middle true true"));
+        assert_eq!(r("click+shift").as_deref(), Some("click false true"));
+        assert_eq!(r("other+cmd"), None);
+        assert_eq!(r("input+opt"), None);
+    }
+
+    /// A press of the mouse says so, and the link it was on after a line
+    /// break (see pop_unders.rs).
+    #[test]
+    fn relay_reads_the_press_and_its_link() {
+        let (_, plain) = read("input+mouse").unwrap();
+        assert!(plain.mouse);
+        assert_eq!(plain.link, None);
+        let (kind, linked) = read("click+cmd+mouse\nhttps://example.com/a?b=1").unwrap();
+        assert_eq!(kind, "click");
+        assert!(linked.command);
+        assert_eq!(linked.link.as_deref(), Some("https://example.com/a?b=1"));
+        assert!(!read("input").unwrap().1.mouse);
+    }
+
+    /// The relay names the link under a press of the mouse, or under Enter,
+    /// and says Ctrl as ⌘.
+    #[test]
+    fn relay_script_names_the_link_and_the_keys() {
+        let s = script();
+        assert!(s.contains("e.composedPath()"));
+        assert!(s.contains("(e.metaKey || e.ctrlKey ? '+cmd' : '')"));
+        assert!(s.contains(": '')));"), "the message is wrapped in frame()");
+        assert!(s.contains("postMessage(frame("));
     }
 
     #[test]

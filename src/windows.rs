@@ -967,10 +967,48 @@ fn hook_pages(w: &Rc<Window>) {
             let state = gdk::ModifierType::from_bits_truncate(action.modifiers());
             let by_hand = action.navigation_type() == webkit6::NavigationType::LinkClicked
                 && (state.contains(gdk::ModifierType::CONTROL_MASK) || action.mouse_button() == 2);
-            let behind = by_hand && !state.contains(gdk::ModifierType::SHIFT_MASK);
+            let shift = state.contains(gdk::ModifierType::SHIFT_MASK);
+            // A window the page opens for a press of the middle button, or
+            // with ⌘ (Ctrl) held — a palette's ⌘↵, a row's ⌘-click — goes
+            // behind too, as such a link's tab does; ⇧ brings it forward
+            // (#1243, #1888). WebKit hands these over with no modifiers.
+            let (pointer, link, gesture_behind) = crate::popup_gesture::with(&opener.id, |g| {
+                (g.pointer, g.link.clone(), g.behind())
+            });
+            let behind = (by_hand && !shift) || (clicked && gesture_behind && !shift);
+            // A pop-under: a tab for another site, opened by a press of the
+            // mouse that wasn't on a link to it (see pop_unders.rs). Not
+            // where the blocker is off, nor a page you allowed pop-ups from.
+            // WebKitGTK hands no asking frame over: the page's own site
+            // stands for it. Whether it was given a size is known only at
+            // ready-to-show, so the tab is made and closed again then.
+            let page = opener.page_address();
+            let (scheme, host) = page
+                .as_deref()
+                .and_then(|a| url::Url::parse(a).ok())
+                .map(|u| (u.scheme().to_string(), u.host_str().unwrap_or("").to_string()))
+                .unwrap_or_default();
+            let suspect = clicked
+                && !behind
+                && pointer
+                && crate::pop_unders::on(page.as_deref())
+                && crate::pop_unders::refuses(Some(&uri), page.as_deref(), &scheme, &host, link.as_deref(), false)
+                && !b.popups_allowed(&opener, &scheme, &host, page.as_deref());
             let tab = crate::web::made_beside(v, || b.open(Some(&uri), behind));
             if clicked {
                 crate::popup_gesture::with(&opener.id, |g| g.opened(&tab.id));
+            }
+            if suspect {
+                let (bw, ow, id, asked) = (Rc::downgrade(&b), Rc::downgrade(&opener), tab.id.clone(), uri.clone());
+                tab.web().connect_ready_to_show(move |view| {
+                    if crate::pop_unders::sized(view) {
+                        return;
+                    }
+                    if let (Some(b), Some(o)) = (bw.upgrade(), ow.upgrade()) {
+                        b.close(&id);
+                        o.note_blocked(Some(&asked));
+                    }
+                });
             }
             Some(tab.web().upcast())
         });
