@@ -628,6 +628,37 @@ mod tests {
         assert!(UNWANTED.contains(&"smartclip.net") && UNWANTED.contains(&"imrworldwide.com"));
     }
 
+    /// Shield's own list (YouTube's and SoundCloud's rules in it, the
+    /// ad_status exception's if-frame-url too), and your own filters as the
+    /// converter writes them, compiled by WebKitGTK's own store.
+    #[test]
+    fn lists_compile_in_web_kit() {
+        let dir = std::env::temp_dir().join(format!(
+            "shield-compile-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let custom = crate::filter_rules::convert(
+            "[Adblock Plus 2.0]\n||ads.example.com^$third-party,script,image\n|https://example.com/ads^*pixel.js|\n|https://example.com/slot^\n/asset[0-9]+\\.png$/\n/ping.js$xmlhttprequest,media,font,stylesheet,subdocument,popup,websocket,other,ping\npixel$domain=news.test|shop.test\npixel$domain=~news.test\n##.ads\n##div[data-ad]\nnews.test##.sponsor\n~shop.test##.promoted\n@@||news.test^$generichide\n@@||other.test^$elemhide\n@@||example.com^$document\n@@|https://ads.example.com/allowed.js|$script\n||alpha.example/events/$redirect=noop.json",
+        );
+        assert_eq!(custom.skipped, 0);
+        let lists = [
+            ("built-in", encoded()),
+            ("custom", serde_json::to_string(&custom.chunks[0]).unwrap()),
+        ];
+        let context = gtk::glib::MainContext::new();
+        context.block_on(async {
+            let store = webkit6::UserContentFilterStore::new(&dir.to_string_lossy());
+            for (id, json) in lists {
+                let bytes = gtk::glib::Bytes::from_owned(json.into_bytes());
+                let compiled = store.save_future(id, &bytes).await;
+                assert!(compiled.is_ok(), "{id}: {:?}", compiled.err().map(|e| e.message().to_string()));
+            }
+        });
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn allowlist_normalization_and_parent_matching() {
         let site = normalized_host("  HTTPS://WWW.Example.COM.:8443/a?b=1  ").unwrap();
