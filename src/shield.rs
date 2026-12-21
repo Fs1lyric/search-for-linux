@@ -529,7 +529,7 @@ pub fn apply() {
 
 /// The local responses your filters give on this page's site, as a
 /// main-frame script at document start in the page's world (#2473).
-pub fn response_script(url: Option<&str>, web: &webkit6::WebView) -> Option<webkit6::UserScript> {
+pub fn response_script(url: Option<&str>, web: Option<&webkit6::WebView>) -> Option<webkit6::UserScript> {
     let u = url::Url::parse(url?).ok()?;
     if !enabled() || !["http", "https"].contains(&u.scheme()) {
         return None;
@@ -539,11 +539,14 @@ pub fn response_script(url: Option<&str>, web: &webkit6::WebView) -> Option<webk
         return None;
     }
     let source = STATE.with(|s| s.borrow().responses.script(&host))?;
-    STATE.with(|s| {
-        let mut s = s.borrow_mut();
-        s.responding.retain(|w| w.upgrade().is_some_and(|v| &v != web));
-        s.responding.push(web.downgrade());
-    });
+    // A page not built yet has nothing to retire; it is told when it is.
+    if let Some(web) = web {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.responding.retain(|w| w.upgrade().is_some_and(|v| &v != web));
+            s.responding.push(web.downgrade());
+        });
+    }
     Some(webkit6::UserScript::new(
         &source,
         webkit6::UserContentInjectedFrames::TopFrame,
@@ -608,7 +611,7 @@ mod tests {
     #[test]
     fn rules_in_upstreams_order_and_shape() {
         let r = rules();
-        assert_eq!(r.len(), 53 + 1 + 10 + 4 + 5 + 1);
+        assert_eq!(r.len(), 53 + 1 + 11 + 4 + 5 + 1);
         assert_eq!(
             r[0]["trigger"]["url-filter"],
             r"^https?://([^/]+\.)?doubleclick\.net[:/]"

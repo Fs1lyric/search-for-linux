@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-const SHEETS: &str = include_str!("../assets/js/Curtain.sheets.js");
+pub const SHEETS: &str = include_str!("../assets/js/Curtain.sheets.js");
 const MARKS: &str = include_str!("../assets/js/Curtain.marks.js");
 const PICKER: &str = include_str!("../assets/js/Curtain.picker.js");
 const ESCAPED: &str = include_str!("../assets/js/Curtain.escaped.js");

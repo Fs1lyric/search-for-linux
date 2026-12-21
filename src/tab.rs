@@ -201,6 +201,10 @@ impl Tab {
         crate::page_drafts::hear(&tab);
         crate::popup_gesture::install(&tab.content, &tab.id);
         let me = Rc::downgrade(&tab);
+        crate::you_tube_ads::install_ambient(&tab.content, move || {
+            me.upgrade().and_then(|t| t.built.borrow().clone())
+        });
+        let me = Rc::downgrade(&tab);
         crate::pointer_lock::install(&tab.content, move || {
             me.upgrade().and_then(|t| t.built.borrow().clone())
         });
@@ -837,7 +841,7 @@ impl Tab {
         // Your own filters' responses change with the filters and the
         // pause, so the key says whether there is one and how long.
         let address = url.map(str::to_string).or(self.address());
-        let responses = crate::shield::response_script(address.as_deref(), &self.web());
+        let responses = crate::shield::response_script(address.as_deref(), self.built().as_ref());
         let key = format!(
             "{}|{}|{}|{}|{}",
             host.clone().unwrap_or_default(),
@@ -896,6 +900,11 @@ impl Tab {
             &[],
         ));
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
+            c.add_script(&s);
+        }
+        // YouTube's settings menu stops at its end, and Shorts follow your
+        // Ambient choice: Shield on or off (YouTubeMenus, YouTubeAmbient).
+        for s in crate::you_tube_ads::own_scripts() {
             c.add_script(&s);
         }
         // Ad-blocker walls' tests answered on the few sites that put one up

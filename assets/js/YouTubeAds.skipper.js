@@ -11,14 +11,11 @@
     try {
       if (ad) {
         if (!was) {
-          was = { muted: video.muted, rate: video.playbackRate };
-          held.set(video, was);
+          held.set(video, { muted: video.muted });
           video.muted = true;
         }
-        if (video.playbackRate !== 16) video.playbackRate = 16;
       } else if (was) {
         held.delete(video);
-        video.playbackRate = was.rate;
         video.muted = was.muted;
       }
     } catch (e) {}
