@@ -139,6 +139,10 @@ impl SiteAccess {
         }
         // "*.site" isn't an address url parses: the wildcard goes first.
         let text = match text.split_once("://") {
+            // Nothing between the slashes and the path ("https:///path"):
+            // URLComponents finds no host there, where url would take the
+            // path's first part for one.
+            Some((_, rest)) if rest.starts_with('/') => return None,
             Some((scheme, rest)) => format!("{scheme}://{}", rest.strip_prefix("*.").unwrap_or(rest)),
             None => text,
         };
