@@ -21,6 +21,9 @@ mkdir -p -- "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HO
 export GDK_BACKEND=wayland WAYLAND_DISPLAY="$wayland_socket"
 export DRI_PRIME=pci-0000_00_02_0 LIBVA_DRIVER_NAME=iHD
 export GSETTINGS_BACKEND=keyfile
+runtime=$(readlink -e -- "$bundle/runtime")
+export GIO_EXTRA_MODULES="$runtime/lib/gio/modules"
+export GST_PLUGIN_PATH_1_0="$runtime/lib/gstreamer-1.0"
 unset DISPLAY DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE
 unset SEARCH_PROBE SEARCH_MEASURE WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS
 exec dbus-run-session -- "$bundle/search" "$@"
