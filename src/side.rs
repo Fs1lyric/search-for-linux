@@ -746,14 +746,14 @@ impl Side {
             click.set_button(3);
             let id = s.id.clone();
             let first = s.is_first();
-            let b2 = b.clone();
-            click.connect_pressed(move |_, _, _, _| {
-                crate::space_gradient::set_anchor(Some(
-                    &gtk::prelude::Cast::upcast_ref::<gtk::Widget>(&b2).clone(),
-                ));
+            click.connect_pressed(move |gesture, _, _, _| {
+                let Some(button) = gesture.widget() else {
+                    return;
+                };
+                crate::space_gradient::set_anchor(Some(&button));
                 let menu = space_menu(&id, first);
                 let pop = gtk::PopoverMenu::from_model(Some(&menu));
-                pop.set_parent(&b2);
+                pop.set_parent(&button);
                 pop.set_has_arrow(false);
                 pop.connect_closed(|p| {
                     let p = p.clone();
@@ -1996,8 +1996,10 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
         let everywhere = tab.everywhere.get();
         let shares = browser.shows_shared_pins();
         let to_panel = tab.is_web() && !tab.shy;
-        let w2 = w.as_ref().clone();
-        click.connect_pressed(move |_, _, x, y| {
+        click.connect_pressed(move |gesture, _, x, y| {
+            let Some(widget) = gesture.widget() else {
+                return;
+            };
             let menu = gtk::gio::Menu::new();
             menu.append(
                 Some(if pinned { "Unpin Tab" } else { "Pin Tab" }),
@@ -2242,7 +2244,7 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
             );
             menu.append_section(None, &closing);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
-            pop.set_parent(&w2);
+            pop.set_parent(&widget);
             pop.set_has_arrow(false);
             pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             pop.connect_closed(|p| {
