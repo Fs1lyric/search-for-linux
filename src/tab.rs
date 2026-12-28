@@ -483,6 +483,9 @@ impl Tab {
                 return false;
             };
             if kind == webkit6::PolicyDecisionType::NavigationAction {
+                // Policy can arrive before the URI or load-state signals.
+                // Invalidate any sleep probe before this request proceeds.
+                t.advance_sleep_generation();
                 let action = decision
                     .downcast_ref::<webkit6::NavigationPolicyDecision>()
                     .and_then(|decision| decision.navigation_action());
