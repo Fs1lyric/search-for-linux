@@ -103,9 +103,27 @@ pub fn context() -> webkit6::WebContext {
             // every session made after.
             let (renderer, mut network) = pressure_policy::for_launch();
             webkit6::NetworkSession::set_memory_pressure_settings(&mut network);
-            webkit6::WebContext::builder()
+            let lab = std::env::var("SEARCH_LAB").as_deref() == Ok("1");
+            if lab && std::env::var("SEARCH_WEBKIT_CACHE_MODEL").as_deref() == Ok("document-browser") {
+                // WebKit snapshots process-cache capacity when it builds a
+                // pool. Set its global model through a short-lived context
+                // before constructing the context that will create views.
+                let fresh = [store::websites_folder(), store::cache_folder().join("WebKit")]
+                    .iter()
+                    .all(|path| matches!(path.try_exists(), Ok(false)));
+                if fresh {
+                    webkit6::WebContext::new().set_cache_model(webkit6::CacheModel::DocumentBrowser);
+                } else {
+                    eprintln!("lab webkit cache model: document-browser requires a fresh trial profile");
+                }
+            }
+            let context = webkit6::WebContext::builder()
                 .memory_pressure_settings(&renderer)
-                .build()
+                .build();
+            if lab {
+                eprintln!("lab webkit cache model={:?}", context.cache_model());
+            }
+            context
         };
     }
     CONTEXT.with(|c| c.clone())
