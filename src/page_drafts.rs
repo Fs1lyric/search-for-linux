@@ -87,8 +87,8 @@ pub fn hear(tab: &crate::tab::TabRef) {
         });
 }
 
-/// All results are booleans or scroll coordinates. The probe never exports
-/// input values, storage keys, or page content to the browser process.
+/// Success carries a document timing marker and optional scroll offsets.
+/// The probe exports no input values, storage keys, or page content.
 const SLEEP_PROBE: &str = r#"
 (() => {
     const pending = [window];
@@ -107,9 +107,10 @@ const SLEEP_PROBE: &str = r#"
             if (inspected + pending.length + frame.length > 64) return false;
             for (let i = 0; i < frame.length; i++) pending.push(frame.frames[i]);
         }
-        if (history.scrollRestoration === 'manual') return true;
+        const documentStart = performance.timeOrigin;
+        if (history.scrollRestoration === 'manual') return [documentStart];
         if (history.scrollRestoration !== 'auto') return false;
-        return [scrollX, scrollY];
+        return [documentStart, scrollX, scrollY];
     } catch (_) {
         return false;
     }
@@ -117,7 +118,10 @@ const SLEEP_PROBE: &str = r#"
 "#;
 
 pub(crate) enum SleepProbe {
-    Scroll(Option<(f64, f64)>),
+    Ready {
+        document: f64,
+        scroll: Option<(f64, f64)>,
+    },
     Protected,
     Unavailable,
 }
@@ -142,20 +146,31 @@ pub(crate) fn probe_sleep(
                 return done(SleepProbe::Unavailable);
             };
             done(match value {
-                Value::Bool(true) => SleepProbe::Scroll(None),
                 Value::Bool(false) => SleepProbe::Protected,
-                Value::Array(values) if values.len() == 2 => {
-                    match (values[0].as_f64(), values[1].as_f64()) {
-                        (Some(x), Some(y)) if x.is_finite() && y.is_finite() => {
-                            SleepProbe::Scroll(Some((x, y)))
-                        }
-                        _ => SleepProbe::Unavailable,
-                    }
-                }
+                Value::Array(values) => read_sleep_probe(&values),
                 _ => SleepProbe::Unavailable,
             });
         },
     );
+}
+
+fn read_sleep_probe(values: &[serde_json::Value]) -> SleepProbe {
+    let number = |value: &serde_json::Value| value.as_f64().filter(|value| value.is_finite());
+    let [start, offsets @ ..] = values else {
+        return SleepProbe::Unavailable;
+    };
+    let Some(document) = number(start) else {
+        return SleepProbe::Unavailable;
+    };
+    let scroll = match offsets {
+        [] => None,
+        [x, y] => match (number(x), number(y)) {
+            (Some(x), Some(y)) => Some((x, y)),
+            _ => return SleepProbe::Unavailable,
+        },
+        _ => return SleepProbe::Unavailable,
+    };
+    SleepProbe::Ready { document, scroll }
 }
 
 #[cfg(test)]

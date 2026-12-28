@@ -168,12 +168,19 @@ impl Candidate {
     }
 }
 
-// The first timeout or reply consumes the permit on the GTK thread. A reply
-// dispatched after the elapsed deadline cannot win even if its source runs
-// before the timer source.
+// The same permit spans both observations and the final GTK turn. A reply
+// after the deadline cannot win even if the timer source has not dispatched.
 struct Authorization {
     deadline: Instant,
-    consumed: Cell<bool>,
+    stage: Cell<ProbeStage>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProbeStage {
+    Observe,
+    Confirm,
+    Commit,
+    Finished,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -185,15 +192,17 @@ enum Claim {
 
 impl Authorization {
     fn consume(&self) -> bool {
-        !self.consumed.replace(true)
+        self.stage.replace(ProbeStage::Finished) != ProbeStage::Finished
     }
 
-    fn claim(&self, now: Instant) -> Claim {
-        if !self.consume() {
+    fn advance(&self, from: ProbeStage, to: ProbeStage, now: Instant) -> Claim {
+        if from == ProbeStage::Finished || self.stage.get() != from {
             Claim::Consumed
         } else if now >= self.deadline {
+            self.consume();
             Claim::Expired
         } else {
+            self.stage.set(to);
             Claim::Granted
         }
     }
@@ -209,53 +218,108 @@ struct SleepAttempt {
 }
 
 impl SleepAttempt {
-    fn reply(&self, result: SleepProbe) {
-        let claim = self.authorization.claim(Instant::now());
-        if claim == Claim::Consumed {
-            return;
+    fn advance(&self, from: ProbeStage, to: ProbeStage) -> bool {
+        match self.authorization.advance(from, to, Instant::now()) {
+            Claim::Granted => true,
+            Claim::Expired => {
+                self.finish("timeout");
+                false
+            }
+            Claim::Consumed => false,
         }
+    }
+
+    fn finish(&self, reason: &str) {
         if let Some(timer) = self.timer.take() {
             timer.remove();
         }
-        if claim == Claim::Expired {
-            log_sleep("timeout");
-        } else {
-            self.commit(result);
-        }
+        log_sleep(reason);
         glib::idle_add_local_once(next_to_sleep);
     }
 
     fn timeout(&self) {
         let _ = self.timer.take();
-        if !self.authorization.consume() {
-            return;
+        if self.authorization.consume() {
+            self.cancellable.cancel();
+            self.finish("timeout");
         }
-        self.cancellable.cancel();
-        log_sleep("timeout");
-        glib::idle_add_local_once(next_to_sleep);
     }
 
-    fn commit(&self, result: SleepProbe) {
-        let scroll = match result {
-            SleepProbe::Scroll(scroll) => scroll,
-            SleepProbe::Protected => return log_sleep("page-state-protected"),
-            SleepProbe::Unavailable => return log_sleep("page-state-unavailable"),
+    fn current(&self) -> Result<(TabRef, webkit6::WebView), &'static str> {
+        let browser = self.browser.upgrade().ok_or("window-closed")?;
+        self.candidate.current(&browser, self.within)
+    }
+
+    fn reply(self: &Rc<Self>, expected_document: Option<f64>, result: SleepProbe) {
+        let stage = if expected_document.is_some() {
+            ProbeStage::Confirm
+        } else {
+            ProbeStage::Observe
         };
-        let Some(browser) = self.browser.upgrade() else {
-            return log_sleep("window-closed");
+        let (document, scroll) = match result {
+            SleepProbe::Ready { document, scroll } => (document, scroll),
+            SleepProbe::Protected => return self.reject(stage, "page-state-protected"),
+            SleepProbe::Unavailable => return self.reject(stage, "page-state-unavailable"),
         };
-        let (tab, view) = match self.candidate.current(&browser, self.within) {
+
+        let attempt = Rc::clone(self);
+        if let Some(expected) = expected_document {
+            if document != expected {
+                return self.reject(stage, "document-changed");
+            }
+            if self.advance(stage, ProbeStage::Commit) {
+                glib::idle_add_local_once(move || attempt.commit(scroll));
+            }
+        } else if self.advance(stage, ProbeStage::Confirm) {
+            // Yield to ready WebKit/GTK sources, then make a fresh renderer
+            // round trip. A navigation requested just before the first reply
+            // may not have reached the UI process when that reply arrives.
+            // Idle turns give queued notifications a chance to run and do
+            // not impose a cross-process ordering guarantee.
+            glib::idle_add_local_once(move || attempt.confirm(document));
+        }
+    }
+
+    fn reject(&self, stage: ProbeStage, reason: &str) {
+        if self.advance(stage, ProbeStage::Finished) {
+            self.finish(reason);
+        }
+    }
+
+    fn confirm(self: &Rc<Self>, document: f64) {
+        if self.authorization.stage.get() != ProbeStage::Confirm {
+            return;
+        }
+        if Instant::now() >= self.authorization.deadline {
+            return self.reject(ProbeStage::Confirm, "timeout");
+        }
+        let (_, view) = match self.current() {
             Ok(current) => current,
-            Err(reason) => return log_sleep(reason),
+            Err(reason) => return self.reject(ProbeStage::Confirm, reason),
+        };
+        let attempt = Rc::clone(self);
+        page_drafts::probe_sleep(&view, &self.cancellable, move |result| {
+            attempt.reply(Some(document), result)
+        });
+    }
+
+    fn commit(&self, scroll: Option<(f64, f64)>) {
+        if !self.advance(ProbeStage::Commit, ProbeStage::Finished) {
+            return;
+        }
+        let (tab, view) = match self.current() {
+            Ok(current) => current,
+            Err(reason) => return self.finish(reason),
         };
         if Instant::now() >= self.authorization.deadline {
-            return log_sleep("timeout");
+            return self.finish("timeout");
         }
-        if tab.sleep_if_restorable(&view, scroll) {
-            log_sleep("slept");
+        let reason = if tab.sleep_if_restorable(&view, scroll) {
+            "slept"
         } else {
-            log_sleep("recovery-unavailable");
-        }
+            "recovery-unavailable"
+        };
+        self.finish(reason);
     }
 }
 
@@ -291,7 +355,7 @@ fn next_to_sleep() {
             candidate,
             authorization: Authorization {
                 deadline: Instant::now() + PROBE_LIMIT,
-                consumed: Cell::new(false),
+                stage: Cell::new(ProbeStage::Observe),
             },
             timer: Cell::new(None),
             cancellable: gio::Cancellable::new(),
@@ -301,7 +365,7 @@ fn next_to_sleep() {
         attempt.timer.set(Some(timer));
         let reply = attempt.clone();
         page_drafts::probe_sleep(&view, &attempt.cancellable, move |result| {
-            reply.reply(result)
+            reply.reply(None, result)
         });
         return;
     }
@@ -552,35 +616,52 @@ mod tests {
     use crate::prefs::SleepPace;
 
     #[test]
-    fn sleep_authorization_rejects_timeout_and_duplicate_replies() {
-        use super::{Authorization, Claim, PROBE_LIMIT};
+    fn sleep_authorization_requires_both_replies_before_one_commit() {
+        use super::{Authorization, Claim, PROBE_LIMIT, ProbeStage::*};
         use std::cell::Cell;
         use std::time::Instant;
 
         let now = Instant::now();
-        let make = || Authorization {
+        let permit = Authorization {
             deadline: now + PROBE_LIMIT,
-            consumed: Cell::new(false),
+            stage: Cell::new(Observe),
         };
-        let replied = make();
-        assert_eq!(replied.claim(now), Claim::Granted);
-        assert_eq!(replied.claim(now), Claim::Consumed);
-        assert_eq!(replied.claim(now + PROBE_LIMIT), Claim::Consumed);
+        assert_eq!(permit.advance(Commit, Finished, now), Claim::Consumed);
+        assert_eq!(permit.advance(Observe, Confirm, now), Claim::Granted);
+        assert_eq!(permit.advance(Observe, Confirm, now), Claim::Consumed);
+        assert_eq!(permit.advance(Confirm, Commit, now), Claim::Granted);
+        assert_eq!(permit.advance(Confirm, Commit, now), Claim::Consumed);
+        assert_eq!(permit.advance(Commit, Finished, now), Claim::Granted);
+        assert_eq!(permit.advance(Commit, Finished, now), Claim::Consumed);
+    }
 
-        let timeout_first = make();
-        assert!(timeout_first.consume());
-        assert_eq!(timeout_first.claim(now + PROBE_LIMIT), Claim::Consumed);
-        assert!(!timeout_first.consume());
+    #[test]
+    fn sleep_authorization_keeps_its_original_deadline_during_confirmation() {
+        use super::{Authorization, Claim, PROBE_LIMIT, ProbeStage::*};
+        use std::cell::Cell;
+        use std::time::Instant;
 
-        let late_reply_before_timer = make();
-        assert_eq!(
-            late_reply_before_timer.claim(now + PROBE_LIMIT),
-            Claim::Expired
-        );
-        assert_eq!(
-            late_reply_before_timer.claim(now + PROBE_LIMIT),
-            Claim::Consumed
-        );
+        let now = Instant::now();
+        for (stage, next) in [(Observe, Confirm), (Confirm, Commit), (Commit, Finished)] {
+            let permit = Authorization {
+                deadline: now + PROBE_LIMIT,
+                stage: Cell::new(stage),
+            };
+            assert_eq!(
+                permit.advance(stage, next, now + PROBE_LIMIT),
+                Claim::Expired
+            );
+            assert!(!permit.consume());
+            assert_eq!(permit.advance(stage, next, now), Claim::Consumed);
+
+            let timed_out = Authorization {
+                deadline: now + PROBE_LIMIT,
+                stage: Cell::new(stage),
+            };
+            assert!(timed_out.consume());
+            assert!(!timed_out.consume());
+            assert_eq!(timed_out.advance(stage, next, now), Claim::Consumed);
+        }
     }
 
     #[test]
