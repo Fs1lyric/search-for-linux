@@ -5,4 +5,8 @@ pkgs.symlinkJoin {
     ++ (with pkgs.gst_all_1; [
       gst-plugins-base gst-plugins-good gst-plugins-bad gst-plugins-ugly gst-libav
     ]);
+  postBuild = ''
+    ln -s ${pkgs.pipewire}/lib/gstreamer-1.0/libgstpipewire.so "$out/lib/gstreamer-1.0/libgstpipewire.so"
+    test -r "$out/lib/gstreamer-1.0/libgstpipewire.so"
+  '';
 }
