@@ -1,0 +1,26 @@
+#!/run/current-system/sw/bin/bash
+set -euo pipefail
+umask 077
+
+bundle=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+real_runtime=${XDG_RUNTIME_DIR:?Wayland session required}
+wayland_socket=${WAYLAND_DISPLAY:?Wayland session required}
+if [[ $wayland_socket != /* ]]; then
+    wayland_socket=$real_runtime/$wayland_socket
+fi
+[[ -S $wayland_socket ]] || { echo "Wayland socket missing: $wayland_socket" >&2; exit 1; }
+
+profile=$bundle/profile
+mkdir -p -- "$profile"
+exec 9>"$profile/run.lock"
+flock -n 9 || { echo "This isolated Search instance is already running." >&2; exit 1; }
+export HOME="$profile/home"
+export XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data"
+export XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state"
+mkdir -p -- "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME"
+export GDK_BACKEND=wayland WAYLAND_DISPLAY="$wayland_socket"
+export DRI_PRIME=pci-0000_00_02_0 LIBVA_DRIVER_NAME=iHD
+export GSETTINGS_BACKEND=keyfile
+unset DISPLAY DBUS_SESSION_BUS_ADDRESS DBUS_STARTER_ADDRESS DBUS_STARTER_BUS_TYPE
+unset SEARCH_PROBE SEARCH_MEASURE WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS
+exec dbus-run-session -- "$bundle/search" "$@"
