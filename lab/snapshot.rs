@@ -129,22 +129,39 @@ fn role(pid: u32) -> &'static str {
         "chromium" | "chrome" => {
             // Read only the trial Chromium and output only a role.
             let Ok(args) = fs::read(format!("/proc/{pid}/cmdline")) else {
-                return "other";
+                return "unknown";
             };
-            let args = args.split(|byte| *byte == 0).collect::<Vec<_>>();
-            let kind = args.iter().find_map(|arg| arg.strip_prefix(b"--type="));
+            let mut fields = args
+                .split(|byte| *byte == 0)
+                .filter(|field| !field.is_empty());
+            let Some(argv0) = fields.next() else {
+                return "unknown";
+            };
+            let mut switches: Vec<_> = fields.collect();
+            if switches.is_empty() {
+                // Linux Chromium's SetProcessTitleFromCommandLine can join argv
+                // with spaces and replace the NUL-separated process title.
+                switches.extend(
+                    argv0
+                        .split(u8::is_ascii_whitespace)
+                        .filter(|word| !word.is_empty())
+                        .skip(1),
+                );
+            }
+            let kind = switches.iter().find_map(|arg| arg.strip_prefix(b"--type="));
             match kind {
                 Some(b"renderer") => "renderer",
                 Some(b"gpu-process") => "gpu",
                 Some(b"utility")
-                    if args.contains(
+                    if switches.contains(
                         &b"--utility-sub-type=network.mojom.NetworkService".as_slice(),
                     ) =>
                 {
                     "network"
                 }
-                None => "browser",
-                _ => "other",
+                Some(b"utility" | b"zygote" | b"broker") => "other",
+                // An absent switch may be a truncated title or the browser.
+                _ => "unknown",
             }
         }
         _ => "other",
