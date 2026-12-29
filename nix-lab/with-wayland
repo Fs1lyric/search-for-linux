@@ -1,0 +1,38 @@
+#!/run/current-system/sw/bin/bash
+set -euo pipefail
+umask 077
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+sway=/nix/store/0v7r0xnk2r375ma8bff233in9i08b810-sway-unwrapped-1.12/bin
+runtime=$(mktemp -d /tmp/search-lab-wayland.XXXXXXXX)
+log=${SEARCH_LAB_SWAY_LOG:-$runtime/sway.log}
+compositor=
+cleanup() {
+    if [[ -n $compositor ]]; then
+        kill "$compositor" 2>/dev/null || true
+        wait "$compositor" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+
+export XDG_RUNTIME_DIR="$runtime" XDG_SESSION_TYPE=wayland
+export WLR_BACKENDS=headless WLR_HEADLESS_OUTPUTS=1 WLR_RENDERER=gles2
+export WLR_RENDER_DRM_DEVICE=/dev/dri/by-path/pci-0000:00:02.0-render
+unset DISPLAY WAYLAND_DISPLAY SWAYSOCK I3SOCK
+env -u DBUS_SESSION_BUS_ADDRESS "$sway/sway" -c "$here/sway-lab.conf" > "$log" 2>&1 &
+compositor=$!
+shopt -s nullglob
+for ((attempt = 0; attempt < 60; attempt++)); do
+    sockets=("$runtime"/wayland-*)
+    for socket in "${sockets[@]}"; do
+        if [[ -S $socket ]]; then
+            export WAYLAND_DISPLAY="$socket"
+            "$@"
+            exit
+        fi
+    done
+    kill -0 "$compositor" 2>/dev/null || break
+    sleep 0.1
+done
+cat -- "$log" >&2
+exit 1

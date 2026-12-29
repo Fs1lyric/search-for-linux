@@ -1,0 +1,12 @@
+# Search lab contracts
+
+Source is Fs1lyric/search-for-linux at 69e4733b9948c8ccf4b44dbbdaa8b68f9b081714. The pinned Cargo lock and release profile control all builds. Build and measure one process tree at a time. Keep the unmodified binary, early preview and optimization artifacts outside Cargo target directories in separate bundles. Launch each with an isolated home, XDG paths and session bus.
+
+## F1
+
+- I exposes `Browser::sleep_view_is_protected(&self, tab: &TabRef, view: &webkit6::WebView) -> bool`. A fresh check covers the active tab, active split, transition pages, visible twins, mapped views and floating video. Ambiguous window ownership keeps the view awake. It must observe only built views.
+- L owns the pending queue and one-use authorization. The ticket holds weak view and tab references, an absolute monotonic deadline, the touch marker, and the document generation supplied by R. L revalidates before calling R on GTK's main thread. Reuse browser membership and current settings. Timeouts invalidate before advancing. A newer round cannot overlap an older in-flight attempt.
+- L's document probe supplies an optional pair of finite scroll coordinates. Manual scroll restoration leaves the page in charge. Errors, drafts, protected interaction and uninspectable state defer sleep. Reuse existing draft notifications, including iframe registrations, without clearing another document's registrations on a late callback.
+- R exposes `Tab::sleep_generation(&self) -> u64` and `Tab::sleep_if_restorable(&self, view: &webkit6::WebView, scroll: Option<(f64, f64)>) -> bool`. The latter serializes a bounded state and retires the view only if it can safely restore the current history item. Keep tabs awake on unsafe or unknown history, incomplete recovery state or exhausted budget. Retain at most 512 KiB per tab and 8 MiB process-wide. Clear the retained state on invalidation, successful return or close.
+- I exposes `browser::retire_sleep_view(view: webkit6::WebView)` for release on the GTK idle path after separation from its parent, without terminating a possibly shared process. Other callers keep their current retirement contract.
+- Review the one-use boundary, view and document identity, GET history, content and interactions on return, and absence of profile crossovers. Release an isolated F1 preview after real Wayland browsing smoke passes. Continue on the private integration branch independently.
