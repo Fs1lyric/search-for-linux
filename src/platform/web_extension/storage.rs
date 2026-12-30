@@ -72,6 +72,60 @@ fn file(id: &str, area: Area) -> PathBuf {
     folder(id).join(format!("{}.json", area.name()))
 }
 
+/// Access controls are extension preferences, separate from stored values.
+/// An unreadable or malformed preference must not silently reopen an area.
+pub fn read_access_levels(id: &str) -> Result<HashMap<Area, bool>, String> {
+    let path = folder(id).join("access-levels.json");
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(e) => return Err(e.to_string()),
+    };
+    let values: HashMap<String, bool> = serde_json::from_slice(&data).map_err(|e| e.to_string())?;
+    values
+        .into_iter()
+        .map(|(name, open)| {
+            Area::named(&name)
+                .map(|area| (area, open))
+                .ok_or_else(|| format!("Unknown storage area: {name}"))
+        })
+        .collect()
+}
+
+/// Commit before acknowledging the API call, including on process restart.
+pub fn write_access_levels(id: &str, levels: &HashMap<Area, bool>) -> Result<(), String> {
+    use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let dir = folder(id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let values: HashMap<&str, bool> = levels
+        .iter()
+        .map(|(area, open)| (area.name(), *open))
+        .collect();
+    let bytes = serde_json::to_vec(&values).map_err(|e| e.to_string())?;
+    let temp = dir.join(format!(
+        ".access-levels.{}.{}.tmp",
+        std::process::id(),
+        SERIAL.fetch_add(1, Ordering::Relaxed)
+    ));
+    let result = (|| -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        std::fs::rename(&temp, dir.join("access-levels.json"))?;
+        std::fs::File::open(&dir)?.sync_all()?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result.map_err(|e| e.to_string())
+}
+
 fn load(id: &str, area: Area) -> Map<String, Value> {
     if !area.on_disk() {
         return Map::new();
