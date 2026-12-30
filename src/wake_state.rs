@@ -13,6 +13,7 @@ enum WakeLoad {
     AwaitingStart,
     Started,
     Committed,
+    Failed,
 }
 
 /// A suspended tab's WebKit history, kept only in memory and bound to the
@@ -95,6 +96,22 @@ impl WakeState {
             .filter(|item| item.uri().as_deref() == Some(self.uri.as_str()))
     }
 
+    /// Retry the restored GET history item instead of reloading the blank view.
+    pub(super) fn retry_item(
+        &mut self,
+        view: &webkit6::WebView,
+    ) -> Option<webkit6::BackForwardListItem> {
+        if !matches!(self.load, WakeLoad::Failed) {
+            return None;
+        }
+        let item = view
+            .back_forward_list()?
+            .current_item()
+            .filter(|item| item.uri().as_deref() == Some(self.uri.as_str()))?;
+        self.load = WakeLoad::AwaitingStart;
+        Some(item)
+    }
+
     pub(super) fn load_changed(
         &mut self,
         view: &webkit6::WebView,
@@ -111,6 +128,10 @@ impl WakeState {
                 if view.uri().as_deref() == Some(self.uri.as_str()) =>
             {
                 self.load = WakeLoad::Committed;
+                false
+            }
+            (webkit6::LoadEvent::Finished, WakeLoad::Started | WakeLoad::Committed) if failed => {
+                self.load = WakeLoad::Failed;
                 false
             }
             (webkit6::LoadEvent::Finished, WakeLoad::Committed) => {

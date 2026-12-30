@@ -1547,7 +1547,16 @@ impl Tab {
     /// starts (#861).
     pub fn reload(&self) {
         if let Some(view) = self.built() {
-            view.reload();
+            let retry = self
+                .wake_state
+                .borrow_mut()
+                .as_mut()
+                .and_then(|state| state.retry_item(&view));
+            if let Some(item) = retry {
+                view.go_to_back_forward_list_item(&item);
+            } else {
+                view.reload();
+            }
         }
     }
 
