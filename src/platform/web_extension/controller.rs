@@ -89,7 +89,7 @@ struct Attached {
 
 /// Where an API call's answer goes: a page's reply, or a dropped one.
 pub enum Reply {
-    Script(webkit6::ScriptMessageReply),
+    Script(webkit6::ScriptMessageReply, javascriptcore::Context),
     /// A call made from Rust (a test, or the browser's own side).
     Watcher(Box<dyn FnOnce(Result<serde_json::Value, String>)>),
 }
@@ -97,12 +97,9 @@ pub enum Reply {
 impl Reply {
     pub fn value(self, value: serde_json::Value) {
         match self {
-            Reply::Script(reply) => {
-                let text = value.to_string();
-                match jsonish(&text) {
-                    Some(v) => reply.return_value(&v),
-                    None => reply.return_error_message("The answer couldn't be read"),
-                }
+            Reply::Script(reply, context) => {
+                let result = javascriptcore::Value::from_json(&context, &value.to_string());
+                reply.return_value(&result);
             }
             Reply::Watcher(f) => f(Ok(value)),
         }
@@ -110,16 +107,10 @@ impl Reply {
 
     pub fn error(self, message: &str) {
         match self {
-            Reply::Script(reply) => reply.return_error_message(message),
+            Reply::Script(reply, _) => reply.return_error_message(message),
             Reply::Watcher(f) => f(Err(message.to_string())),
         }
     }
-}
-
-/// A JSON text as a JavaScriptCore value, through the shared context.
-fn jsonish(text: &str) -> Option<javascriptcore::Value> {
-    let ctx = javascriptcore::Context::new();
-    Some(javascriptcore::Value::from_json(&ctx, text))
 }
 
 thread_local! {
@@ -244,6 +235,7 @@ impl Controller {
                         response.set_status(200, None);
                         response.set_content_type(&kind);
                         let headers = soup::MessageHeaders::new(soup::MessageHeadersType::Response);
+                        headers.append("Content-Type", &kind);
                         headers.append("Access-Control-Allow-Origin", "*");
                         headers.append("X-Content-Type-Options", "nosniff");
                         response.set_http_headers(headers);
@@ -341,10 +333,19 @@ impl Controller {
         manager.connect_script_message_with_reply_received(
             Some(CHANNEL),
             |manager, value: &javascriptcore::Value, reply: &webkit6::ScriptMessageReply| {
+                let Some(context) = value.context() else {
+                    reply.return_error_message("The extension message has no JavaScript context");
+                    return true;
+                };
                 let text = value.to_json(0).map(|s| s.to_string()).unwrap_or_default();
                 let me = shared();
                 let owner = me.owner_of(manager);
-                me.called(&text, owner, Reply::Script(reply.clone()));
+                if matches!(owner, Owner::None) {
+                    reply.return_error_message("That extension page has closed");
+                    return true;
+                }
+                // WebKit serializes the reply in the context it used for the message.
+                me.called(&text, owner, Reply::Script(reply.clone(), context));
                 true
             },
         );

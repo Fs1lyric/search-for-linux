@@ -53,8 +53,7 @@ if (!root.__searchExtensionRuntime) {
             return false;
           }
         })(),
-      })
-      .then((answer) => (answer && typeof answer === "object" && "value" in answer ? answer.value : answer));
+      });
   };
 
   // Chrome's shape: every call takes an optional callback as its last
