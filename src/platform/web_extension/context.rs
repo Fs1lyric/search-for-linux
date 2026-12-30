@@ -310,6 +310,7 @@ impl Context {
     }
 
     pub fn forget_page(&self, view: &webkit6::WebView) {
+        super::controller::shared().detach_page(view);
         self.pages.borrow_mut().retain(|p| p.view != *view);
     }
 

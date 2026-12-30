@@ -497,8 +497,8 @@ pub fn open_page(context: &Rc<Context>, kind: &'static str, path: &str) -> webki
         let Some(context) = controller::shared().context(&id) else {
             return;
         };
+        context.forget_page(view);
         if kind == "background" {
-            context.forget_page(view);
             let c = context.clone();
             gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(1), move || {
                 if c.is_loaded.get() && c.background_page().is_none() {
