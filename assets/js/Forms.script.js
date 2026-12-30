@@ -824,6 +824,7 @@
     if (lastTyped && lastTyped.isConnected && lastTyped !== both.pass) both = pair(lastTyped) || both;
     if (!both.pass.value || !touched.has(both.pass)) return;
     offered = Date.now();
+    watchSettlement();
     window.webkit.messageHandlers.officeForms.postMessage({
       kind: 'submit',
       user: both.user ? both.user.value : '',
@@ -847,41 +848,42 @@
     }
   }, true);
 
-  var told = false;
-  function tell() {
-    if (framed || told || !pair()) return;
-    told = true;
-    window.webkit.messageHandlers.officeForms.postMessage({ kind: 'form' });
-  }
-  if (document.readyState === 'complete') { tell(); }
-  else { window.addEventListener('load', tell); }
-  // A form the page builds for itself, a moment after it loads — or the
-  // password step of a sign-in that asks for the name first.
-  setTimeout(tell, 700);
-  setTimeout(tell, 2200);
-  // The boxes going away without a new page — a sign-in done in place —
-  // is the other way a sign-in shows it took.
-  //
-  // Looked at a quarter of a second after the page changes, not at every
-  // change: a chat writing out its answer changes the page on every word,
-  // and looking for the boxes each time — through the whole page — made
-  // a long conversation slower with every word it wrote (3,000 words:
-  // 0.3 s without this, up to 3.7 s with it, and climbing).
-  var settling = null, looking = null;
-  function look() {
-    looking = null;
-    if (!told) { tell(); return; }
-    if (pair()) return;
-    told = false;
+  // A sign-in completed in place when its password form goes away.
+  // Look for that change only while a submission can still be saved.
+  var settlementObserver = null, settlementExpiry = null;
+  var settling = null, looking = null, hadForm = false;
+  function stopSettlement() {
+    if (settlementObserver) settlementObserver.disconnect();
+    settlementObserver = null;
+    clearTimeout(settlementExpiry);
+    clearTimeout(looking);
     clearTimeout(settling);
+    looking = settling = null;
+  }
+  function lookForSettlement() {
+    looking = null;
+    if (pair()) {
+      hadForm = true;
+      return;
+    }
+    if (!hadForm || settling !== null) return;
     settling = setTimeout(function () {
+      settling = null;
       if (pair()) return;
+      hadForm = false;
       window.webkit.messageHandlers.officeForms.postMessage({ kind: 'settled' });
     }, 400);
   }
-  if (!framed) new MutationObserver(function () {
-    if (!looking) looking = setTimeout(look, 250);
-  }).observe(document.documentElement, { childList: true, subtree: true });
+  function watchSettlement() {
+    stopSettlement();
+    hadForm = true;
+    settlementObserver = new MutationObserver(function () {
+      if (looking === null) looking = setTimeout(lookForSettlement, 250);
+    });
+    settlementObserver.observe(document.documentElement, { childList: true, subtree: true });
+    settlementExpiry = setTimeout(stopSettlement, 45000);
+    looking = setTimeout(lookForSettlement, 250);
+  }
 
   // Whether the caret is somewhere on the page that takes typing.
   //
