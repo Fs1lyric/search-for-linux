@@ -12,6 +12,7 @@
 
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -289,6 +290,37 @@ fn disk_queue() -> &'static Mutex<Sender<Job>> {
     })
 }
 
+fn write_current(file: &Path, turn: u64, data: &[u8], durable: bool) -> io::Result<()> {
+    let folder = file.parent().unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(folder)?;
+    let name = file.file_name().unwrap_or_default().to_string_lossy();
+    let aside = folder.join(format!(".{name}.{}.{turn}.writing", std::process::id()));
+    let mut writer = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&aside)?;
+    let result: io::Result<bool> = (|| {
+        writer.write_all(data)?;
+        if durable {
+            writer.sync_all()?;
+        }
+        drop(writer);
+        let state = disk_state().lock().unwrap();
+        if state.newest.get(file) != Some(&turn) {
+            return Ok(false);
+        }
+        std::fs::rename(&aside, file)?;
+        Ok(true)
+    })();
+    if !matches!(result, Ok(true)) {
+        let _ = std::fs::remove_file(&aside);
+    }
+    if result? && durable {
+        std::fs::File::open(folder)?.sync_all()?;
+    }
+    Ok(())
+}
+
 impl Disk {
     /// `encode` runs where the write does. `now` writes on the calling thread.
     pub fn write(
@@ -309,22 +341,9 @@ impl Disk {
                 return;
             }
             let Some(data) = encode() else { return };
-            let folder = file.parent().map(Path::to_path_buf).unwrap_or_default();
-            let name = file
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let aside = folder.join(format!(".{name}.{turn}.writing"));
-            let _ = std::fs::create_dir_all(&folder);
-            if std::fs::write(&aside, &data).is_err() {
-                return;
+            if let Err(error) = write_current(&file, turn, &data, now) {
+                eprintln!("Search could not save {}: {error}", file.display());
             }
-            let s = disk_state().lock().unwrap();
-            if s.newest.get(&file) == Some(&turn) && std::fs::rename(&aside, &file).is_ok() {
-                return;
-            }
-            drop(s);
-            let _ = std::fs::remove_file(&aside);
         };
         if now {
             put();
