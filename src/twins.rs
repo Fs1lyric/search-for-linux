@@ -581,7 +581,7 @@ impl Browser {
                 tab.discard();
             }
             let shape = self.shape();
-            self.write_row(space, &shape, false);
+            self.write_row(space, shape, false);
             if done.fresh {
                 self.twins_soon();
             }
@@ -650,7 +650,7 @@ impl Browser {
                     .then(|| to_records(&done.groups)),
                 splits,
             };
-            self.write_row(space, &shape, false);
+            self.write_row(space, shape, false);
             if done.fresh {
                 self.twins_soon();
             }
