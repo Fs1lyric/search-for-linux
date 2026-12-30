@@ -1118,7 +1118,7 @@ impl Browser {
         saved.tabs.retain(|e| e.lifted.as_deref() != Some(id));
         // Not there, as in a space deleted since: nothing to write.
         if saved.tabs.len() < count {
-            self.write_row(from, &saved, true);
+            self.write_row(from, saved, true);
         }
     }
 
@@ -2438,7 +2438,7 @@ impl Browser {
         }
         self.write_pins();
         let space = self.space.borrow().clone();
-        self.write_row(&space, &self.shape(), true);
+        self.write_row(&space, self.shape(), true);
         self.twins_soon();
     }
 
@@ -2457,7 +2457,7 @@ impl Browser {
             if let Some(b) = me.upgrade() {
                 b.saving.set(false);
                 let space = b.space.borrow().clone();
-                b.write_row(&space, &b.shape(), false);
+                b.write_row(&space, b.shape(), false);
             }
         });
     }
@@ -2479,13 +2479,13 @@ impl Browser {
     }
 
     /// Browser.writeRow.
-    pub fn write_row(&self, space: &str, shape: &Shape, now: bool) {
+    pub fn write_row(&self, space: &str, shape: Shape, now: bool) {
         if self.uses_files.get() {
             session::write(now, space, shape);
         } else {
             self.rows
                 .borrow_mut()
-                .insert(space.to_string(), shape.clone());
+                .insert(space.to_string(), shape);
         }
     }
 
@@ -2521,7 +2521,7 @@ impl Browser {
         }
         for space in spaces {
             let row = rows.get(&space).cloned().unwrap_or_else(empty_row);
-            session::write(true, &space, &row);
+            session::write(true, &space, row);
         }
         self.rows.borrow_mut().clear();
     }
