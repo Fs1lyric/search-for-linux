@@ -26,14 +26,17 @@ function (config) {
   var KEEP = 'data-office-dusk';
   var pictures = 'img, video, picture, canvas, embed, object, iframe, [style*="url("], [' + KEEP + ']';
   var turned = '@media screen {'
-    + 'html { filter: invert(1) hue-rotate(180deg) contrast(.85) !important; color-scheme: light !important; }'
+    // Keep the root's filter layer ready while the fallback is applied.
+    + 'html { will-change: filter !important; filter: invert(1) hue-rotate(180deg) contrast(.85) !important; color-scheme: light !important; }'
     + ':is(' + pictures + '):not(:is(' + pictures + ') *) { filter: contrast(1.1765) hue-rotate(180deg) invert(1) !important; }'
+    + 'html:has(:fullscreen) { will-change: auto !important; }'
     + 'html:has(:fullscreen), html:has(:fullscreen) :is(' + pictures + ') { filter: none !important; }'
     + '}';
   var sheet = new CSSStyleSheet();
-  // The page in its own colours, made dark: null where the browser
-  // can't, or where it is kept to the filter by hand.
-  var paint = config.mode === 'filter' ? null : (/*COLOURS*/)(doc, [sheet]), gaveUp = null;
+  // A native-dark page and a frame that never needs darkening do not
+  // need the colour engine or its stylesheets.
+  var makePaint = config.mode === 'filter' ? null : (/*COLOURS*/);
+  var paint = null, gaveUp = null;
   // Whether the filter is what shows now: until the colours are ready,
   // and on its own without them.
   var filtering = false, written = '';
@@ -64,6 +67,10 @@ function (config) {
   var apply = function () {
     var was = shown;
     shown = wanted();
+    if (shown && makePaint && !paint) {
+      paint = makePaint(doc, [sheet]);
+      if (!paint) useFilter();
+    }
     // The colours gave up on a page whose styles never settle (see
     // DuskColours): it is the filter's from here on, as where the browser
     // can't do colours. Turned over, a site's own dark look comes out
@@ -71,8 +78,7 @@ function (config) {
     if (paint && paint.over()) {
       gaveUp = paint.stats();
       paint = null;
-      watchTheme(root);
-      soon();
+      useFilter();
     }
     // The colours once they are ready; the filter before, from the first
     // frame, so the page is never seen white while they are made. Both
@@ -324,11 +330,21 @@ function (config) {
     var walker = doc.createTreeWalker(top, NodeFilter.SHOW_ELEMENT, { acceptNode: look });
     while (walker.nextNode()) {}
   };
+  // Hidden tabs have no frame to colour. Keep existing styles and catch
+  // up once on return instead of walking a background document repeatedly.
+  var backgroundDirty = false;
+  var deferVisualWork = function () {
+    if (!doc.hidden || doc.pictureInPictureElement || doc.fullscreenElement) return false;
+    backgroundDirty = true;
+    return true;
+  };
+
   // The whole page, while it is darkened: when it first has its look,
   // at its load, and a moment after for what came late. Then only
   // what is added, as it is added, before it is drawn.
   var passes = 0, spent = 0, scanned = false, scannedFor = null;
   var everything = function () {
+    if (deferVisualWork()) return;
     var t = performance.now();
     scan(doc.body);
     settle();
@@ -343,6 +359,7 @@ function (config) {
   // style is worked out once for everything added.
   var arrived = [], gathering = false;
   var gather = function (node) {
+    if (deferVisualWork()) return;
     arrived.push(node);
     if (gathering) return;
     gathering = true;
@@ -354,7 +371,7 @@ function (config) {
       gathering = false;
       var batch = arrived;
       arrived = [];
-      if (!shown || !scanned) return;
+      if (!shown || !scanned || deferVisualWork()) return;
       var t = performance.now();
       batch.forEach(function (n) {
         if (n.nodeType !== 1 || !n.isConnected) return;
@@ -416,7 +433,7 @@ function (config) {
   // opened behind this one is already right when you go to it.
   var waiting = false, watchedBody = null, themed = false;
   var soon = function () {
-    if (waiting) return;
+    if (waiting || deferVisualWork()) return;
     waiting = true;
     var frame = 0, timer = 0;
     var go = function () {
@@ -430,8 +447,9 @@ function (config) {
   };
   var step = function () {
     waiting = false;
+    if (deferVisualWork()) return;
     if (!ready()) { soon(); return; }
-    if (doc.body !== watchedBody && !paint) {
+    if (doc.body !== watchedBody && !makePaint) {
       watchedBody = doc.body;
       watchTheme(watchedBody);
     }
@@ -464,9 +482,14 @@ function (config) {
   var watchTheme = function (el) {
     themes.observe(el, { attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'data-theme', 'data-color-mode', 'data-mode'] });
   };
+  var useFilter = function () {
+    makePaint = null;
+    watchTheme(root);
+    soon();
+  };
   // Only the filter needs it: turned over, a site's own dark look comes
   // out light.
-  if (!paint) watchTheme(root);
+  if (!makePaint) watchTheme(root);
   // And a page that draws itself after it loads, as an app does: its
   // look is only there once it has drawn. Watched until a few seconds
   // after the load, when it has.
@@ -479,6 +502,13 @@ function (config) {
   // A page whose load never comes (a stream, a request left hanging).
   setTimeout(function () { growing.disconnect(); }, 15000);
   doc.addEventListener('DOMContentLoaded', soon);
+  doc.addEventListener('visibilitychange', function () {
+    if (doc.hidden || !backgroundDirty) return;
+    backgroundDirty = false;
+    watchKept();
+    if (shown) everything();
+    soon();
+  });
   // A change of look or of settings is taken at once, frame or no frame:
   // a tab in the background gets none until it is shown, and should be
   // right when it is. The measuring after can wait for one.
