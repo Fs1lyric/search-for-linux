@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Search sleep and wake fixture</title>
+<style>
+  body { font: 18px system-ui; margin: 0 auto; max-width: 42rem; padding: 1rem; }
+  section { min-height: 720px; border-top: 1px solid; }
+  nav { position: sticky; top: 0; padding: 1rem; background: Canvas; color: CanvasText; }
+</style>
+<nav aria-label="Test controls">
+  <a href="#middle">Jump to middle</a>
+  <a href="wake.html?history=2#middle">Navigate to second entry</a>
+  <button type="button" id="activate">Set response</button>
+  <output id="response" aria-live="polite">Ready</output>
+</nav>
+<main>
+  <h1>Search sleep and wake fixture</h1>
+  <section id="start"><h2>Start</h2><p>First fixed scroll marker.</p></section>
+  <section id="middle"><h2>Middle</h2><p>Second fixed scroll marker.</p></section>
+  <section id="end"><h2>End</h2><p>Third fixed scroll marker.</p></section>
+</main>
+<script>
+  document.getElementById("activate").addEventListener("click", () => {
+    document.getElementById("response").value = "Response received";
+  });
+</script>
+</html>

@@ -47,7 +47,21 @@
   // speaker can't tell. The same videos Isolate.on looks through.
   if (window.top !== window) return;
   var playing = false;
+  var observedVideos = new WeakSet();
+  function detachedPlayback(e) {
+    // A queued media event on a removed player does not reach the document.
+    if (e.isTrusted && !document.contains(e.currentTarget)) playback();
+  }
   function playback(e) {
+    if (e && e.isTrusted && (e.type === 'play' || e.type === 'playing')) {
+      var video = e.target;
+      if (video.localName === 'video' && !observedVideos.has(video)) {
+        observedVideos.add(video);
+        ['pause', 'ended', 'emptied'].forEach(function (name) {
+          video.addEventListener(name, detachedPlayback);
+        });
+      }
+    }
     // WebKit pausing a silent video as its page goes out of sight is no
     // stop: it floats all the same (see Isolate.watch), and is read
     // again once the page can be seen.
