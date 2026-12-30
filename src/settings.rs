@@ -302,6 +302,12 @@ pub fn segmented_of(id: &str) -> Option<SegmentedRow> {
                 .collect();
             pick(&all, prefs::with(|p| p.address_width()).raw(), false, None)
         }
+        "tabs.sleep" if !crate::sleep::TAB_SUSPENSION_AVAILABLE => pick(
+            &[("off", "Off")],
+            "off",
+            true,
+            Some("Tab suspension is temporarily disabled to protect unsaved page data.".into()),
+        ),
         "tabs.sleep" => {
             let (on, pace) = prefs::with(|p| (p.sleeps_tabs(), p.sleep_pace()));
             let mut all = vec![("never", "Never")];
@@ -1305,7 +1311,11 @@ mod tests {
                 .unwrap_or_default()
         };
         assert_eq!(titles("address.width"), ["Small", "Medium"]);
-        assert_eq!(titles("tabs.sleep"), ["Never", "Later", "Normal", "Sooner"]);
+        if crate::sleep::TAB_SUSPENSION_AVAILABLE {
+            assert_eq!(titles("tabs.sleep"), ["Never", "Later", "Normal", "Sooner"]);
+        } else {
+            assert_eq!(titles("tabs.sleep"), ["Off"]);
+        }
         assert_eq!(
             titles("float.own"),
             ["Never", "Switching tabs", "Tabs or apps"]
@@ -1314,21 +1324,27 @@ mod tests {
         assert!(super::segmented_of("float.own").unwrap().wide);
         assert!(!super::segmented_of("address.width").unwrap().wide);
 
-        super::set_segmented("tabs.sleep", "never");
-        assert!(!crate::prefs::with(|p| p.sleeps_tabs()));
-        assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 0);
-        super::set_segmented("tabs.sleep", "sooner");
-        assert!(crate::prefs::with(|p| p.sleeps_tabs()));
-        assert_eq!(
-            crate::prefs::with(|p| p.sleep_pace()),
-            crate::prefs::SleepPace::Sooner
-        );
-        assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 3);
-        assert_eq!(
-            super::segmented_of("tabs.sleep").unwrap().note.as_deref(),
-            Some("After ten minutes away, a tab rests and wakes when you go back to it.")
-        );
-        super::set_segmented("tabs.sleep", "normal");
+        if crate::sleep::TAB_SUSPENSION_AVAILABLE {
+            super::set_segmented("tabs.sleep", "never");
+            assert!(!crate::prefs::with(|p| p.sleeps_tabs()));
+            assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 0);
+            super::set_segmented("tabs.sleep", "sooner");
+            assert!(crate::prefs::with(|p| p.sleeps_tabs()));
+            assert_eq!(
+                crate::prefs::with(|p| p.sleep_pace()),
+                crate::prefs::SleepPace::Sooner
+            );
+            assert_eq!(super::segmented_of("tabs.sleep").unwrap().now, 3);
+            assert_eq!(
+                super::segmented_of("tabs.sleep").unwrap().note.as_deref(),
+                Some("After ten minutes away, a tab rests and wakes when you go back to it.")
+            );
+            super::set_segmented("tabs.sleep", "normal");
+        } else {
+            super::set_segmented("tabs.sleep", "sooner");
+            let row = super::segmented_of("tabs.sleep").unwrap();
+            assert_eq!(row.options[row.now].0, "off");
+        }
 
         super::set_segmented("float.own", "tabsOrApps");
         assert_eq!(super::float_own(), super::FloatOwn::TabsOrApps);

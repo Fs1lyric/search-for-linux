@@ -15,6 +15,9 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 use webkit6::prelude::*;
 
+// Retiring a WebView can lose page state that the draft probe cannot observe.
+pub(crate) const TAB_SUSPENSION_AVAILABLE: bool = false;
+
 impl SleepPace {
     /// How long a tab is left before it sleeps.
     pub fn wait(self) -> f64 {
@@ -158,7 +161,7 @@ impl Candidate {
         if activity != self.activity || crate::session::now() - activity < wait {
             return Err("recent-activity");
         }
-        if !prefs::with(|p| p.sleeps_tabs()) {
+        if !TAB_SUSPENSION_AVAILABLE || !prefs::with(|p| p.sleeps_tabs()) {
             return Err("sleep-disabled");
         }
         if let Some(reason) = browser.sleep_blocker(&tab, &view) {
@@ -480,7 +483,7 @@ impl Browser {
     }
 
     pub fn sleep_idle_within(&self, within: Option<f64>) {
-        if !prefs::with(|p| p.sleeps_tabs()) {
+        if !TAB_SUSPENSION_AVAILABLE || !prefs::with(|p| p.sleeps_tabs()) {
             return;
         }
         let owner = self.me();
@@ -598,12 +601,14 @@ impl Browser {
             let Some(b) = me.upgrade() else {
                 return gtk::glib::ControlFlow::Break;
             };
-            match squeeze() {
-                // Upstream's handler: critical takes every idle tab now,
-                // a warning those left alone five minutes.
-                Squeeze::Critical => b.sleep_idle_within(Some(0.0)),
-                Squeeze::Warning => b.sleep_idle_within(Some(5.0 * 60.0)),
-                Squeeze::None => b.sleep_idle(),
+            if TAB_SUSPENSION_AVAILABLE {
+                match squeeze() {
+                    // Upstream's handler: critical takes every idle tab now,
+                    // a warning those left alone five minutes.
+                    Squeeze::Critical => b.sleep_idle_within(Some(0.0)),
+                    Squeeze::Warning => b.sleep_idle_within(Some(5.0 * 60.0)),
+                    Squeeze::None => b.sleep_idle(),
+                }
             }
             b.close_left_alone();
             gtk::glib::ControlFlow::Continue
