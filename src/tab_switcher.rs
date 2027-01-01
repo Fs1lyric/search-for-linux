@@ -64,6 +64,7 @@ pub struct TabSwitcher {
     pub partners: HashMap<String, String>,
     /// Pictures of the tabs, as they were when left: (address, picture).
     previews: HashMap<String, (String, gtk::gdk::Texture)>,
+    preview_tasks: HashMap<String, gtk::gio::Cancellable>,
 }
 
 impl TabSwitcher {
@@ -117,6 +118,14 @@ impl TabSwitcher {
         self.used.insert(0, id.to_string());
         let kept: Vec<String> = self.recent.iter().take(10).cloned().collect();
         self.previews.retain(|k, _| kept.contains(k));
+        self.preview_tasks.retain(|k, task| {
+            if kept.contains(k) {
+                true
+            } else {
+                task.cancel();
+                false
+            }
+        });
     }
 
     /// A link opened behind the page: it is in the grid's order from now on.
@@ -305,6 +314,10 @@ impl TabSwitcher {
 
     /// A card's tab closed while the switcher is up.
     pub fn remove(&mut self, id: &str) {
+        self.previews.remove(id);
+        if let Some(task) = self.preview_tasks.remove(id) {
+            task.cancel();
+        }
         if !self.active() {
             return;
         }
@@ -348,6 +361,9 @@ impl TabSwitcher {
         self.recent.clear();
         self.used.clear();
         self.previews.clear();
+        for (_, task) in self.preview_tasks.drain() {
+            task.cancel();
+        }
     }
 
     pub fn preview(&self, id: &str, address: Option<&str>) -> Option<gtk::gdk::Texture> {
@@ -831,30 +847,100 @@ pub fn picture(browser: &BrowserRef, tab: &crate::tab::TabRef) {
     let Some(address) = tab.address() else { return };
     let b = std::rc::Rc::downgrade(browser);
     let id = tab.id.clone();
+    let task = gtk::gio::Cancellable::new();
+    let previous = browser.switcher.borrow_mut().preview_tasks.insert(id.clone(), task.clone());
+    if let Some(previous) = previous {
+        previous.cancel();
+    }
+    let job = task.clone();
     webkit6::prelude::WebViewExt::snapshot(
         &view,
         webkit6::SnapshotRegion::Visible,
         webkit6::SnapshotOptions::NONE,
-        gtk::gio::Cancellable::NONE,
-        move |r| {
-            let (Some(b), Ok(t)) = (b.upgrade(), r) else {
-                return;
-            };
-            // At a card's width (Tab.preview(width: 180)).
-            let Some(t) = scaled(&t, 160) else { return };
-            b.switcher.borrow_mut().cache_preview(&id, &address, t);
+        Some(&task),
+        move |result| {
+            gtk::glib::spawn_future_local(async move {
+                let pixels = match result {
+                    Ok(texture) if !job.is_cancelled() => {
+                        let worker_job = job.clone();
+                        let source = PreviewPixels::download(&texture);
+                        gtk::gio::spawn_blocking(move || {
+                            let source = source?;
+                            if worker_job.is_cancelled() {
+                                return None;
+                            }
+                            let width = 160;
+                            let height = (f64::from(source.height) * f64::from(width)
+                                / f64::from(source.width)).round().max(1.0) as i32;
+                            let small = source.scaled(width, height)?;
+                            Some(PreviewPixels {
+                                width,
+                                height,
+                                stride: small.rowstride(),
+                                bytes: small.read_pixel_bytes(),
+                            })
+                        }).await.ok().flatten()
+                    }
+                    _ => None,
+                };
+                let Some(browser) = b.upgrade() else { return };
+                let mut switcher = browser.switcher.borrow_mut();
+                if switcher.preview_tasks.get(&id) != Some(&job) {
+                    return;
+                }
+                switcher.preview_tasks.remove(&id);
+                if let Some(pixels) = pixels
+                    && browser.tab(&id).and_then(|tab| tab.address()).as_ref() == Some(&address)
+                {
+                    let texture = gtk::gdk::MemoryTexture::new(
+                        pixels.width, pixels.height, gtk::gdk::MemoryFormat::R8g8b8a8,
+                        &pixels.bytes, pixels.stride as usize,
+                    );
+                    switcher.cache_preview(&id, &address, texture.upcast());
+                }
+            });
         },
     );
 }
 
-/// A picture made `width` wide, its height in proportion.
-fn scaled(t: &gtk::gdk::Texture, width: i32) -> Option<gtk::gdk::Texture> {
-    use gtk::gdk_pixbuf::Pixbuf;
-    let png = t.save_to_png_bytes();
-    let stream = gtk::gio::MemoryInputStream::from_bytes(&png);
-    let pix = Pixbuf::from_stream(&stream, gtk::gio::Cancellable::NONE).ok()?;
-    let h = (pix.height() as f64 * width as f64 / pix.width().max(1) as f64).round() as i32;
-    let small = pix.scale_simple(width, h.max(1), gtk::gdk_pixbuf::InterpType::Bilinear)?;
+pub(crate) fn scale_texture(
+    t: &gtk::gdk::Texture,
+    width: i32,
+    height: i32,
+) -> Option<gtk::gdk::Texture> {
+    let small = PreviewPixels::download(t)?.scaled(width, height)?;
     #[allow(deprecated)]
     Some(gtk::gdk::Texture::for_pixbuf(&small))
+}
+
+struct PreviewPixels {
+    bytes: gtk::glib::Bytes,
+    width: i32,
+    height: i32,
+    stride: i32,
+}
+
+impl PreviewPixels {
+    fn download(texture: &gtk::gdk::Texture) -> Option<Self> {
+        use gtk::gdk::{MemoryFormat, TextureDownloader};
+
+        let mut downloader = TextureDownloader::new(texture);
+        downloader.set_format(MemoryFormat::R8g8b8a8);
+        let (bytes, stride) = downloader.download_bytes();
+        Some(Self {
+            bytes,
+            width: texture.width(),
+            height: texture.height(),
+            stride: i32::try_from(stride).ok()?,
+        })
+    }
+
+    fn scaled(&self, width: i32, height: i32) -> Option<gtk::gdk_pixbuf::Pixbuf> {
+        use gtk::gdk_pixbuf::{Colorspace, InterpType, Pixbuf};
+
+        let pixbuf = Pixbuf::from_bytes(
+            &self.bytes, Colorspace::Rgb, true, 8, self.width, self.height, self.stride,
+        );
+        pixbuf.scale_simple(width, height, InterpType::Bilinear)
+    }
 }
