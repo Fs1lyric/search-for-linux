@@ -31,6 +31,7 @@
 use crate::bookmarks::{self, Bookmark, Bookmarks};
 use crate::browser::{Browser, BrowserRef, Event};
 use gtk::prelude::*;
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 /// The bar's height, the space between two on it, and the air at its ends.
@@ -222,29 +223,39 @@ pub fn bar(browser: &BrowserRef) -> gtk::Widget {
             }
             let roots = bookmarks::with(|m| m.roots.clone());
             let icons_only = crate::prefs::with(|p| p.bookmarks_icons_only());
-            // Each one is measured before the row is filled, so only what
-            // fits is built: upstream lays every one out and fades the rest.
-            let items: Vec<(Bookmark, gtk::Widget)> = roots
-                .iter()
-                .map(|n| (n.clone(), item(browser, n, icons_only)))
-                .collect();
-            let widths: Vec<f64> = items
-                .iter()
-                .map(|(_, w)| w.measure(gtk::Orientation::Horizontal, -1).1 as f64)
-                .collect();
-            let room = root.width();
-            let holds = if room > 0 {
-                fit(&widths, room as f64)
-            } else {
-                items.len()
-            };
-            for (_, widget) in items.iter().take(holds) {
+            let available = f64::from(root.width());
+            if available <= 0.0 {
+                // The first frame-clock allocation will size the bar.
+                more.set_visible(!roots.is_empty());
+                return;
+            }
+            // Measure only through the first item that cannot fit even
+            // without the overflow button. Everything after it belongs in
+            // the menu and needs no button, gesture controller or favicon.
+            let mut items = Vec::new();
+            let mut widths = Vec::new();
+            let mut total = 0.0;
+            for node in &roots {
+                let widget = item(browser, node, icons_only);
+                let width = f64::from(widget.measure(gtk::Orientation::Horizontal, -1).1);
+                total += width;
+                if !items.is_empty() {
+                    total += GAP;
+                }
+                items.push(widget);
+                widths.push(width);
+                if total > available - 2.0 * AIR {
+                    break;
+                }
+            }
+            let holds = fit(&widths, available);
+            for widget in items.iter().take(holds) {
                 row.append(widget);
             }
-            let hidden: Vec<Bookmark> = roots.iter().skip(holds).cloned().collect();
+            let hidden = &roots[holds..];
             more.set_visible(!hidden.is_empty());
             if !hidden.is_empty() {
-                more.set_popover(Some(&rest(browser, &hidden)));
+                more.set_popover(Some(&rest(browser, hidden)));
             }
         }
     };
@@ -640,12 +651,24 @@ fn side_row(browser: &BrowserRef, node: &Bookmark, compact: bool) -> gtk::Widget
         }
     });
     row.add_controller(click);
-    let b = browser.clone();
-    let menu = actions(browser, node, move || b.tell(Event::Bookmarks));
-    menu.set_parent(&row);
+    // A sidebar can contain the entire library. Build a context menu only
+    // for a bookmark whose menu the user opens.
+    let (browser, node) = (browser.clone(), node.clone());
+    let menu = OnceCell::new();
     let right = gtk::GestureClick::new();
     right.set_button(3);
-    right.connect_pressed(move |_, _, _, _| menu.popup());
+    right.connect_pressed(move |click, _, _, _| {
+        let Some(row) = click.widget() else {
+            return;
+        };
+        menu.get_or_init(|| {
+            let updated = browser.clone();
+            let menu = actions(&browser, &node, move || updated.tell(Event::Bookmarks));
+            menu.set_parent(&row);
+            menu
+        })
+        .popup();
+    });
     row.add_controller(right);
     row.upcast()
 }
