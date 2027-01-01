@@ -903,16 +903,6 @@ pub fn picture(browser: &BrowserRef, tab: &crate::tab::TabRef) {
     );
 }
 
-pub(crate) fn scale_texture(
-    t: &gtk::gdk::Texture,
-    width: i32,
-    height: i32,
-) -> Option<gtk::gdk::Texture> {
-    let small = PreviewPixels::download(t)?.scaled(width, height)?;
-    #[allow(deprecated)]
-    Some(gtk::gdk::Texture::for_pixbuf(&small))
-}
-
 struct PreviewPixels {
     bytes: gtk::glib::Bytes,
     width: i32,
