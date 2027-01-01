@@ -1,0 +1,11 @@
+url:https://example.com/
+wait:8
+jsay:({page:location.hostname,title:document.title,content:document.querySelector('h1')?.textContent,ready:document.readyState})
+js:location.assign('https://www.rust-lang.org/')
+wait:10
+jsay:({page:location.hostname,title:document.title,content:document.querySelector('h1')?.textContent,ready:document.readyState})
+tree
+cmd:back
+wait:5
+jsay:({page:location.hostname,title:document.title,content:document.querySelector('h1')?.textContent,ready:document.readyState})
+quit

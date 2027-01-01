@@ -1,13 +1,15 @@
 //! Port of Side.swift and SideIcons.swift (the column of tabs down the side), with the pin
 //! squares from Pins.swift and the row's mark from Icons.swift (`Mark`).
 
+#![forbid(unsafe_code)]
+
 use crate::browser::{BrowserRef, Event};
 use crate::design::metrics;
 use crate::prefs;
 use crate::tab::{Change, TabRef};
 use gtk::prelude::*;
 use gtk::{gdk, glib};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Gap between rows (SideBar.gap).
@@ -229,6 +231,24 @@ pub fn mark(tab: &TabRef, size: i32) -> gtk::Widget {
     letter.upcast()
 }
 
+fn sidebar_mark(tab: &TabRef) -> gtk::Widget {
+    let size = if prefs::with(|p| p.roomy_tabs()) {
+        17
+    } else {
+        15
+    };
+    let widget = mark(tab, size);
+    widget.add_css_class("sidebar-mark");
+    widget
+}
+
+fn sidebar_spinner() -> gtk::Spinner {
+    let spinner = gtk::Spinner::new();
+    spinner.set_spinning(true);
+    spinner.set_size_request(12, 12);
+    spinner
+}
+
 /// IconTiles.tip: the title, then what a row would have said beside it.
 pub fn icon_tip(tab: &TabRef, address: Option<&crate::at_rest::AtRest>) -> String {
     let label = tab.label();
@@ -285,6 +305,36 @@ fn icon_group_heading(browser: &BrowserRef, group: &crate::tab_group::TabGroup) 
     row.upcast()
 }
 
+#[derive(Default)]
+struct LabRows {
+    rebuilds: Cell<usize>,
+    updates: Cell<usize>,
+    created: Cell<usize>,
+    live: Rc<Cell<usize>>,
+}
+
+impl LabRows {
+    fn track(&self, row: &gtk::Widget) {
+        self.created.set(self.created.get() + 1);
+        self.live.set(self.live.get() + 1);
+        let live = self.live.clone();
+        row.connect_destroy(move |_| {
+            live.set(live.get() - 1);
+        });
+    }
+
+    fn report(&self, current: usize) {
+        eprintln!(
+            "lab sidebar rebuilds={} updates={} created={} live={} current={}",
+            self.rebuilds.get(),
+            self.updates.get(),
+            self.created.get(),
+            self.live.get(),
+            current,
+        );
+    }
+}
+
 pub struct Side {
     pub root: gtk::Box,
     pins: gtk::Box,
@@ -292,6 +342,8 @@ pub struct Side {
     list: gtk::Box,
     browser: BrowserRef,
     rows: RefCell<Vec<(String, gtk::Widget)>>,
+    incremental_rows: bool,
+    lab: Option<LabRows>,
     space_row: gtk::Box,
     /// The space you're in as one icon, where One button per space is off
     /// (SpaceDot, upstream's default).
@@ -446,6 +498,8 @@ impl Side {
             list,
             browser: browser.clone(),
             rows: RefCell::new(vec![]),
+            incremental_rows: std::env::var("SEARCH_INCREMENTAL_SIDEBAR").as_deref() == Ok("1"),
+            lab: (std::env::var("SEARCH_LAB").as_deref() == Ok("1")).then(LabRows::default),
             space_row,
             dot,
             space_drawn: RefCell::new((String::new(), vec![])),
@@ -601,14 +655,14 @@ impl Side {
                 }
                 Event::Tab(
                     id,
-                    Change::Title
+                    change @ (Change::Title
                     | Change::Icon
                     | Change::Pin
                     | Change::Address
                     | Change::Built
-                    | Change::Look,
-                ) => s.refresh(id),
-                Event::Tab(id, Change::Loading) if s.spinning(id) => s.refresh(id),
+                    | Change::Look),
+                ) => s.refresh(id, change),
+                Event::Tab(id, change @ Change::Loading) if s.spinning(id) => s.refresh(id, change),
                 _ => {}
             }
         });
@@ -692,14 +746,14 @@ impl Side {
             click.set_button(3);
             let id = s.id.clone();
             let first = s.is_first();
-            let b2 = b.clone();
-            click.connect_pressed(move |_, _, _, _| {
-                crate::space_gradient::set_anchor(Some(
-                    &gtk::prelude::Cast::upcast_ref::<gtk::Widget>(&b2).clone(),
-                ));
+            click.connect_pressed(move |gesture, _, _, _| {
+                let Some(button) = gesture.widget() else {
+                    return;
+                };
+                crate::space_gradient::set_anchor(Some(&button));
                 let menu = space_menu(&id, first);
                 let pop = gtk::PopoverMenu::from_model(Some(&menu));
-                pop.set_parent(&b2);
+                pop.set_parent(&button);
                 pop.set_has_arrow(false);
                 pop.connect_closed(|p| {
                     let p = p.clone();
@@ -822,7 +876,17 @@ impl Side {
             crate::motion_run::tab_give(row);
         }
         old.settle(&self.root, &rows);
+        if let Some(lab) = &self.lab {
+            lab.rebuilds.set(lab.rebuilds.get() + 1);
+            for (_, row) in &rows {
+                lab.track(row);
+            }
+        }
+        let count = rows.len();
         *self.rows.borrow_mut() = rows;
+        if let Some(lab) = &self.lab {
+            lab.report(count);
+        }
     }
 
     /// Whether a row's spinner no longer says what the tab is doing.
@@ -849,8 +913,83 @@ impl Side {
         shown.is_some_and(|s| s != t.loading.get())
     }
 
-    fn refresh(&self, _id: &str) {
-        self.rebuild();
+    fn refresh(&self, id: &str, change: &Change) {
+        if self.incremental_rows && self.update_row(id, change).is_some() {
+            if let Some(lab) = &self.lab {
+                lab.updates.set(lab.updates.get() + 1);
+                lab.report(self.rows.borrow().len());
+            }
+        } else {
+            self.rebuild();
+        }
+    }
+
+    /// An ordinary text row can keep its container and controllers for
+    /// changes that affect only one of its children.
+    fn update_row(&self, id: &str, change: &Change) -> Option<()> {
+        if !matches!(change, Change::Title | Change::Icon | Change::Loading) {
+            return None;
+        }
+        let tab = self.browser.tab(id)?;
+        if tab.is_blank()
+            || tab.pin.borrow().is_some()
+            || !tab.blocked_popups.borrow().is_empty()
+            || self.browser.split_for(id).is_some()
+            || self.browser.editing_tab().as_deref() == Some(id)
+        {
+            return None;
+        }
+        let row = self
+            .rows
+            .borrow()
+            .iter()
+            .find(|(key, _)| key == id)?
+            .1
+            .downcast_ref::<gtk::Box>()?
+            .clone();
+        if !row.has_css_class("tab-row")
+            || !row.has_css_class("loose-row")
+            || row.parent().as_ref() != Some(self.list.upcast_ref())
+        {
+            return None;
+        }
+        let children = || std::iter::successors(row.first_child(), |child| child.next_sibling());
+        // A commit can clear a pop-up sign before the next loading notification.
+        if children().any(|child| child.has_css_class("popup-sign")) {
+            return None;
+        }
+        match change {
+            Change::Title => {
+                let title = children().find(|child| child.has_css_class("title-at-rest"))?;
+                let title = if let Some(rest) = title.downcast_ref::<gtk::Stack>() {
+                    rest.child_by_name("title")?
+                } else {
+                    title
+                };
+                title.downcast_ref::<gtk::Label>()?.set_text(&tab.label());
+            }
+            Change::Icon => {
+                let old = row
+                    .first_child()
+                    .filter(|child| child.has_css_class("sidebar-mark"))?;
+                row.remove(&old);
+                row.prepend(&sidebar_mark(&tab));
+            }
+            Change::Loading => {
+                if !tab.loading.get() {
+                    let spinner = children().find(|child| child.is::<gtk::Spinner>())?;
+                    row.remove(&spinner);
+                } else {
+                    let tail = row.last_child().filter(|child| {
+                        child.has_css_class("tab-close")
+                            || child.has_css_class("tab-shortcut-number")
+                    })?;
+                    row.insert_child_after(&sidebar_spinner(), tail.prev_sibling().as_ref());
+                }
+            }
+            _ => return None,
+        }
+        Some(())
     }
 
     fn pin(&self, tab: &TabRef, live: bool) -> gtk::Widget {
@@ -1378,14 +1517,7 @@ impl Side {
             row.append(&crate::tab_bar::address_field(&self.browser));
         }
         if !tab.is_blank() && !editing {
-            row.append(&mark(
-                tab,
-                if prefs::with(|p| p.roomy_tabs()) {
-                    17
-                } else {
-                    15
-                },
-            ));
+            row.append(&sidebar_mark(tab));
         }
         let title = gtk::Label::new(Some(&tab.label()));
         title.set_xalign(0.0);
@@ -1409,10 +1541,7 @@ impl Side {
             row.append(&sign);
         }
         if tab.loading.get() && !editing {
-            let spin = gtk::Spinner::new();
-            spin.set_spinning(true);
-            spin.set_size_request(12, 12);
-            row.append(&spin);
+            row.append(&sidebar_spinner());
         }
         let close = gtk::Button::from_icon_name("window-close-symbolic");
         close.add_css_class("tab-close");
@@ -1867,8 +1996,10 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
         let everywhere = tab.everywhere.get();
         let shares = browser.shows_shared_pins();
         let to_panel = tab.is_web() && !tab.shy;
-        let w2 = w.as_ref().clone();
-        click.connect_pressed(move |_, _, x, y| {
+        click.connect_pressed(move |gesture, _, x, y| {
+            let Some(widget) = gesture.widget() else {
+                return;
+            };
             let menu = gtk::gio::Menu::new();
             menu.append(
                 Some(if pinned { "Unpin Tab" } else { "Pin Tab" }),
@@ -2113,7 +2244,7 @@ pub fn tab_menu(browser: &BrowserRef, w: &impl IsA<gtk::Widget>, tab: &TabRef) {
             );
             menu.append_section(None, &closing);
             let pop = gtk::PopoverMenu::from_model(Some(&menu));
-            pop.set_parent(&w2);
+            pop.set_parent(&widget);
             pop.set_has_arrow(false);
             pop.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
             pop.connect_closed(|p| {

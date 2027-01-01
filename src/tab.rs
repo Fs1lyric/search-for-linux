@@ -4,9 +4,15 @@
 //! a session of twenty tabs coming back is twenty objects, not twenty web
 //! views and their processes fighting the first frame.
 
+#![forbid(unsafe_code)]
+
+#[path = "wake_state.rs"]
+mod wake_state;
+
 use crate::{address, session, web};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+use wake_state::WakeState;
 use webkit6::prelude::*;
 
 pub type TabRef = Rc<Tab>;
@@ -28,6 +34,13 @@ pub enum Change {
     Playing,
     /// The marks beside the title changed (BlockedPopups' sign).
     Look,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReplayHistory {
+    Unverified,
+    GetOnly,
+    Protected,
 }
 
 pub struct Tab {
@@ -71,6 +84,9 @@ pub struct Tab {
     pub muted: Cell<bool>,
     /// Where the tab waits to load: set while it sleeps or is restored.
     pending: RefCell<Option<String>>,
+    wake_state: RefCell<Option<WakeState>>,
+    sleep_generation: Cell<u64>,
+    replay_history: Cell<ReplayHistory>,
     /// The page that asked for this one (windows.rs `create`): its view is
     /// made beside that one, and WebKit loads it.
     beside: RefCell<Option<webkit6::WebView>>,
@@ -163,6 +179,9 @@ impl Tab {
             group_id: RefCell::new(None),
             muted: Cell::new(false),
             pending: RefCell::new(None),
+            wake_state: RefCell::new(None),
+            sleep_generation: Cell::new(0),
+            replay_history: Cell::new(ReplayHistory::Unverified),
             beside: RefCell::new(crate::web::take_beside()),
             touched: Cell::new(session::now()),
             let_go: Cell::new(None),
@@ -252,18 +271,36 @@ impl Tab {
             Some(related) => web::view_beside(related, self.shy, &self.content),
             None => web::view(self.shy, &self.space.borrow(), &self.content),
         };
+        // A related window may retain an opener and its browsing context.
+        self.replay_history.set(if beside.is_some() {
+            ReplayHistory::Protected
+        } else {
+            ReplayHistory::Unverified
+        });
         self.hook(&view);
         *self.built.borrow_mut() = Some(view.clone());
         if let Some(f) = self.on_build.borrow().as_ref() {
             f(&self.me(), &view);
         }
         let pending = self.pending.borrow_mut().take();
+        let wake_state = self.wake_state.borrow_mut().take();
         // A page made for `create` is loaded by WebKit, with the request
         // the opener made (its method, body and referrer).
         if let Some(url) = pending
             && beside.is_none()
         {
-            view.load_uri(&url);
+            let space = self.space.borrow().clone();
+            if let Some(state) = wake_state.filter(|state| state.belongs_to(&view, &space, &url)) {
+                if let Some(item) = state.restore_history(&view) {
+                    *self.wake_state.borrow_mut() = Some(state);
+                    view.go_to_back_forward_list_item(&item);
+                } else {
+                    *self.failure.borrow_mut() =
+                        Some("The sleeping tab’s history could not be restored.".to_string());
+                }
+            } else {
+                view.load_uri(&url);
+            }
         }
         self.tell(Change::Built);
         view
@@ -287,8 +324,11 @@ impl Tab {
         view.connect_uri_notify({
             let me = me.clone();
             move |v| {
-                if let Some(t) = me.upgrade() {
+                if let Some(t) = me.upgrade().filter(|t| t.is_current_view(v)) {
                     let uri = v.uri().map(|s| s.to_string());
+                    if *t.address.borrow() != uri {
+                        t.advance_sleep_generation();
+                    }
                     if let Some(fresh) = uri.as_deref().filter(|u| !u.is_empty()) {
                         // Within the same origin (history.pushState, a
                         // fragment), the page on screen is the one at the
@@ -346,7 +386,7 @@ impl Tab {
         view.connect_is_loading_notify({
             let me = me.clone();
             move |v| {
-                if let Some(t) = me.upgrade() {
+                if let Some(t) = me.upgrade().filter(|t| t.is_current_view(v)) {
                     t.loading.set(v.is_loading());
                     t.tell(Change::Loading);
                 }
@@ -355,7 +395,23 @@ impl Tab {
         view.connect_load_changed({
             let me = me.clone();
             move |v, e| {
-                if let Some(t) = me.upgrade() {
+                if let Some(t) = me.upgrade().filter(|t| t.is_current_view(v)) {
+                    if matches!(
+                        e,
+                        webkit6::LoadEvent::Started | webkit6::LoadEvent::Committed
+                    ) {
+                        t.advance_sleep_generation();
+                    }
+                    {
+                        let failed = t.failure.borrow().is_some();
+                        let mut wake = t.wake_state.borrow_mut();
+                        if wake
+                            .as_mut()
+                            .is_some_and(|state| state.load_changed(v, e, failed))
+                        {
+                            wake.take();
+                        }
+                    }
                     if e == webkit6::LoadEvent::Finished {
                         t.settle_sign_in(true);
                     }
@@ -390,7 +446,11 @@ impl Tab {
         view.connect_web_process_terminated({
             let me = me.clone();
             move |v, reason| {
-                let Some(t) = me.upgrade() else { return };
+                let Some(t) = me.upgrade().filter(|t| t.is_current_view(v)) else {
+                    return;
+                };
+                t.clear_sleep_state();
+                t.advance_sleep_generation();
                 let said = match reason {
                     webkit6::WebProcessTerminationReason::ExceededMemoryLimit => {
                         "This page kept running out of memory."
@@ -406,8 +466,8 @@ impl Tab {
         });
         view.connect_load_failed({
             let me = me.clone();
-            move |_, _, uri, err| {
-                if let Some(t) = me.upgrade()
+            move |v, _, uri, err| {
+                if let Some(t) = me.upgrade().filter(|t| t.is_current_view(v))
                     && !err.matches(webkit6::NetworkError::Cancelled)
                 {
                     *t.failure.borrow_mut() = Some(err.message().to_string());
@@ -421,18 +481,47 @@ impl Tab {
             }
         });
         let me2 = self.me.borrow().clone();
-        view.connect_decide_policy(move |_, decision, kind| {
-            if kind == webkit6::PolicyDecisionType::NavigationAction
-                && let (Some(t), Some(d)) = (
-                    me2.upgrade(),
-                    decision.downcast_ref::<webkit6::NavigationPolicyDecision>(),
-                )
-                && let Some(uri) = d
-                    .navigation_action()
-                    .and_then(|a| a.request())
-                    .and_then(|r| r.uri())
+        view.connect_decide_policy(move |v, decision, kind| {
+            let Some(t) = me2.upgrade().filter(|t| t.is_current_view(v)) else {
+                return false;
+            };
+            if kind == webkit6::PolicyDecisionType::NavigationAction {
+                // Policy can arrive before the URI or load-state signals.
+                // Invalidate any sleep probe before this request proceeds.
+                t.advance_sleep_generation();
+                let action = decision
+                    .downcast_ref::<webkit6::NavigationPolicyDecision>()
+                    .and_then(|decision| decision.navigation_action());
+                let request = action.as_ref().and_then(|action| action.request());
+                let is_form = action.as_ref().is_some_and(|action| {
+                    matches!(
+                        action.navigation_type(),
+                        webkit6::NavigationType::FormSubmitted
+                            | webkit6::NavigationType::FormResubmitted
+                    )
+                });
+                if is_form || !request.as_ref().is_some_and(is_replayable_request) {
+                    t.replay_history.set(ReplayHistory::Protected);
+                }
+                if let Some(uri) = request.and_then(|request| request.uri()) {
+                    t.arm(Some(&uri));
+                }
+            } else if kind == webkit6::PolicyDecisionType::Response
+                && let Some(response) = decision.downcast_ref::<webkit6::ResponsePolicyDecision>()
+                && response.is_main_frame_main_resource()
+                && t.replay_history.get() != ReplayHistory::Protected
             {
-                t.arm(Some(&uri));
+                t.replay_history.set(
+                    if response
+                        .request()
+                        .as_ref()
+                        .is_some_and(is_replayable_request)
+                    {
+                        ReplayHistory::GetOnly
+                    } else {
+                        ReplayHistory::Protected
+                    },
+                );
             }
             false
         });
@@ -595,6 +684,8 @@ impl Tab {
     /// The tab names no page at all: nothing in the field, no mark
     /// (Tab.forget). A tab forgotten is not offered back by ⇧⌘T either.
     pub fn forget(&self) {
+        self.clear_sleep_state();
+        self.advance_sleep_generation();
         *self.address.borrow_mut() = None;
         *self.icon.borrow_mut() = None;
         self.tell(Change::Address);
@@ -682,6 +773,8 @@ impl Tab {
 
     /// Goes somewhere: the page is built if it wasn't, and opens the address.
     pub fn go(&self, url: &str) {
+        self.clear_sleep_state();
+        self.advance_sleep_generation();
         // You went somewhere yourself: a certificate you cancelled on the
         // page before is asked about again here (ClientCertificates.swift,
         // `forgetCertificates`). What was chosen is kept.
@@ -730,6 +823,8 @@ impl Tab {
         if self.address().as_deref() == Some(url) {
             return;
         }
+        self.clear_sleep_state();
+        self.advance_sleep_generation();
         *self.address.borrow_mut() = Some(url.to_string());
         if let Some(page) =
             crate::internal_pages::InternalPage::from_url(url).filter(|p| p.native())
@@ -743,6 +838,8 @@ impl Tab {
     /// Brought back from the last session: its address and title, loaded when
     /// it is first shown.
     pub fn restore(&self, url: &str, title: &str, name: Option<String>) {
+        self.clear_sleep_state();
+        self.advance_sleep_generation();
         *self.address.borrow_mut() = Some(url.to_string());
         *self.title.borrow_mut() = title.to_string();
         *self.name.borrow_mut() = name;
@@ -781,14 +878,55 @@ impl Tab {
         self.tell(Change::Address);
     }
 
-    /// Asleep: the page is let go to save memory, the address kept.
-    pub fn sleep(&self) {
-        let Some(url) = self.address() else { return };
-        if self.built().is_none() {
-            return;
+    fn is_current_view(&self, view: &webkit6::WebView) -> bool {
+        self.built.borrow().as_ref() == Some(view)
+    }
+
+    fn advance_sleep_generation(&self) {
+        self.sleep_generation
+            .set(self.sleep_generation.get().wrapping_add(1));
+    }
+
+    pub(crate) fn sleep_generation(&self) -> u64 {
+        self.sleep_generation.get()
+    }
+
+    pub(crate) fn clear_sleep_state(&self) {
+        self.wake_state.borrow_mut().take();
+    }
+
+    /// Commit a validated sleep ticket on the GTK thread. A tab stays awake
+    /// unless its original view has bounded state that can be replayed.
+    pub(crate) fn sleep_if_restorable(
+        &self,
+        view: &webkit6::WebView,
+        scroll: Option<(f64, f64)>,
+    ) -> bool {
+        if self.shy
+            || self.stale.get()
+            || self.reader.get()
+            || self.failure.borrow().is_some()
+            || self.pending.borrow().is_some()
+            || self.wake_state.borrow().is_some()
+            || self.replay_history.get() != ReplayHistory::GetOnly
+            || !self.is_current_view(view)
+            || view.is_loading()
+        {
+            return false;
         }
+        let Some(url) = self
+            .address()
+            .filter(|url| view.uri().as_deref() == Some(url.as_str()))
+        else {
+            return false;
+        };
+        let Some(state) = WakeState::capture(view, &self.space.borrow(), &url, scroll) else {
+            return false;
+        };
         *self.pending.borrow_mut() = Some(url);
-        self.discard();
+        *self.wake_state.borrow_mut() = Some(state);
+        self.retire_built_view(crate::browser::retire_sleep_view);
+        true
     }
 
     /// Moved to another space (Browser's Move to Space, Move Group to
@@ -799,6 +937,8 @@ impl Tab {
         if self.shy || *self.space.borrow() == space {
             return;
         }
+        self.clear_sleep_state();
+        self.advance_sleep_generation();
         let same = crate::web::session(&self.space.borrow()) == crate::web::session(space);
         *self.space.borrow_mut() = space.to_string();
         if same {
@@ -813,6 +953,13 @@ impl Tab {
     }
 
     pub(crate) fn discard(&self) {
+        self.clear_sleep_state();
+        self.retire_built_view(crate::browser::retire_view);
+    }
+
+    fn retire_built_view(&self, retire: fn(webkit6::WebView)) {
+        self.advance_sleep_generation();
+        let built = self.built.borrow_mut().take();
         // The page goes: the frames that played, the quiet timer and the
         // player's pause with it (MediaKeys.leaving, Player.swift).
         self.leaving_media();
@@ -822,11 +969,9 @@ impl Tab {
         self.recording.set(false);
         // Quiet now, so the player's row lets it go (Browser.heard).
         self.tell(Change::Playing);
-        let built = self.built.borrow_mut().take();
-        // Off the screen first, then its process ended: ended while a pane
-        // or the stack still shows it, WebKit crashes (Browser::retire_view).
+        // The browser defers GTK detachment until after the redraw.
         if let Some(v) = built {
-            crate::browser::retire_view(v);
+            retire(v);
         }
         self.tell(Change::Built);
     }
@@ -1361,11 +1506,6 @@ impl Tab {
         }
     }
 
-    /// Whether the page holds something typed and not sent (see page_drafts.rs).
-    pub fn unsaved(&self, done: impl FnOnce(bool) + 'static) {
-        crate::page_drafts::unsaved(&self.id, self.built().as_ref(), done)
-    }
-
     /// Runs a script in Search's own world on the page.
     pub fn in_search(&self, js: &str) {
         if let Some(v) = self.built() {
@@ -1608,6 +1748,14 @@ impl Tab {
             t.touched.set(touched);
         }
         t
+    }
+}
+
+fn is_replayable_request(request: &webkit6::URIRequest) -> bool {
+    match request.http_method().as_deref() {
+        Some("GET") => true,
+        None => request.uri().as_deref() == Some("about:blank"),
+        _ => false,
     }
 }
 

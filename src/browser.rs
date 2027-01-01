@@ -2,6 +2,8 @@
 //!
 //! The model only — what the window draws watches it through `watch`.
 
+#![forbid(unsafe_code)]
+
 use crate::engine::{self, Engine};
 use crate::keyword::Keyword;
 use crate::session::{self, Shape};
@@ -377,6 +379,32 @@ impl Browser {
     pub fn active(&self) -> Option<TabRef> {
         let id = self.active_id.borrow().clone()?;
         self.tabs.borrow().iter().find(|t| t.id == id).cloned()
+    }
+
+    /// Check visibility without creating a WebView or changing focus.
+    pub(crate) fn sleep_view_is_protected(&self, tab: &TabRef, view: &webkit6::WebView) -> bool {
+        if tab.floating.get() || view.is_mapped() || self.twin_on_screen(tab) {
+            return true;
+        }
+
+        let Some(owner) = self.me().upgrade() else {
+            return true;
+        };
+        let windows = crate::windows::all();
+        if !windows.iter().any(|window| Rc::ptr_eq(&window.browser, &owner)) {
+            return true;
+        }
+
+        windows.iter().any(|window| {
+            let browser = &window.browser;
+            browser.active_id.borrow().as_deref() == Some(tab.id.as_str())
+                || browser.active_split().is_some_and(|split| split.contains(&tab.id))
+                || browser
+                    .page_ahead
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|page| page.id == tab.id)
+        })
     }
 
     /// This browser, as the drag and its timers keep it.
@@ -1033,6 +1061,7 @@ impl Browser {
                 }
             }
         }
+        tab.clear_sleep_state();
         self.tabs.borrow_mut().remove(i);
         self.drop_from_splits(id);
         self.prune_selection();
@@ -4674,6 +4703,15 @@ mod move_to_window_tests {
 /// frame. So: the stage redraws first, on idle anything still holding the
 /// view lets go of it, and then the process ends.
 pub fn retire_view(view: webkit6::WebView) {
+    release_view_on_idle(view, true);
+}
+
+/// Sleeping releases this view without stopping a potentially shared process.
+pub(crate) fn retire_sleep_view(view: webkit6::WebView) {
+    release_view_on_idle(view, false);
+}
+
+fn release_view_on_idle(view: webkit6::WebView, terminate: bool) {
     gtk::glib::idle_add_local_once(move || {
         use gtk::prelude::*;
         use webkit6::prelude::*;
@@ -4692,7 +4730,9 @@ pub fn retire_view(view: webkit6::WebView) {
                 view.unparent();
             }
         }
-        view.terminate_web_process();
+        if terminate {
+            view.terminate_web_process();
+        }
     });
 }
 
