@@ -83,6 +83,8 @@ pub struct Tab {
     pub on_build: RefCell<Option<Box<dyn Fn(&TabRef, &webkit6::WebView)>>>,
     me: RefCell<Weak<Tab>>,
     armed: RefCell<Option<String>>,
+    /// The page scripts `arm` put on, to take off the next time.
+    scripts: RefCell<Vec<webkit6::UserScript>>,
     named: RefCell<Option<(String, String, f64)>>,
     sent: RefCell<Option<(String, String, String, bool, f64)>>,
     /// The save offer waiting for an answer.
@@ -169,6 +171,7 @@ impl Tab {
             on_build: RefCell::new(None),
             me: RefCell::new(Weak::new()),
             armed: RefCell::new(None),
+            scripts: RefCell::new(Vec::new()),
             named: RefCell::new(None),
             sent: RefCell::new(None),
             credentials: RefCell::new(None),
@@ -845,7 +848,16 @@ impl Tab {
         }
         *self.armed.borrow_mut() = Some(key);
         let c = &self.content;
-        c.remove_all_scripts();
+        // Only the ones put here: the extensions' content scripts are on the
+        // same manager, and stay (Controller.put_scripts).
+        let mut own = self.scripts.borrow_mut();
+        for script in own.drain(..) {
+            c.remove_script(&script);
+        }
+        let mut add = |script: webkit6::UserScript| {
+            c.add_script(&script);
+            own.push(script);
+        };
         let search = |src: &str, main: bool| {
             webkit6::UserScript::for_world(
                 src,
@@ -862,19 +874,19 @@ impl Tab {
         };
         // At the start, so its pageshow runs ahead of the page's own
         // (see kept_scroll.rs).
-        c.add_script(&search(crate::kept_scroll::SCRIPT, true));
-        c.add_script(&search(&crate::curtain::picker(), true));
-        c.add_script(&search(crate::page_drafts::SCRIPT, false));
-        c.add_script(&search(crate::float::WATCH, false));
-        c.add_script(&crate::popup_gesture::user_script());
-        c.add_script(&crate::pointer_lock::user_script());
+        add(search(crate::kept_scroll::SCRIPT, true));
+        add(search(&crate::curtain::picker(), true));
+        add(search(crate::page_drafts::SCRIPT, false));
+        add(search(crate::float::WATCH, false));
+        add(crate::popup_gesture::user_script());
+        add(crate::pointer_lock::user_script());
         // Whether a sideways swipe here would scroll something, asked of
         // every frame (Swipe.watch).
-        c.add_script(&search(crate::swipe::WATCH, false));
+        add(search(crate::swipe::WATCH, false));
         // What plays here, and what is paused and may be muted once the tab
         // has been quiet (MediaKeys.watch).
-        c.add_script(&search(crate::media_keys::SCRIPT, false));
-        c.add_script(&webkit6::UserScript::for_world(
+        add(search(crate::media_keys::SCRIPT, false));
+        add(webkit6::UserScript::for_world(
             crate::forms::SCRIPT,
             webkit6::UserContentInjectedFrames::AllFrames,
             webkit6::UserScriptInjectionTime::End,
@@ -882,7 +894,7 @@ impl Tab {
             &[],
             &[],
         ));
-        c.add_script(&webkit6::UserScript::new(
+        add(webkit6::UserScript::new(
             crate::forms::WITHOUT_PASSKEYS,
             webkit6::UserContentInjectedFrames::AllFrames,
             webkit6::UserScriptInjectionTime::Start,
@@ -890,24 +902,24 @@ impl Tab {
             &[],
         ));
         for s in crate::you_tube_ads::scripts(host.as_deref()) {
-            c.add_script(&s);
+            add(s);
         }
         // The store's own pages, mended (StoreRelay.script): every page,
         // the main frame, and it returns at once anywhere but the store.
-        c.add_script(&search(crate::store_relay::SCRIPT, true));
+        add(search(crate::store_relay::SCRIPT, true));
         if let Some(d) = crate::dusk::script(host.as_deref()) {
-            c.add_script(&search(&d, false));
+            add(search(&d, false));
         }
         if !css.is_empty() {
-            c.add_script(&search(&crate::curtain::style(&css), true));
+            add(search(&crate::curtain::style(&css), true));
         }
         // Your own style for this site, last in the document once there is
         // one (see site_styles.rs).
         if !style.is_empty() {
-            c.add_script(&search(&crate::site_styles::script(&style), true));
+            add(search(&crate::site_styles::script(&style), true));
         }
         if crate::auto_scroll::on() {
-            c.add_script(&webkit6::UserScript::for_world(
+            add(webkit6::UserScript::for_world(
                 crate::auto_scroll::SCRIPT,
                 webkit6::UserContentInjectedFrames::TopFrame,
                 webkit6::UserScriptInjectionTime::End,
@@ -920,7 +932,7 @@ impl Tab {
         // for your card. Off, it doesn't, and costs the pages nothing
         // (FormRelay.contactsOn).
         if crate::prefs::with(|p| p.fills_contacts()) {
-            c.add_script(&webkit6::UserScript::for_world(
+            add(webkit6::UserScript::for_world(
                 crate::me_card::ON,
                 webkit6::UserContentInjectedFrames::TopFrame,
                 webkit6::UserScriptInjectionTime::Start,
@@ -931,7 +943,7 @@ impl Tab {
         }
         // Space and the arrows on a video's own controls (VideoKeys).
         if crate::video_keys::on() {
-            c.add_script(&webkit6::UserScript::for_world(
+            add(webkit6::UserScript::for_world(
                 crate::video_keys::SCRIPT,
                 webkit6::UserContentInjectedFrames::TopFrame,
                 webkit6::UserScriptInjectionTime::End,
