@@ -58,10 +58,6 @@ pub fn run() {
         "Raise the address field from any app",
         None,
     );
-    if launcher && app.register(gtk::gio::Cancellable::NONE).is_ok() && app.is_remote() {
-        app.activate_action("launcher", None);
-        return;
-    }
     // `--new-window`: New Window in the launcher's menu (the Dock icon's
     // menu upstream, Links.swift's applicationDockMenu), in the Search that
     // is running.
@@ -80,14 +76,42 @@ pub fn run() {
         "Open a new window",
         None,
     );
-    if std::env::args().any(|a| a == "--new-window")
-        && app.register(gtk::gio::Cancellable::NONE).is_ok()
-        && app.is_remote()
-    {
-        app.activate_action("new-window", None);
-        return;
-    }
-    app.connect_startup(|_| {
+    // The GApplication primary owns the profile. A same-session invocation
+    // remains a remote client and can still forward URLs and actions.
+    let profile_lock = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let profile_ready = std::rc::Rc::new(std::cell::Cell::new(false));
+    let startup_ready = profile_ready.clone();
+    app.connect_startup(move |app| {
+        let path = crate::store::folder();
+        let locked = std::fs::create_dir_all(&path).and_then(|_| {
+            std::fs::OpenOptions::new().read(true).write(true).create(true)
+                .truncate(false)
+                .open(path.join("profile.lock"))
+        });
+        let locked = locked.and_then(|file| {
+            file.try_lock().map_err(std::io::Error::from)?;
+            Ok(file)
+        });
+        match locked {
+            Ok(file) => {
+                *profile_lock.borrow_mut() = Some(file);
+                startup_ready.set(true);
+            }
+            Err(error) => {
+                eprintln!("Search profile is in use or cannot be locked: {error}");
+                let hold = app.hold();
+                let dialog = gtk::AlertDialog::builder()
+                    .message("Search cannot open this profile")
+                    .detail("The profile is already open in another session or cannot be locked. Close the other Search session and try again. Your data was not changed.")
+                    .modal(true)
+                    .build();
+                dialog.choose(None::<&gtk::Window>, None::<&gtk::gio::Cancellable>, move |_| {
+                    drop(hold);
+                    std::process::exit(75);
+                });
+                return;
+            }
+        }
         crate::style::apply();
         crate::style::watch_look();
         crate::internal_pages::register();
@@ -110,7 +134,11 @@ pub fn run() {
         // would call it not responding (stall.rs).
         crate::stall::start();
     });
+    let activate_ready = profile_ready.clone();
     app.connect_activate(move |app| {
+        if !activate_ready.get() {
+            return;
+        }
         if let Some(w) = app.active_window() {
             w.present();
             return;
@@ -129,13 +157,27 @@ pub fn run() {
     });
     // Links from other apps (Links.swift's Apple Events): kept until the
     // window says it is ready for them.
-    app.connect_open(|app, files, _| {
+    app.connect_open(move |app, files, _| {
+        if !profile_ready.get() {
+            return;
+        }
         for f in files {
             crate::links::take(&f.uri());
         }
         app.activate();
     });
     app.connect_shutdown(|_| crate::import_panel::cancel_all_file_imports());
+    if launcher && app.register(gtk::gio::Cancellable::NONE).is_ok() && app.is_remote() {
+        app.activate_action("launcher", None);
+        return;
+    }
+    if std::env::args().any(|a| a == "--new-window")
+        && app.register(gtk::gio::Cancellable::NONE).is_ok()
+        && app.is_remote()
+    {
+        app.activate_action("new-window", None);
+        return;
+    }
     app.run();
 }
 
