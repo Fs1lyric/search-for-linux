@@ -64,7 +64,11 @@ jobs:
             sleep 3
             while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
           }
+          # A new world opens on the Welcome screen, over everything: each is
+          # told it has been seen.
           run () {  # run <name> <SEARCH_OPEN steps>
+            mkdir -p "$HOME/.config/search ($1)"
+            echo '{"welcomed": true}' > "$HOME/.config/search ($1)/settings.json"
             SEARCH_PROBE="$1" SEARCH_SYSTEM_DARK=1 SEARCH_OPEN="$2;quit" \
               tools/headless.sh ./target/release/search || true
           }
@@ -82,23 +86,41 @@ jobs:
           aside run site-card 'url:https://example.com;wait:12;cmd:site-card;wait:3;shotx:shots/site-card.png'
           wait
           ls -la shots
+          # A shot that wasn't taken, or two the same: something is over the
+          # window, or the step before the shot did nothing.
+          missing=0
+          for name in side-dark field reader split strip switcher settings history site-card; do
+            [ -s "shots/$name.png" ] || { echo "::error::no $name.png"; missing=1; }
+          done
+          same=$(sha256sum shots/*.png | sort | uniq -w64 -D)
+          [ -z "$same" ] || { echo "::error::shots that show the same thing"; echo "$same"; missing=1; }
+          exit $missing
 
       - name: Extensions
         if: matrix.check == 'extensions'
         # A test extension from a folder (content script → background →
         # storage → reply, the badge, a network rule) and uBlock Origin Lite
-        # from the Chrome Web Store, in one headless run.
+        # from the Chrome Web Store, in one headless run. The sidebar is
+        # shown, as the extensions' door is at its foot.
+        shell: bash
         run: |
-          mkdir -p shots
+          mkdir -p shots "$HOME/.config/search (extensions)"
+          echo '{"welcomed": true}' > "$HOME/.config/search (extensions)/settings.json"
           FETCH="fetch('https://example.org/',{mode:'no-cors'}).then(()=>document.documentElement.dataset.org='reached',()=>document.documentElement.dataset.org='blocked'),fetch('https://www.iana.org/',{mode:'no-cors'}).then(()=>document.documentElement.dataset.iana='reached',()=>document.documentElement.dataset.iana='blocked')"
-          SEARCH_PROBE=extensions SEARCH_SYSTEM_DARK=1 SEARCH_OPEN="ext:folder=$PWD/tests/fixtures/extension;wait:3;ext:store=ddkjiahejlhfcafbddmgiahcphecmpfh;wait:30;url:https://example.com;wait:12;jsay:document.documentElement.dataset.searchExtension;js:$FETCH;wait:6;jsay:[document.documentElement.dataset.org,document.documentElement.dataset.iana].join(' ');say:extensions;shot:shots/extensions-page.png;ext:press=Search Test Extension;wait:3;shotx:shots/extension-popup.png;url:search://extensions;wait:4;shot:shots/extensions-settings.png;quit" \
+          SEARCH_PROBE=extensions SEARCH_SYSTEM_DARK=1 SEARCH_OPEN="pref:sidebar=true;ext:folder=$PWD/tests/fixtures/extension;wait:3;ext:store=ddkjiahejlhfcafbddmgiahcphecmpfh;wait:30;url:https://example.com;wait:12;jsay:document.documentElement.dataset.searchExtension;js:$FETCH;wait:6;jsay:[document.documentElement.dataset.org,document.documentElement.dataset.iana].join(' ');say:extensions;shot:shots/extensions-page.png;ext:press=Search Test Extension;wait:3;shotx:shots/extension-popup.png;url:search://extensions;wait:4;shot:shots/extensions-settings.png;quit" \
             tools/headless.sh ./target/release/search 2>&1 | tee extensions.log | grep -E "say |Extension|extension" || true
           cp extensions.log shots/
           echo "--- checks"
-          grep -q 'say js: "ok visits=1 tab=' extensions.log && echo "message chain: ok"
-          grep -q 'say js: "blocked reached"' extensions.log && echo "network rule: ok"
-          grep -q 'say extension: ddkjiahejlhfcafbddmgiahcphecmpfh .*loaded=true pages=[1-9].*background=true' extensions.log && echo "uBlock Origin Lite: loaded with its background"
-          grep -q 'say extension: .*| Search Test Extension | 1.0 | enabled=true loaded=true' extensions.log
+          failed=0
+          check () {  # check <what> <pattern in the log>
+            if grep -q "$2" extensions.log; then echo "$1: ok"; else echo "::error::$1: failed"; failed=1; fi
+          }
+          check "test extension loaded" 'say extension: .*| Search Test Extension | 1.0 | enabled=true loaded=true'
+          check "message chain" 'say js: "ok visits=1 tab='
+          check "network rule" 'say js: "blocked reached"'
+          check "uBlock Origin Lite, with its background" 'say extension: ddkjiahejlhfcafbddmgiahcphecmpfh .*loaded=true pages=[1-9].*background=true'
+          if grep "door isn't on screen" extensions.log; then echo "::error::popup: failed"; failed=1; else echo "popup: ok"; fi
+          exit $failed
 
       - uses: actions/upload-artifact@v4
         if: always() && matrix.check != 'test'
