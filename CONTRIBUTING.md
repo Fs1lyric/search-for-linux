@@ -56,7 +56,7 @@ anything in [PLAN.md](PLAN.md)'s hand-off lists.
 
 ```sh
 source dev-env.sh     # only if WebKitGTK 6.0 isn't installed system-wide
-cargo test            # all of it, not just your module
+tools/headless.sh cargo test   # all of it; the GTK tests crash without an X display
 cargo clippy          # no new warnings
 cargo fmt
 ```
