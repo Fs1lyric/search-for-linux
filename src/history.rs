@@ -157,6 +157,10 @@ fn trail(searchable: &str) -> Vec<String> {
     t
 }
 
+fn search_text(title: &str, searchable: &str) -> String {
+    format!("{} {}", title.to_lowercase(), searchable)
+}
+
 fn page_text(url: &str, title: &str) -> PageText {
     let mut shown = url.to_string();
     if let Ok(mut u) = url::Url::parse(url) {
@@ -178,7 +182,7 @@ fn page_text(url: &str, title: &str) -> PageText {
         .unwrap_or_default();
     PageText {
         address: addr,
-        findable: format!("{} {}", title.to_lowercase(), searchable),
+        findable: search_text(title, &searchable),
         trail: trail(&searchable),
         searchable,
         host: bare,
@@ -405,15 +409,20 @@ impl History {
     /// A page's title arrived after its visit was recorded.
     pub fn retitle(&mut self, url: &str, title: &str) {
         let key = identity(url);
-        let Some(mut v) = self.visits.get(&key).cloned() else {
+        let Some(v) = self.visits.get_mut(&key) else {
             return;
         };
         if title.is_empty() || v.title == title {
             return;
         }
         v.title = title.to_string();
-        self.visits.insert(key, v.clone());
-        self.remember(&v);
+        if let Some(text) = self.page_text.get_mut(&key) {
+            // A title changes the terms, not the URL or its visit weight.
+            text.findable = search_text(title, &text.searchable);
+        } else {
+            let visit = v.clone();
+            self.remember(&visit);
+        }
         self.save();
     }
 
