@@ -874,7 +874,7 @@ impl Browser {
             splits: vec![],
         };
         drop(parked);
-        self.write_row(space, &shape, true);
+        self.write_row(space, shape, true);
     }
 
     /// One tab into another space, as part of a move: it leaves this row
@@ -943,7 +943,7 @@ impl Browser {
             }
             shape.groups = Some(groups);
         }
-        self.write_row(space, &shape, true);
+        self.write_row(space, shape, true);
     }
 }
 

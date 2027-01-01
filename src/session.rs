@@ -282,7 +282,7 @@ pub fn start_fresh(spaces: &[String]) {
         if left.tabs.len() == shape.tabs.len() && shape.active < 0 {
             continue;
         }
-        write(true, space, &left);
+        write(true, space, left);
     }
 }
 
@@ -308,8 +308,7 @@ pub fn read(space: &str) -> Shape {
 }
 
 /// `now` writes on the calling thread, for the way out.
-pub fn write(now: bool, space: &str, shape: &Shape) {
-    let shape = shape.clone();
+pub fn write(now: bool, space: &str, shape: Shape) {
     Disk::write(file(space), now, move || serde_json::to_vec(&shape).ok());
 }
 
