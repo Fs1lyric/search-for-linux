@@ -193,6 +193,19 @@ function (doc, others) {
   // pages are well inside: Bulma's 763 KB of CSS twins to 670 thousand
   // characters, Primer's 1.3 MB to 266 thousand.
   var LIMIT = { sheets: 2000, held: 8e6, made: 48e6 };
+  // Replacing the text of a <style> can also replace its CSSStyleSheet.
+  // Count bursts at the owner so its new sheets share the same budget.
+  // Initial parsing and occasional theme changes still use colour twins.
+  var rewritten = new WeakMap(), REWRITE_WINDOW = 600, LARGE_TWIN = 64 * 1024;
+  var rewritingTooFast = function (owner, length) {
+    if (!owner || owner.nodeName !== 'STYLE' || length < LARGE_TWIN) return false;
+    var now = performance.now(), history = rewritten.get(owner);
+    if (!history || now - history.since > REWRITE_WINDOW) {
+      rewritten.set(owner, { since: now, count: 1 });
+      return false;
+    }
+    return ++history.count >= 3;
+  };
   var made = 0, over = false;
   var held = function () {
     var n = 0;
@@ -258,7 +271,10 @@ function (doc, others) {
     if (text !== t.text) {
       // Before it is parsed, which is where the memory goes.
       var now = held() - (t.text ? t.text.length : 0) + text.length;
-      if (now > LIMIT.held || made + text.length > LIMIT.made) { over = true; return; }
+      if (now > LIMIT.held || made + text.length > LIMIT.made || rewritingTooFast(s.ownerNode, text.length)) {
+        over = true;
+        return;
+      }
       made += text.length;
       t.text = text;
       t.sheet.replaceSync(text);
@@ -543,8 +559,18 @@ function (doc, others) {
     return present;
   };
 
+  var hidden = function () {
+    return doc.hidden && !doc.pictureInPictureElement && !doc.fullscreenElement;
+  };
+  var deferred = false;
+  var defer = function () {
+    if (!hidden()) return false;
+    deferred = true;
+    return true;
+  };
+
   var refresh = function () {
-    if (!started || over) return;
+    if (!started || over || defer()) return;
     took.refreshes++;
     var t = performance.now();
     // A root whose host has left the page goes with it.
@@ -589,7 +615,7 @@ function (doc, others) {
   // new sheet, and a sheet's load.
   var observers = [], ticker = 0, until = 0, awake = false, SPELL = 10000;
   var wake = function () {
-    if (over) return;
+    if (over || defer()) return;
     until = performance.now() + SPELL;
     if (awake) return;
     awake = true;
@@ -634,6 +660,7 @@ function (doc, others) {
   };
 
   var changed = function (records) {
+    if (defer()) return;
     var sheets = false;
     records.forEach(function (r) {
       if (r.type === 'attributes') {
@@ -687,6 +714,7 @@ function (doc, others) {
       return true;
     });
     queued = [];
+    if (defer()) return;
     batch.forEach(function (n) { markups(n); if (started) shadows(n); });
     if (showing && unreadable) { toPaint.push.apply(toPaint, batch); paintSoon(); }
   };
@@ -702,7 +730,7 @@ function (doc, others) {
       paintTimer = 0;
       var batch = toPaint.filter(function (n) { return n.isConnected; });
       toPaint = [];
-      if (showing && batch.length) paint(batch);
+      if (showing && !hidden() && batch.length) paint(batch);
     }, 300);
   };
   var watch = function (root) {
@@ -717,9 +745,12 @@ function (doc, others) {
     if (started) return;
     started = true;
     onReady = ready;
-    markups(doc.body);
-    shadows(doc);
-    wake();
+    if (!defer()) {
+      markups(doc.body);
+      shadows(doc);
+      wake();
+    }
+    doc.addEventListener('visibilitychange', visibilityChanged);
     // A new sheet in the <head> wakes it again, for the page's life.
     if (doc.head) {
       head = new MutationObserver(function (records) {
@@ -730,15 +761,35 @@ function (doc, others) {
       });
       head.observe(doc.head, { childList: true, subtree: true, characterData: true });
     }
-    if (doc.readyState !== 'complete') addEventListener('load', function () { wake(); refresh(); if (showing) paint([doc.body]); }, { once: true });
+    if (doc.readyState !== 'complete') addEventListener('load', function () { wake(); refresh(); if (showing && !hidden()) paint([doc.body]); }, { once: true });
     refresh();
     // A <link> is only a sheet once it has loaded, and a picture can
     // only be looked at once it has.
     doc.addEventListener('load', function (e) {
-      if (over) return;
+      if (over || defer()) return;
       if (e.target.nodeName === 'LINK') refresh();
       if (e.target.nodeName === 'IMG') lookAt(e.target);
     }, true);
+  };
+
+  var revisit = function () {
+    if (!started || over || defer()) return;
+    deferred = false;
+    markups(doc.body);
+    roots.slice().forEach(shadows);
+    wake();
+    refresh();
+    if (showing) paint([doc.body]);
+  };
+
+  var visibilityChanged = function () {
+    if (over) return;
+    if (hidden()) {
+      deferred = deferred || awake;
+      unwatch();
+      return;
+    }
+    if (deferred) revisit();
   };
 
   var own = function () {
@@ -760,16 +811,10 @@ function (doc, others) {
       if (on) roots.forEach(place);
       quietly(function () { own().forEach(function (s) { s.disabled = !on; }); });
       // Read with the twins in place, so what they took is left alone.
-      if (on) paint([doc.body]);
+      if (on && !hidden()) paint([doc.body]);
     },
     // The page has moved to another address of its own: watched again.
-    again: function () {
-      if (!started || over) return;
-      wake();
-      refresh();
-      markups(doc.body);
-      if (showing) paint([doc.body]);
-    },
+    again: revisit,
     // The page's own colours, read with ours set aside for a moment.
     aside: function (read) {
       if (!showing) return read();

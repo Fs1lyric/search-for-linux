@@ -1,7 +1,8 @@
 //! Port of Dusk.swift and DuskColours.swift: light pages darkened while
 //! Search is dark (Settings › Appearance › Darken pages), each site's own
 //! choice kept (`dusk.sites`). The page side is upstream's script and colour
-//! engine, verbatim (assets/js/Dusk.script.js, DuskColours.engine.js).
+//! engine (assets/js/Dusk.script.js, DuskColours.engine.js). The GTK port
+//! defers visual recalculation while WebKit reports the document hidden.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
