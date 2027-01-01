@@ -7,7 +7,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Three at once: the tests answer first, and nobody waits for the
+  # screenshots to hear that one failed.
   build:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [test, screenshots, extensions]
     runs-on: ubuntu-24.04
     # Arch: the only distro shipping WebKitGTK 6.0 with GTK 4.20+ today, and
     # what this is developed against. Ubuntu's own GTK (4.14) is too old.
@@ -33,22 +40,35 @@ jobs:
           cargo --version
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.check == 'test' && 'debug' || 'release' }}
 
       - name: Test
+        if: matrix.check == 'test'
         # GTK tests need a display: no X, no GdkDisplay, SIGSEGV.
         run: tools/headless.sh cargo test
 
       - name: Build release
+        if: matrix.check != 'test'
         run: cargo build --release
 
       - name: Screenshots
+        if: matrix.check == 'screenshots'
+        shell: bash
         run: |
           mkdir -p shots
-          shot () {  # shot <name> <SEARCH_OPEN steps>
-            SEARCH_PROBE="$1" SEARCH_SYSTEM_DARK=1 \
-            SEARCH_OPEN="$2;shot:shots/$1.png;quit" \
+          # Three at a time, each in a test world, display and D-Bus of its
+          # own. Started apart: two xvfb-run -a at once pick the same display.
+          aside () {
+            "$@" &
+            sleep 3
+            while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done
+          }
+          run () {  # run <name> <SEARCH_OPEN steps>
+            SEARCH_PROBE="$1" SEARCH_SYSTEM_DARK=1 SEARCH_OPEN="$2;quit" \
               tools/headless.sh ./target/release/search || true
           }
+          shot () { aside run "$1" "$2;shot:shots/$1.png"; }
           shot side-dark 'url:https://example.com;wait:12'
           shot field     'url:https://example.com;wait:12;cmd:new-tab;type:rust'
           shot reader    'url:https://en.wikipedia.org/wiki/WebKit;wait:14;cmd:reader;wait:3'
@@ -59,12 +79,12 @@ jobs:
           shot history   'url:https://example.com;wait:12;cmd:history;wait:3'
           # The site card is a popover, which a window's own snapshot can't
           # see: shotx takes the whole screen (SiteCard.swift).
-          SEARCH_PROBE=site-card SEARCH_SYSTEM_DARK=1 \
-          SEARCH_OPEN='url:https://example.com;wait:12;cmd:site-card;wait:3;shotx:shots/site-card.png;quit' \
-            tools/headless.sh ./target/release/search || true
+          aside run site-card 'url:https://example.com;wait:12;cmd:site-card;wait:3;shotx:shots/site-card.png'
+          wait
           ls -la shots
 
       - name: Extensions
+        if: matrix.check == 'extensions'
         # A test extension from a folder (content script → background →
         # storage → reply, the badge, a network rule) and uBlock Origin Lite
         # from the Chrome Web Store, in one headless run.
@@ -81,7 +101,7 @@ jobs:
           grep -q 'say extension: .*| Search Test Extension | 1.0 | enabled=true loaded=true' extensions.log
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.check != 'test'
         with:
-          name: screenshots
+          name: ${{ matrix.check }}
           path: shots/
