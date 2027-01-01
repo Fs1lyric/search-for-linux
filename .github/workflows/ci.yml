@@ -73,11 +73,11 @@ jobs:
               tools/headless.sh ./target/release/search || true
           }
           shot () { aside run "$1" "$2;shot:shots/$1.png"; }
-          shot side-dark 'url:https://example.com;wait:12'
+          shot side-dark 'pref:sidebar=true;url:https://example.com;wait:12'
           shot field     'url:https://example.com;wait:12;cmd:new-tab;type:rust'
           shot reader    'url:https://en.wikipedia.org/wiki/WebKit;wait:14;cmd:reader;wait:3'
           shot split     'url:https://example.com;wait:12;cmd:split;wait:3'
-          shot strip     'url:https://example.com;wait:12;cmd:toggle-sidebar;wait:4'
+          shot strip     'url:https://example.com;wait:12'
           shot switcher  'url:https://example.com;wait:12;cmd:new-tab;wait:2;cmd:search-tabs;wait:2'
           shot settings  'url:https://example.com;wait:12;cmd:settings;wait:3'
           shot history   'url:https://example.com;wait:12;cmd:history;wait:3'
