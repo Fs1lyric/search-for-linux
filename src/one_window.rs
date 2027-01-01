@@ -420,6 +420,9 @@ mod tests {
                 .collect();
             assert_eq!(now, expected, "the move is kept");
 
+            // The saves above are on the disk thread's queue: one landing
+            // between the two readings below made them differ.
+            crate::store::Disk::drain();
             let wanted: Vec<String> = expected
                 .iter()
                 .flat_map(|p| crate::spaces::read_profile(p))
