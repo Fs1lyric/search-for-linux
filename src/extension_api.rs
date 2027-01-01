@@ -873,6 +873,9 @@ pub fn forget(id: &str) {
         }
     });
     MENUS.with(|m| m.borrow_mut().remove(id));
+    STORAGE_ACCESS.with(|levels| {
+        levels.borrow_mut().remove(id);
+    });
 }
 
 // MARK: - native messaging
@@ -1013,9 +1016,12 @@ fn storage_call(context: &Rc<Context>, call: &str, args: Value, caller: Caller, 
         return;
     };
     let id = &context.unique_identifier;
-    // Session storage is the extension's own pages' unless it lets content
-    // scripts in (setAccessLevel), as Chrome keeps it.
-    if area == Area::Session && matches!(caller.owner, Owner::Tab(_)) && !session_open(id) {
+    let untrusted = !matches!(caller.owner, Owner::Page(_));
+    if method == "setAccessLevel" && untrusted {
+        reply.error("Context cannot set the storage access level");
+        return;
+    }
+    if untrusted && !storage_open(id, area) {
         reply.error("Access to storage is not allowed from this context.");
         return;
     }
@@ -1042,6 +1048,9 @@ fn storage_call(context: &Rc<Context>, call: &str, args: Value, caller: Caller, 
                 &format!("storage.{}.onChanged", area.name()),
                 &only,
             );
+            if !storage_open(&c.unique_identifier, area) {
+                continue;
+            }
             for browser in browsers() {
                 for tab in browser.tabs.borrow().iter() {
                     if let Some(view) = tab.built() {
@@ -1116,31 +1125,55 @@ fn storage_call(context: &Rc<Context>, call: &str, args: Value, caller: Caller, 
             Err(e) => reply.error(&e),
         },
         "setAccessLevel" => {
-            let level = arg(&args, 0)
-                .get("accessLevel")
-                .and_then(Value::as_str)
-                .unwrap_or("TRUSTED_CONTEXTS")
-                .to_string();
-            SESSION_OPEN.with(|s| {
-                let mut s = s.borrow_mut();
-                if level == "TRUSTED_AND_UNTRUSTED_CONTEXTS" {
-                    s.insert(id.clone());
-                } else {
-                    s.remove(id);
-                }
-            });
-            ok(reply);
+            let options = arg(&args, 0);
+            let level = options.get("accessLevel").and_then(Value::as_str);
+            match level {
+                Some("TRUSTED_CONTEXTS") => match set_storage_open(id, area, false) {
+                    Ok(()) => ok(reply),
+                    Err(error) => reply.error(&error),
+                },
+                Some("TRUSTED_AND_UNTRUSTED_CONTEXTS") => match set_storage_open(id, area, true) {
+                    Ok(()) => ok(reply),
+                    Err(error) => reply.error(&error),
+                },
+                _ => reply.error("Invalid storage access level"),
+            }
         }
         _ => unsupported(&format!("storage.{call}"), reply),
     }
 }
 
 thread_local! {
-    static SESSION_OPEN: RefCell<std::collections::HashSet<String>> = RefCell::new(Default::default());
+    static STORAGE_ACCESS: RefCell<HashMap<String, Result<HashMap<Area, bool>, String>>> = RefCell::new(HashMap::new());
 }
 
-fn session_open(id: &str) -> bool {
-    SESSION_OPEN.with(|s| s.borrow().contains(id))
+fn storage_open(id: &str, area: Area) -> bool {
+    STORAGE_ACCESS.with(|levels| {
+        let mut levels = levels.borrow_mut();
+        levels
+            .entry(id.to_string())
+            .or_insert_with(|| storage::read_access_levels(id))
+            .as_ref()
+            .map(|areas| areas.get(&area).copied().unwrap_or(area != Area::Session))
+            .unwrap_or(false)
+    })
+}
+
+fn set_storage_open(id: &str, area: Area, open: bool) -> Result<(), String> {
+    STORAGE_ACCESS.with(|levels| {
+        let mut levels = levels.borrow_mut();
+        let mut next = levels
+            .entry(id.to_string())
+            .or_insert_with(|| storage::read_access_levels(id))
+            .clone()?;
+        next.insert(area, open);
+        if let Err(error) = storage::write_access_levels(id, &next) {
+            levels.remove(id);
+            return Err(error);
+        }
+        levels.insert(id.to_string(), Ok(next));
+        Ok(())
+    })
 }
 
 // MARK: - tabs
