@@ -1,5 +1,7 @@
 //! Port of App.swift: the application, its one launch and its windows.
 
+#![forbid(unsafe_code)]
+
 use gtk::prelude::*;
 
 /// The desktop application id (upstream's bundle id is com.officecommun.search).
@@ -244,6 +246,26 @@ fn run_steps(w: std::rc::Rc<crate::windows::Window>, steps: Vec<String>, i: usiz
     match kind.as_str() {
         "url" => {
             w.browser.open(Some(&arg), false);
+        }
+        "lab" if std::env::var("SEARCH_LAB").as_deref() == Ok("1") => {
+            if let Some(url) = arg.strip_prefix("behind ") {
+                w.browser.open(Some(url), true);
+            } else if arg == "sleep-idle" {
+                w.browser.sleep_idle_within(Some(0.0));
+            } else if arg == "state" {
+                let tabs = w.browser.tabs.borrow();
+                let active = w.browser.active();
+                for (index, tab) in tabs.iter().enumerate() {
+                    eprintln!(
+                        "lab tab={} active={} built={} loading={} failed={}",
+                        index + 1,
+                        active.as_ref().is_some_and(|active| active.id == tab.id),
+                        tab.built().is_some(),
+                        tab.loading.get(),
+                        tab.failure.borrow().is_some(),
+                    );
+                }
+            }
         }
         "wait" => delay = arg.parse().unwrap_or(1.0),
         // Holds the main thread, as a stall would (stall.rs's probe).

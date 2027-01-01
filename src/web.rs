@@ -4,6 +4,11 @@
 //! space's store, an ephemeral one per private tab); WKPreferences →
 //! webkit6::Settings; WKUserContentController → UserContentManager.
 
+#![forbid(unsafe_code)]
+
+#[path = "pressure_policy.rs"]
+mod pressure_policy;
+
 use crate::store;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,6 +50,7 @@ pub fn key(space: &str) -> String {
 }
 
 fn session_of(key: &str) -> webkit6::NetworkSession {
+    context(); // Install network-process settings before creating a session.
     let key = key.to_string();
     SESSIONS.with(|s| {
         s.borrow_mut()
@@ -87,39 +93,6 @@ fn session_of(key: &str) -> webkit6::NetworkSession {
     })
 }
 
-/// How much memory the pages may have before WebKit starts giving it back,
-/// and when it starts: Linux-only.
-///
-/// A Mac tells every app when memory runs short (Sleep.swift listens for it),
-/// and WebKit on a Mac hears it too. Nothing tells a Linux process that, so
-/// WebKitGTK only watches its own use, and only if it's told a limit — left
-/// alone it keeps every cache it has made until the kernel kills something.
-/// The limit is half of what the machine has, so a 4 GiB laptop lets the
-/// pages have 2 GiB: at a third of that WebKit lets go of what it can spare,
-/// at half it clears caches hard. `kill_threshold` stays off — a page dying
-/// to save memory is upstream's `Stuck`, not this.
-fn pressure() -> webkit6::MemoryPressureSettings {
-    let mut settings = webkit6::MemoryPressureSettings::new();
-    settings.set_memory_limit(platform_memory_limit());
-    settings.set_conservative_threshold(0.33);
-    settings.set_strict_threshold(0.5);
-    settings.set_poll_interval(30.0);
-    settings
-}
-
-/// Half of the machine's memory, in MiB, between 512 MiB and 8 GiB.
-fn platform_memory_limit() -> u32 {
-    let total = std::fs::read_to_string("/proc/meminfo")
-        .ok()
-        .and_then(|text| {
-            text.lines()
-                .find_map(|l| l.strip_prefix("MemTotal:"))
-                .and_then(|rest| rest.split_whitespace().next()?.parse::<u64>().ok())
-        })
-        .unwrap_or(4 * 1024 * 1024);
-    ((total / 1024 / 2) as u32).clamp(512, 8 * 1024)
-}
-
 /// The context every page is made on: the default one, but made ourselves so
 /// it can be given the memory limit above (it can only be set as a context is
 /// made). search:// is registered on it (InternalPages).
@@ -128,10 +101,29 @@ pub fn context() -> webkit6::WebContext {
         static CONTEXT: webkit6::WebContext = {
             // Said once, before any network process starts, and it holds for
             // every session made after.
-            webkit6::NetworkSession::set_memory_pressure_settings(&mut pressure());
-            webkit6::WebContext::builder()
-                .memory_pressure_settings(&pressure())
-                .build()
+            let (renderer, mut network) = pressure_policy::for_launch();
+            webkit6::NetworkSession::set_memory_pressure_settings(&mut network);
+            let lab = std::env::var("SEARCH_LAB").as_deref() == Ok("1");
+            if lab && std::env::var("SEARCH_WEBKIT_CACHE_MODEL").as_deref() == Ok("document-browser") {
+                // WebKit snapshots process-cache capacity when it builds a
+                // pool. Set its global model through a short-lived context
+                // before constructing the context that will create views.
+                let fresh = [store::websites_folder(), store::cache_folder().join("WebKit")]
+                    .iter()
+                    .all(|path| matches!(path.try_exists(), Ok(false)));
+                if fresh {
+                    webkit6::WebContext::new().set_cache_model(webkit6::CacheModel::DocumentBrowser);
+                } else {
+                    eprintln!("lab webkit cache model: document-browser requires a fresh trial profile");
+                }
+            }
+            let context = webkit6::WebContext::builder()
+                .memory_pressure_settings(&renderer)
+                .build();
+            if lab {
+                eprintln!("lab webkit cache model={:?}", context.cache_model());
+            }
+            context
         };
     }
     CONTEXT.with(|c| c.clone())
@@ -162,10 +154,7 @@ fn agent_for(ua: &str, major: u32, minor: u32) -> String {
         return ua.to_string();
     };
     let start = at + "Version/".len();
-    let end = ua[start..]
-        .find(' ')
-        .map(|n| start + n)
-        .unwrap_or(ua.len());
+    let end = ua[start..].find(' ').map(|n| start + n).unwrap_or(ua.len());
     format!("{}{}{}", &ua[..start], safari_for(major, minor), &ua[end..])
 }
 
@@ -211,6 +200,7 @@ pub fn settings(shy: bool) -> webkit6::Settings {
 /// where a page's `window.open(..., "name")` could reach a tab it has
 /// nothing to do with. So: one page, one process, as upstream has it.
 pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> webkit6::WebView {
+    let context = context();
     let session = if shy {
         let session = webkit6::NetworkSession::new_ephemeral();
         crate::site_location::SiteLocation::provide();
@@ -220,7 +210,7 @@ pub fn view(shy: bool, space: &str, content: &webkit6::UserContentManager) -> we
         session(space)
     };
     let view: webkit6::WebView = gtk::glib::Object::builder()
-        .property("web-context", context())
+        .property("web-context", context)
         .property("network-session", &session)
         .property("settings", settings(shy))
         .property("user-content-manager", content)
@@ -329,24 +319,6 @@ mod tests {
                 "both pages are on the space's one store"
             );
         });
-    }
-
-    /// Half the machine's memory, inside the bounds, whatever it reads.
-    #[test]
-    fn the_memory_limit_is_a_share_of_the_machine() {
-        let limit = platform_memory_limit();
-        assert!((512..=8 * 1024).contains(&limit), "{limit} MiB");
-        let total = std::fs::read_to_string("/proc/meminfo")
-            .ok()
-            .and_then(|t| {
-                t.lines()
-                    .find_map(|l| l.strip_prefix("MemTotal:"))
-                    .and_then(|r| r.split_whitespace().next()?.parse::<u64>().ok())
-            })
-            .unwrap_or(0);
-        if (1024 * 1024..16 * 1024 * 1024).contains(&total) {
-            assert_eq!(u64::from(limit), total / 1024 / 2);
-        }
     }
 
     /// A private tab shares nothing: its own ephemeral store, its own process.

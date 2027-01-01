@@ -11,11 +11,14 @@
 //! the hash of its pixels rather than of its address, which WebKitGTK
 //! doesn't say: pages wearing the same file still share one copy.
 
+#![forbid(unsafe_code)]
+
 use gtk::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 /// More pages than this and the ones seen longest ago are forgotten.
 const MOST: usize = 4000;
@@ -163,7 +166,45 @@ pub fn nearest<'a>(
         .collect()
 }
 
+/// Estimate the decoded pixel storage referenced by one cache entry.
+fn texture_bytes(texture: &gtk::gdk::Texture) -> Option<u64> {
+    use gtk::gdk::MemoryFormat::*;
+    let bytes_per_pixel = match texture.format() {
+        B8g8r8a8Premultiplied
+        | A8r8g8b8Premultiplied
+        | R8g8b8a8Premultiplied
+        | B8g8r8a8
+        | A8r8g8b8
+        | R8g8b8a8
+        | A8b8g8r8
+        | R8g8b8
+        | B8g8r8 => 4,
+        // Formats with a wider component type can reach four f32 channels.
+        _ => 16,
+    };
+    u64::try_from(texture.width())
+        .ok()?
+        .checked_mul(u64::try_from(texture.height()).ok()?)?
+        .checked_mul(bytes_per_pixel)
+}
+
 impl Favicons {
+    fn report_lab_cache(&self) {
+        static ENABLED: OnceLock<bool> = OnceLock::new();
+        if !ENABLED.get_or_init(|| std::env::var("SEARCH_LAB").as_deref() == Ok("1")) {
+            return;
+        }
+        let bytes = self.memory.values().try_fold(0_u64, |sum, texture| {
+            sum.checked_add(texture_bytes(texture)?)
+        });
+        let bytes = bytes.map_or_else(|| "overflow".to_owned(), |bytes| bytes.to_string());
+        eprintln!(
+            "lab icon_cache textures={} absent_keys={} decoded_pixel_bytes_est={bytes}",
+            self.memory.len(),
+            self.absent.len(),
+        );
+    }
+
     fn load(&mut self) {
         if self.loaded {
             return;
@@ -182,6 +223,7 @@ impl Favicons {
         for ident in gone {
             let _ = std::fs::remove_file(file(&ident));
         }
+        self.report_lab_cache();
     }
 
     fn prune(&mut self) -> HashSet<String> {
@@ -232,6 +274,7 @@ impl Favicons {
         self.dropped.clear();
         self.absent.clear();
         self.loaded = true;
+        self.report_lab_cache();
     }
 
     /// One address forgotten from History: its page goes from the index, and
@@ -308,10 +351,12 @@ impl Favicons {
         match gtk::gdk::Texture::from_filename(file(ident)) {
             Ok(t) => {
                 self.memory.insert(ident.to_string(), t.clone());
+                self.report_lab_cache();
                 Some(t)
             }
             Err(_) => {
                 self.absent.insert(ident.to_string());
+                self.report_lab_cache();
                 None
             }
         }

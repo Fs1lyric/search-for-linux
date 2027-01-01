@@ -12,7 +12,36 @@
 //! run after this one, so a page that does scroll itself somewhere has the
 //! last word. The script is upstream's own (assets/js/KeptScroll.script.js).
 
+#![forbid(unsafe_code)]
+
+use webkit6::prelude::*;
+
 pub const SCRIPT: &str = include_str!("../assets/js/KeptScroll.script.js");
+
+/// Restore a suspended document's auto scroll only if WebKit and the page
+/// have left it at the origin. The check in the page also covers navigation
+/// between the GTK load event and JavaScript execution.
+pub(crate) fn after_wake(view: &webkit6::WebView, uri: &str, (x, y): (f64, f64)) {
+    if (x == 0.0 && y == 0.0) || view.uri().as_deref() != Some(uri) {
+        return;
+    }
+    let Ok(uri) = serde_json::to_string(uri) else {
+        return;
+    };
+    let script = format!(
+        "if (location.href === {uri} && history.scrollRestoration === 'auto' \
+        && window.scrollX === 0 && window.scrollY === 0) {{ \
+            window.scrollTo({{left: {x}, top: {y}, behavior: 'instant'}}); \
+        }}"
+    );
+    view.evaluate_javascript(
+        &script,
+        Some(crate::web::WORLD),
+        None,
+        gtk::gio::Cancellable::NONE,
+        |_| {},
+    );
+}
 
 #[cfg(test)]
 mod tests {
