@@ -169,6 +169,7 @@ impl Controller {
         let pages = context.pages.borrow().clone();
         for page in pages.iter() {
             use webkit6::prelude::*;
+            context.forget_page(&page.view);
             page.view.terminate_web_process();
             if let Some(parent) = page.view.parent() {
                 if let Ok(box_) = parent.downcast::<gtk::Box>() {
@@ -176,7 +177,6 @@ impl Controller {
                 }
             }
         }
-        context.pages.borrow_mut().clear();
         self.worlds.borrow_mut().remove(id);
         crate::extension_sandbox::detach(id);
         super::storage::forget_session(id);
@@ -356,8 +356,17 @@ impl Controller {
         self.put_scripts(at);
     }
 
-    pub fn detach(&self, manager: &webkit6::UserContentManager) {
-        self.managers.borrow_mut().retain(|m| m.manager != *manager);
+    /// Release a dedicated page's bridge. An extension page shown in an
+    /// ordinary tab still uses that tab's manager on its next navigation.
+    pub fn detach_page(&self, view: &webkit6::WebView) {
+        use webkit6::prelude::*;
+        let index = self.managers.borrow().iter().position(|entry| {
+            matches!(&entry.owner, Owner::Page(owner) if owner == view)
+        });
+        if let Some(index) = index {
+            let attached = self.managers.borrow_mut().remove(index);
+            attached.manager.unregister_script_message_handler(CHANNEL, None);
+        }
     }
 
     fn owner_of(&self, manager: &webkit6::UserContentManager) -> Owner {
