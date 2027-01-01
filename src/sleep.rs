@@ -2,9 +2,17 @@
 //! let go, their place kept), and — Settings › Tabs › Close tabs after —
 //! close themselves, kept in History.
 
+#![forbid(unsafe_code)]
+
 use crate::browser::Browser;
+use crate::page_drafts::{self, SleepProbe};
 use crate::prefs::{self, SleepPace};
-use crate::tab::TabRef;
+use crate::tab::{Tab, TabRef};
+use gtk::{gio, glib};
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::rc::{Rc, Weak};
+use std::time::{Duration, Instant};
 use webkit6::prelude::*;
 
 impl SleepPace {
@@ -100,38 +108,209 @@ pub fn squeeze() -> Squeeze {
         .unwrap_or(Squeeze::None)
 }
 
-/// The tabs still to go to sleep, in the order they go.
-type Resting = std::rc::Rc<std::cell::RefCell<std::collections::VecDeque<TabRef>>>;
+const PROBE_LIMIT: Duration = Duration::from_secs(3);
 
-/// The next tab on the list asleep, then the one after it.
-fn next_to_sleep(rest: Resting, wait: f64) {
-    let Some(tab) = rest.borrow_mut().pop_front() else {
-        return;
-    };
-    // Looked at since the list was made, while the ones before it slept: not
-    // idle any more.
-    if crate::session::now() - tab.touched.get() < wait {
-        return next_to_sleep(rest, wait);
+struct Candidate {
+    tab: Weak<Tab>,
+    view: glib::WeakRef<webkit6::WebView>,
+    document: u64,
+    activity: f64,
+    uri: glib::GString,
+}
+
+struct SleepRound {
+    browser: Weak<Browser>,
+    within: Option<f64>,
+    waiting: VecDeque<Candidate>,
+}
+
+thread_local! {
+    // A round stays at the front until its last attempt completes. Each
+    // browser may have one queued round and only the front may probe a page.
+    static SLEEP_ROUNDS: RefCell<VecDeque<SleepRound>> = const { RefCell::new(VecDeque::new()) };
+}
+
+impl Candidate {
+    fn current(
+        &self,
+        browser: &Browser,
+        within: Option<f64>,
+    ) -> Result<(TabRef, webkit6::WebView), &'static str> {
+        let tab = self.tab.upgrade().ok_or("tab-closed")?;
+        let view = self.view.upgrade().ok_or("view-ended")?;
+        let owned = browser.tabs.borrow().iter().any(|t| Rc::ptr_eq(t, &tab))
+            || browser
+                .parked
+                .borrow()
+                .values()
+                .any(|(tabs, _)| tabs.iter().any(|t| Rc::ptr_eq(t, &tab)));
+        if !owned {
+            return Err("tab-moved");
+        }
+        if tab.built().as_ref() != Some(&view)
+            || tab.sleep_generation() != self.document
+            || view.uri().as_ref() != Some(&self.uri)
+        {
+            return Err("document-changed");
+        }
+        let activity = browser.last_left(&tab);
+        let wait = within.unwrap_or_else(sleep_after);
+        if activity != self.activity || crate::session::now() - activity < wait {
+            return Err("recent-activity");
+        }
+        if !prefs::with(|p| p.sleeps_tabs()) {
+            return Err("sleep-disabled");
+        }
+        if let Some(reason) = browser.sleep_blocker(&tab, &view) {
+            return Err(reason);
+        }
+        Ok((tab, view))
     }
-    let moved = std::rc::Rc::new(std::cell::Cell::new(false));
-    let onward = {
-        let (rest, moved) = (rest.clone(), moved.clone());
-        move || {
-            if !moved.replace(true) {
-                next_to_sleep(rest.clone(), wait);
+}
+
+// The first timeout or reply consumes the permit on the GTK thread. A reply
+// dispatched after the elapsed deadline cannot win even if its source runs
+// before the timer source.
+struct Authorization {
+    deadline: Instant,
+    consumed: Cell<bool>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Claim {
+    Granted,
+    Expired,
+    Consumed,
+}
+
+impl Authorization {
+    fn consume(&self) -> bool {
+        !self.consumed.replace(true)
+    }
+
+    fn claim(&self, now: Instant) -> Claim {
+        if !self.consume() {
+            Claim::Consumed
+        } else if now >= self.deadline {
+            Claim::Expired
+        } else {
+            Claim::Granted
+        }
+    }
+}
+
+struct SleepAttempt {
+    browser: Weak<Browser>,
+    within: Option<f64>,
+    candidate: Candidate,
+    authorization: Authorization,
+    timer: Cell<Option<glib::SourceId>>,
+    cancellable: gio::Cancellable,
+}
+
+impl SleepAttempt {
+    fn reply(&self, result: SleepProbe) {
+        let claim = self.authorization.claim(Instant::now());
+        if claim == Claim::Consumed {
+            return;
+        }
+        if let Some(timer) = self.timer.take() {
+            timer.remove();
+        }
+        if claim == Claim::Expired {
+            log_sleep("timeout");
+        } else {
+            self.commit(result);
+        }
+        glib::idle_add_local_once(next_to_sleep);
+    }
+
+    fn timeout(&self) {
+        let _ = self.timer.take();
+        if !self.authorization.consume() {
+            return;
+        }
+        self.cancellable.cancel();
+        log_sleep("timeout");
+        glib::idle_add_local_once(next_to_sleep);
+    }
+
+    fn commit(&self, result: SleepProbe) {
+        let scroll = match result {
+            SleepProbe::Scroll(scroll) => scroll,
+            SleepProbe::Protected => return log_sleep("page-state-protected"),
+            SleepProbe::Unavailable => return log_sleep("page-state-unavailable"),
+        };
+        let Some(browser) = self.browser.upgrade() else {
+            return log_sleep("window-closed");
+        };
+        let (tab, view) = match self.candidate.current(&browser, self.within) {
+            Ok(current) => current,
+            Err(reason) => return log_sleep(reason),
+        };
+        if Instant::now() >= self.authorization.deadline {
+            return log_sleep("timeout");
+        }
+        if tab.sleep_if_restorable(&view, scroll) {
+            log_sleep("slept");
+        } else {
+            log_sleep("recovery-unavailable");
+        }
+    }
+}
+
+fn pop_candidate() -> Option<(Weak<Browser>, Option<f64>, Candidate)> {
+    SLEEP_ROUNDS.with(|rounds| {
+        let mut rounds = rounds.borrow_mut();
+        while let Some(round) = rounds.front_mut() {
+            if let Some(candidate) = round.waiting.pop_front() {
+                return Some((round.browser.clone(), round.within, candidate));
             }
+            rounds.pop_front();
         }
-    };
-    // Asks the page whether it holds anything typed first.
-    let (asleep, go) = (tab.clone(), onward.clone());
-    tab.unsaved(move |typed| {
-        if !typed {
-            asleep.sleep();
-        }
-        go();
-    });
-    // A page that never answers doesn't stop the rest.
-    gtk::glib::timeout_add_seconds_local_once(3, onward);
+        None
+    })
+}
+
+fn next_to_sleep() {
+    while let Some((owner, within, candidate)) = pop_candidate() {
+        let Some(browser) = owner.upgrade() else {
+            log_sleep("window-closed");
+            continue;
+        };
+        let view = match candidate.current(&browser, within) {
+            Ok((_, view)) => view,
+            Err(reason) => {
+                log_sleep(reason);
+                continue;
+            }
+        };
+        let attempt = Rc::new(SleepAttempt {
+            browser: owner,
+            within,
+            candidate,
+            authorization: Authorization {
+                deadline: Instant::now() + PROBE_LIMIT,
+                consumed: Cell::new(false),
+            },
+            timer: Cell::new(None),
+            cancellable: gio::Cancellable::new(),
+        });
+        let timeout = attempt.clone();
+        let timer = glib::timeout_add_local_once(PROBE_LIMIT, move || timeout.timeout());
+        attempt.timer.set(Some(timer));
+        let reply = attempt.clone();
+        page_drafts::probe_sleep(&view, &attempt.cancellable, move |result| {
+            reply.reply(result)
+        });
+        return;
+    }
+}
+
+fn log_sleep(reason: &str) {
+    if std::env::var("SEARCH_LAB").as_deref() == Ok("1") {
+        eprintln!("lab sleep {reason}");
+    }
 }
 
 pub fn keeps_awake(tab: &TabRef) -> bool {
@@ -175,23 +354,63 @@ impl Browser {
         None
     }
 
-    pub fn awake_because(&self, tab: &TabRef) -> Option<&'static str> {
-        if self.active().is_some_and(|a| a.id == tab.id) {
-            return Some("on screen");
+    fn sleep_blocker(&self, tab: &TabRef, view: &webkit6::WebView) -> Option<&'static str> {
+        if tab.shy || tab.pin.borrow().is_some() {
+            return Some("private-or-pinned");
         }
-        if self.twin_on_screen(tab) {
-            return Some("on screen in another window");
+        if !tab.is_web()
+            || tab.stale.get()
+            || tab.pending().is_some()
+            || tab.failure.borrow().is_some()
+            || view.is_loading()
+        {
+            return Some("document-unsettled");
         }
-        if tab.built().is_none() {
-            return Some("asleep already");
+        if self.sleep_view_is_protected(tab, view) {
+            return Some("visible");
+        }
+        if tab.recording.get()
+            || tab.playing_video.get()
+            || view.display_capture_state() != webkit6::MediaCaptureState::None
+        {
+            return Some("media");
+        }
+        if page_drafts::frames(&tab.id) > 0
+            || tab.credentials.borrow().is_some()
+            || self.question_for(&tab.id).is_some()
+        {
+            return Some("draft-or-question");
+        }
+        if crate::fetching::entries().iter().any(|entry| {
+            *entry.state.borrow() == crate::fetching::FetchState::Downloading
+                && entry
+                    .download
+                    .web_view()
+                    .as_ref()
+                    .is_none_or(|owner| owner == view)
+        }) {
+            return Some("download");
+        }
+        for window in crate::windows::all() {
+            let browser = &window.browser;
+            let opens_from_tab = |t: TabRef| t.opener.borrow().as_deref() == Some(tab.id.as_str());
+            if browser.active().is_some_and(opens_from_tab)
+                || browser.active_split().is_some_and(|split| {
+                    split
+                        .tabs
+                        .iter()
+                        .filter_map(|id| browser.tab(id))
+                        .any(opens_from_tab)
+                })
+            {
+                return Some("active-opener");
+            }
         }
         self.busy(tab)
     }
 
     /// Every tab left alone long enough, asleep, the one left longest
-    /// first. `within` is how long counts as long enough: none for the
-    /// chosen pace, and under memory pressure a shorter while (0 for every
-    /// idle tab now).
+    /// first. A caller may vary only the minimum idle age.
     pub fn sleep_idle(&self) {
         self.sleep_idle_within(None);
     }
@@ -200,25 +419,63 @@ impl Browser {
         if !prefs::with(|p| p.sleeps_tabs()) {
             return;
         }
+        let owner = self.me();
+        if SLEEP_ROUNDS.with(|rounds| {
+            rounds
+                .borrow()
+                .iter()
+                .any(|round| Weak::ptr_eq(&round.browser, &owner))
+        }) {
+            return;
+        }
         let wait = within.unwrap_or_else(sleep_after);
         let now = crate::session::now();
-        // The rows of the other spaces too: parked is not the same as used.
         let mut tabs = self.tabs.borrow().clone();
         for (parked, _) in self.parked.borrow().values() {
             tabs.extend(parked.iter().cloned());
         }
-        let mut idle: Vec<TabRef> = tabs
-            .into_iter()
-            .filter(|t| now - t.touched.get() >= wait && self.awake_because(t).is_none())
-            .collect();
-        idle.sort_by(|a, b| a.touched.get().total_cmp(&b.touched.get()));
-        // One after another, not all at once: each page is pictured at the
-        // screen's pixels before it goes, and under memory pressure every
-        // idle tab pictured together asked for the most memory in the very
-        // moment there was the least. A page that never answers holds up the
-        // rest for a moment at most.
-        let rest: Resting = std::rc::Rc::new(std::cell::RefCell::new(idle.into()));
-        next_to_sleep(rest, wait);
+        let mut idle = Vec::new();
+        for tab in tabs {
+            let activity = self.last_left(&tab);
+            if !activity.is_finite() || now - activity < wait {
+                continue;
+            }
+            let Some(view) = tab.built() else {
+                continue;
+            };
+            if let Some(reason) = self.sleep_blocker(&tab, &view) {
+                log_sleep(reason);
+                continue;
+            }
+            let Some(uri) = view.uri() else {
+                log_sleep("document-unsettled");
+                continue;
+            };
+            idle.push(Candidate {
+                tab: Rc::downgrade(&tab),
+                view: view.downgrade(),
+                document: tab.sleep_generation(),
+                activity,
+                uri,
+            });
+        }
+        if idle.is_empty() {
+            return;
+        }
+        idle.sort_by(|a, b| a.activity.total_cmp(&b.activity));
+        let start = SLEEP_ROUNDS.with(|rounds| {
+            let mut rounds = rounds.borrow_mut();
+            let start = rounds.is_empty();
+            rounds.push_back(SleepRound {
+                browser: owner,
+                within,
+                waiting: idle.into(),
+            });
+            start
+        });
+        if start {
+            glib::idle_add_local_once(next_to_sleep);
+        }
     }
 
     /// Settings › Tabs › Close tabs after: nil for never.
@@ -293,6 +550,38 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use crate::prefs::SleepPace;
+
+    #[test]
+    fn sleep_authorization_rejects_timeout_and_duplicate_replies() {
+        use super::{Authorization, Claim, PROBE_LIMIT};
+        use std::cell::Cell;
+        use std::time::Instant;
+
+        let now = Instant::now();
+        let make = || Authorization {
+            deadline: now + PROBE_LIMIT,
+            consumed: Cell::new(false),
+        };
+        let replied = make();
+        assert_eq!(replied.claim(now), Claim::Granted);
+        assert_eq!(replied.claim(now), Claim::Consumed);
+        assert_eq!(replied.claim(now + PROBE_LIMIT), Claim::Consumed);
+
+        let timeout_first = make();
+        assert!(timeout_first.consume());
+        assert_eq!(timeout_first.claim(now + PROBE_LIMIT), Claim::Consumed);
+        assert!(!timeout_first.consume());
+
+        let late_reply_before_timer = make();
+        assert_eq!(
+            late_reply_before_timer.claim(now + PROBE_LIMIT),
+            Claim::Expired
+        );
+        assert_eq!(
+            late_reply_before_timer.claim(now + PROBE_LIMIT),
+            Claim::Consumed
+        );
+    }
 
     #[test]
     fn pressure_read_from_psi() {
