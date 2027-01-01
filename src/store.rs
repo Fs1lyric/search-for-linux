@@ -11,6 +11,7 @@
 //! in `$XDG_CONFIG_HOME/search/settings.json` — the stand-in for UserDefaults.
 
 use serde_json::{Map, Value};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -290,6 +291,11 @@ fn disk_queue() -> &'static Mutex<Sender<Job>> {
     })
 }
 
+thread_local! {
+    /// Set while the last writes of a closing window are made.
+    static LEAVING: Cell<bool> = const { Cell::new(false) };
+}
+
 fn write_current(file: &Path, turn: u64, data: &[u8], durable: bool) -> io::Result<()> {
     let folder = file.parent().unwrap_or_else(|| Path::new("."));
     std::fs::create_dir_all(folder)?;
@@ -335,13 +341,16 @@ impl Disk {
             s.newest.insert(file.clone(), t);
             t
         };
+        // Synced on the way out only: `now` is also every pin moved and tab
+        // closed, and waiting for the disk there would hold the window.
+        let durable = LEAVING.get();
         let put = move || {
             let current = disk_state().lock().unwrap().newest.get(&file) == Some(&turn);
             if !current {
                 return;
             }
             let Some(data) = encode() else { return };
-            if let Err(error) = write_current(&file, turn, &data, now) {
+            if let Err(error) = write_current(&file, turn, &data, durable) {
                 eprintln!("Search could not save {}: {error}", file.display());
             }
         };
@@ -350,6 +359,14 @@ impl Disk {
         } else {
             let _ = disk_queue().lock().unwrap().send(Box::new(put));
         }
+    }
+
+    /// What `work` writes is on the disk itself, not only handed to the
+    /// system, by the time the queue is drained.
+    pub fn on_the_way_out(work: impl FnOnce()) {
+        LEAVING.set(true);
+        work();
+        LEAVING.set(false);
     }
 
     /// The file gone, after any write of it already asked for.
@@ -415,6 +432,24 @@ mod tests {
         Disk::remove(f.clone());
         Disk::drain();
         assert!(!f.exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn synced_only_on_the_way_out() {
+        let dir = std::env::temp_dir().join(format!("leave-{}", std::process::id()));
+        let f = dir.join("a.json");
+        assert!(!LEAVING.get());
+        Disk::on_the_way_out(|| {
+            assert!(LEAVING.get());
+            Disk::write(f.clone(), false, || Some(b"queued".to_vec()));
+            Disk::write(f.clone(), true, || Some(b"last".to_vec()));
+        });
+        assert!(!LEAVING.get(), "an ordinary save doesn't wait for the disk");
+        Disk::drain();
+        assert_eq!(std::fs::read(&f).unwrap(), b"last");
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 1, "no .writing file left behind");
         std::fs::remove_dir_all(&dir).ok();
     }
 

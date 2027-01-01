@@ -666,8 +666,10 @@ pub fn open_in(app: &gtk::Application, space: &str) -> Rc<Window> {
             next.become_primary();
         }
         crate::one_window::tidy();
-        b.save_now();
-        crate::store::settings().flush();
+        crate::store::Disk::on_the_way_out(|| {
+            b.save_now();
+            crate::store::settings().flush();
+        });
         crate::store::Disk::drain();
         glib::Propagation::Proceed
     });
