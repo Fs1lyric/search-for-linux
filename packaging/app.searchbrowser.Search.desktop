@@ -7,7 +7,7 @@ Exec=search-for-linux %U
 Icon=app.searchbrowser.Search
 Terminal=false
 Categories=Network;WebBrowser;
-MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/search;
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
 StartupWMClass=app.searchbrowser.Search
 Actions=new-window;address-bar;
 
